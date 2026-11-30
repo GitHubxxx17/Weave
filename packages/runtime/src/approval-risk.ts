@@ -149,7 +149,12 @@ export function classifyApprovalRisk(operation: string, input: unknown): Approva
     // code), so they ask in `trust` mode too; only `yolo` skips Approval.
     return 'ask';
   }
-  // Unknown protected operations stay conservative.
+  if (operation === 'task.apply_changes') {
+    // Applying a worktree task's changes is a routine write; the tool itself asks in
+    // `trust` mode when a changed file is sensitive (`asksInTrust`).
+    return 'auto';
+  }
+  // Unknown protected operations stay conservative (this includes discarding a worktree).
   return 'ask';
 }
 

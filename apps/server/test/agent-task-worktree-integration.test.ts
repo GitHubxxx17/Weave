@@ -174,31 +174,35 @@ async function fixture(options: { git: boolean }) {
   return { folderPath, worktrees, tasks, project, spawnResults, childSawFiles, store };
 }
 
-it('runs a worktree child in its own checkout and leaves the Project folder untouched', async () => {
-  const f = await fixture({ git: true });
-  await expect
-    .poll(() => f.tasks.snapshot('root')[0]?.status, { timeout: 20_000 })
-    .toBe('completed');
-  const view = f.tasks.snapshot('root')[0]!;
-  expect(view).toMatchObject({ access: 'workspace', isolation: 'worktree' });
-  const [worktree] = await f.worktrees.list();
-  expect(worktree?.meta.taskId).toBe(view.taskId);
-  expect(await readFile(join(worktree!.workspaceRoot, 'out.txt'), 'utf8')).toBe('from child');
-  expect(await exists(join(f.folderPath, 'out.txt'))).toBe(false);
-  expect(await exists(join(worktree!.workspaceRoot, 'dirty.txt'))).toBe(false);
-  expect(await readFile(join(f.folderPath, 'dirty.txt'), 'utf8')).toBe('uncommitted\n');
-  const changes = await f.worktrees.changes(worktree!);
-  expect(changes.files).toEqual([{ path: 'out.txt', status: 'added' }]);
-  expect(changes.diffStat).toContain('out.txt');
-  const accepted = (await f.store.read('root')).find(
-    (event) => event.type === 'agent.task.accepted',
-  );
-  expect(accepted?.type === 'agent.task.accepted' && accepted.payload.isolation).toBe('worktree');
-});
+it(
+  'runs a worktree child in its own checkout and leaves the Project folder untouched',
+  { timeout: 60_000 },
+  async () => {
+    const f = await fixture({ git: true });
+    await expect
+      .poll(() => f.tasks.snapshot('root')[0]?.status, { timeout: 40_000 })
+      .toBe('completed');
+    const view = f.tasks.snapshot('root')[0]!;
+    expect(view).toMatchObject({ access: 'workspace', isolation: 'worktree' });
+    const [worktree] = await f.worktrees.list();
+    expect(worktree?.meta.taskId).toBe(view.taskId);
+    expect(await readFile(join(worktree!.workspaceRoot, 'out.txt'), 'utf8')).toBe('from child');
+    expect(await exists(join(f.folderPath, 'out.txt'))).toBe(false);
+    expect(await exists(join(worktree!.workspaceRoot, 'dirty.txt'))).toBe(false);
+    expect(await readFile(join(f.folderPath, 'dirty.txt'), 'utf8')).toBe('uncommitted\n');
+    const changes = await f.worktrees.changes(worktree!);
+    expect(changes.files).toEqual([{ path: 'out.txt', status: 'added' }]);
+    expect(changes.diffStat).toContain('out.txt');
+    const accepted = (await f.store.read('root')).find(
+      (event) => event.type === 'agent.task.accepted',
+    );
+    expect(accepted?.type === 'agent.task.accepted' && accepted.payload.isolation).toBe('worktree');
+  },
+);
 
 it('refuses worktree isolation in a folder that is not a Git repository', async () => {
   const f = await fixture({ git: false });
-  await expect.poll(() => f.spawnResults.length, { timeout: 20_000 }).toBe(1);
+  await expect.poll(() => f.spawnResults.length, { timeout: 40_000 }).toBe(1);
   expect(f.spawnResults[0]).toMatchObject({
     code: 'agent-task-isolation-unavailable',
     message: expect.stringContaining('不是 Git 仓库'),

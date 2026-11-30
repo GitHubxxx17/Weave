@@ -95,7 +95,14 @@ interface AuthorityState {
 const authorities = new WeakMap<AgentToolAuthority, AuthorityState>();
 const spent = new WeakSet<AgentToolAuthority>();
 const activeExecutions = new WeakMap<ToolExecutionContext, ToolExecutionRequest>();
-const taskToolNames = new Set(['agent_spawn', 'agent_status', 'agent_wait', 'agent_cancel']);
+const taskToolNames = new Set([
+  'agent_spawn',
+  'agent_status',
+  'agent_wait',
+  'agent_cancel',
+  'agent_apply_task_changes',
+  'agent_discard_task_changes',
+]);
 const jsonSchema = z.json();
 
 function freezeJson<T extends z.infer<typeof jsonSchema>>(value: T): T {

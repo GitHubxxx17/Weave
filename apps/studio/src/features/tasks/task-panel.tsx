@@ -8,6 +8,7 @@ import {
   StopCircle,
 } from 'lucide-react';
 import type { AgentTaskResultPointer, AgentTaskView } from './task-types.js';
+import { TaskChangesSection } from './task-changes.js';
 import { stopAllTasksKey } from './use-agent-tasks.js';
 import './task-panel.css';
 
@@ -183,6 +184,13 @@ export function AgentTaskPanel({
                     >
                       {task.resultKind === 'final-answer' ? '查看最终答复' : '部分输出'}
                     </button>
+                  ) : null}
+                  {terminal && task.isolation === 'worktree' ? (
+                    <TaskChangesSection
+                      rootSessionId={task.rootSessionId}
+                      taskId={task.taskId}
+                      title={task.title}
+                    />
                   ) : null}
                 </div>
                 {terminal ? null : (
