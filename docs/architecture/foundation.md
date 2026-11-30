@@ -1073,6 +1073,10 @@ address must be `https://` (loopback hosts may use `http://`), redirects are not
 followed, and header values come from host environment references whose hashes
 are bound into the trust digest; see the
 [Streamable HTTP design](../superpowers/specs/2026-11-30-mcp-streamable-http-design.md).
+MCP resources are listed per connected service and can be attached to a message as a
+frozen, untrusted `mcp-resource` context or read by the Agent through
+`read_mcp_resource` under the same high-risk approval as MCP tools; see the
+[MCP resources design](../superpowers/specs/2026-11-30-mcp-resources-design.md).
 All MCP tools use the
 shared Pipeline with explicit high-risk approval metadata. Stages 5.1a–5.3 are
 merged; the verified Studio implementation is delivered through
