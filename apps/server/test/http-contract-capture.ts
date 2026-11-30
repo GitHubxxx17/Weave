@@ -24,6 +24,7 @@ export interface HttpContractFixtures {
   readonly search: Record<string, unknown>;
   readonly commands: Record<string, unknown>;
   readonly git: Record<string, unknown>;
+  readonly fork: Record<string, unknown>;
 }
 
 /** Durations vary with the wall clock; the contract only needs a stable number. */
@@ -343,6 +344,57 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
       (await store.read(second.id)).some((event) => event.type === 'execution.finished'),
     );
 
+    // Edit-and-fork: a third Session with two finished turns, forked at the second.
+    const source = (await (await post(`/projects/${project.id}/sessions`, {})).json()) as {
+      id: string;
+    };
+    const firstFork = await launch(source.id, 'First fork question.');
+    await poll(
+      async () =>
+        (
+          (await getJson(`/sessions/${source.id}/executions/${firstFork.executionId}`)) as {
+            status: string;
+          }
+        ).status === 'completed',
+    );
+    const secondFork = (await launch(source.id, 'Second fork question.')) as {
+      executionId: string;
+      turnId: string;
+    };
+    await poll(
+      async () =>
+        (
+          (await getJson(`/sessions/${source.id}/executions/${secondFork.executionId}`)) as {
+            status: string;
+          }
+        ).status === 'completed',
+    );
+    const forkResponse = await post(`/sessions/${source.id}/fork`, {
+      requestId: randomUUID(),
+      turnId: secondFork.turnId,
+      message: { role: 'user', content: [{ type: 'text', text: 'Edited second question.' }] },
+    });
+    if (forkResponse.status !== 201) throw new Error(`fork ${forkResponse.status}`);
+    const forked = (await forkResponse.json()) as {
+      session: { id: string };
+      execution: { executionId: string };
+    };
+    await poll(
+      async () =>
+        (
+          (await getJson(
+            `/sessions/${forked.session.id}/executions/${forked.execution.executionId}`,
+          )) as { status: string }
+        ).status === 'completed',
+    );
+    // The receipt may be captured at any stage; the settled snapshot is deterministic.
+    const fork = {
+      session: await getJson(`/sessions/${forked.session.id}`),
+      execution: await getJson(
+        `/sessions/${forked.session.id}/executions/${forked.execution.executionId}`,
+      ),
+    };
+
     const taskId = (tasks as { tasks: { taskId: string }[] }).tasks[0]!.taskId;
     const frames = (texts: readonly string[]) => texts.map(parseFrame);
     const captured = {
@@ -372,6 +424,7 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
           await getJson(`/executions?projectId=${project.id}&status=queued&limit=5`),
         ),
       },
+      fork,
     };
     // Git panel routes: a fixed-date repository, one commit and one new branch.
     const repository = join(directory, 'repository');

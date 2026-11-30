@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { WithMemoryMembershipMutation } from './memory-scope.js';
 import type {
   AgentPlan,
@@ -6,9 +6,12 @@ import type {
   Message,
   TokenUsage,
   FileAttachmentSummary,
+  TurnRequestMetadata,
 } from '@weave/protocol';
 import {
   createSessionProjectionCache,
+  planSessionFork,
+  SessionForkError,
   SessionProjectionError,
   type SessionProjectionCache,
   sumTokenUsage,
@@ -25,7 +28,17 @@ import {
 
 /** Stable errors raised by the Server Session Service. */
 export type SessionServiceErrorCode =
-  'session-not-found' | 'session-archived' | 'session-deleted' | 'session-projection-invalid';
+  | 'session-not-found'
+  | 'session-archived'
+  | 'session-deleted'
+  | 'session-projection-invalid'
+  | 'session-fork-turn-not-found'
+  | 'session-fork-turn-incomplete'
+  | 'session-fork-history-unfinished'
+  | 'session-fork-task-session'
+  | 'session-fork-settings-unavailable'
+  | 'session-fork-history-invalid'
+  | 'session-fork-conflict';
 
 /** Error raised when a Session lifecycle operation cannot be completed. */
 export class SessionServiceError extends Error {
@@ -50,6 +63,8 @@ export interface SessionSummary {
 
 /** A Session summary with its complete projected messages. */
 export interface SessionDetail extends SessionSummary {
+  /** Set on a Session created by "edit and fork". */
+  readonly forkedFrom?: { readonly sessionId: string; readonly turnId: string };
   readonly messages: readonly SessionMessage[];
   readonly turns: readonly SessionTurnSummary[];
   /** Model-summary compactions in event order; the last one is in effect. */
@@ -170,6 +185,7 @@ function detailFor(sessionId: string, projection: SessionProjection): SessionDet
   const origin = projection.agentTasks?.origin;
   return {
     ...summaryFor(sessionId, projection),
+    ...(projection.forkedFrom === undefined ? {} : { forkedFrom: projection.forkedFrom }),
     ...(origin === undefined
       ? {}
       : {
@@ -255,6 +271,12 @@ function assertProjectExists(project: Project | undefined, projectId: string): P
   return project;
 }
 
+/** A Session id derived from the source and the client's request id, so a retry finds its Session. */
+function forkSessionId(sourceSessionId: string, requestId: string): string {
+  const hex = createHash('sha256').update(`fork\0${sourceSessionId}\0${requestId}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 /**
  * Creates the Server-owned Session lifecycle service.
  *
@@ -267,6 +289,19 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     options.withMemoryMembershipMutation ?? ((_sessionId, operation) => operation());
   const withSessionIdle =
     options.withSessionIdle ?? (<T>(_id: string, operation: () => Promise<T>) => operation());
+  // One fork per derived Session id at a time; a retry waits for the first attempt.
+  const forkGates = new Map<string, Promise<unknown>>();
+  async function withForkGate<T>(key: string, operation: () => Promise<T>): Promise<T> {
+    const previous = forkGates.get(key) ?? Promise.resolve();
+    const current = previous.then(operation, operation);
+    const tracked = current.catch(() => undefined);
+    forkGates.set(key, tracked);
+    try {
+      return await current;
+    } finally {
+      if (forkGates.get(key) === tracked) forkGates.delete(key);
+    }
+  }
   // Read-through incremental projection: a Session's history is parsed once and
   // later reads fold only new events, instead of replaying the whole log on
   // every get, lifecycle transition, and project-list entry.
@@ -338,6 +373,100 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
 
     async get(sessionId: string): Promise<SessionDetail> {
       return detailFor(sessionId, await readProjection(sessionId));
+    },
+
+    async fork<T>(
+      sourceSessionId: string,
+      request: SessionForkRequest,
+      admit: (created: SessionForkResult) => Promise<T>,
+    ): Promise<SessionForkResult & { readonly admitted: T }> {
+      const source = await readProjection(sourceSessionId);
+      if (source.deletedAt !== undefined) {
+        throw new SessionServiceError('session-deleted', `Session ${sourceSessionId} is deleted`);
+      }
+      // The new Session lives in the same Project as the source.
+      let projectId: string | undefined;
+      for (const project of await projectStore.listProjects()) {
+        const refs = await projectStore.listSessionRefs(project.id);
+        if (refs.some((ref) => ref.sessionId === sourceSessionId)) {
+          projectId = project.id;
+          break;
+        }
+      }
+      if (projectId === undefined) throw sessionNotFound(sourceSessionId);
+      const owningProjectId = projectId;
+      const newSessionId = forkSessionId(sourceSessionId, request.requestId);
+      return withForkGate(newSessionId, async () => {
+        const created = await createFork();
+        return { ...created, admitted: await admit(created) };
+      });
+      async function createFork(): Promise<SessionForkResult> {
+        let plan;
+        try {
+          plan = planSessionFork(await sessionStore.read(sourceSessionId), {
+            sessionId: sourceSessionId,
+            turnId: request.turnId,
+            title: `${titleFor(source)}（分叉）`,
+          });
+        } catch (error) {
+          if (error instanceof SessionForkError)
+            throw new SessionServiceError(error.code, error.message, { cause: error });
+          throw error;
+        }
+        const existing = await sessionStore.read(newSessionId);
+        if (existing.length > 0) {
+          // A retry of the same request: reuse the Session it already created.
+          const found = await readProjection(newSessionId);
+          if (
+            found.forkedFrom?.sessionId !== sourceSessionId ||
+            found.forkedFrom.turnId !== request.turnId
+          )
+            throw new SessionServiceError(
+              'session-fork-conflict',
+              'The request id already belongs to a different fork',
+            );
+          if (found.deletedAt !== undefined)
+            throw new SessionServiceError('session-deleted', `Session ${newSessionId} is deleted`);
+          try {
+            await projectStore.attachSession(owningProjectId, newSessionId);
+          } catch (error) {
+            if (!(
+              error instanceof WorkspaceStoreError &&
+              error.code === 'workspace-session-already-attached'
+            ))
+              throw error;
+          }
+          return {
+            detail: detailFor(newSessionId, found),
+            projectId: owningProjectId,
+            request: plan.request,
+          };
+        }
+        return withMemoryMembershipMutation(newSessionId, async () => {
+          await sessionStore.append(newSessionId, plan.events);
+          try {
+            await projectStore.attachSession(owningProjectId, newSessionId);
+          } catch (error) {
+            try {
+              await sessionStore.append(newSessionId, [
+                { type: 'session.deleted', payload: { reason: 'project-session-attach-failed' } },
+              ]);
+            } catch (compensationError) {
+              throw new AggregateError(
+                [error, compensationError],
+                'Session fork and compensation failed',
+                { cause: compensationError },
+              );
+            }
+            throw error;
+          }
+          return {
+            detail: detailFor(newSessionId, await readProjection(newSessionId)),
+            projectId: owningProjectId,
+            request: plan.request,
+          };
+        });
+      }
     },
 
     async listProjectSessions(
@@ -454,8 +583,31 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   };
 }
 
+/** Edit a past user message and continue from there in a new Session. */
+export interface SessionForkRequest {
+  readonly turnId: string;
+  /** Client request id; the same id returns the same new Session. */
+  readonly requestId: string;
+}
+
+export interface SessionForkResult {
+  readonly detail: SessionDetail;
+  readonly projectId: string;
+  /** Model, effort and permission mode of the forked Turn. */
+  readonly request: TurnRequestMetadata;
+}
+
 export interface SessionService {
   create(projectId: string, title?: string): Promise<SessionDetail>;
+  /**
+   * Copies the history before `request.turnId` into a new Session of the same
+   * Project, then runs `admit` (the first execution) inside the same gate.
+   */
+  fork<T>(
+    sourceSessionId: string,
+    request: SessionForkRequest,
+    admit: (created: SessionForkResult) => Promise<T>,
+  ): Promise<SessionForkResult & { readonly admitted: T }>;
   get(sessionId: string): Promise<SessionDetail>;
   listProjectSessions(
     projectId: string,

@@ -92,6 +92,8 @@ import { ImagePreviewDialog } from './image-preview-dialog.js';
 import { ProviderDeleteDialog, ProviderFormDialog } from './provider-dialogs.js';
 import { CreateProjectDialog, FolderDialog, RenameProjectDialog } from './project-dialogs.js';
 import { QueuedCopyDialog } from './queued-copy-dialog.js';
+import { EditForkDialog } from '../features/fork/edit-fork-dialog.js';
+import { useEditFork } from '../features/fork/use-edit-fork.js';
 import { DeleteSessionDialog, EditSessionDialog } from './session-dialogs.js';
 import { ChatHeader } from './chat-header.js';
 import { Composer } from './composer.js';
@@ -400,6 +402,7 @@ function StudioApp(): ReactElement {
   const {
     activateSession,
     createSessionForProject,
+    openCreatedSession,
     getActiveSessionContext,
     ensureSessionForMessage,
     selectProjectSession,
@@ -578,6 +581,9 @@ function StudioApp(): ReactElement {
     });
     return true;
   }
+  const editFork = useEditFork({
+    onForked: (detail) => openCreatedSession(activeProjectId, detail),
+  });
   const conversationActionHandler = useRef<(action: ConversationAction) => void>(() => {});
   conversationActionHandler.current = (action) => {
     if (action.type === 'image') {
@@ -586,6 +592,16 @@ function StudioApp(): ReactElement {
     }
     if (action.sessionId !== activeSessionId || !canCompose) return;
     if (action.type === 'retry') retryTurn(action.turnId);
+    if (action.type === 'fork') {
+      const row = conversationStore.getSnapshot(action.sessionId).userByTurn.get(action.turnId);
+      if (row !== undefined)
+        editFork.open({
+          sessionId: action.sessionId,
+          turnId: action.turnId,
+          text: row.text,
+          images: row.images ?? [],
+        });
+    }
     if (action.type === 'quote') {
       const row = getConversationRow(conversationStore.getSnapshot(action.sessionId), action.rowId);
       if (row !== undefined) quoteReply(row.text);
@@ -1286,6 +1302,15 @@ function StudioApp(): ReactElement {
           onJumpToMessage: jumpToMessage,
         }}
       />
+      {editFork.target !== null ? (
+        <EditForkDialog
+          target={editFork.target}
+          busy={editFork.busy}
+          error={editFork.error}
+          onCancel={editFork.close}
+          onSubmit={(text, images) => void editFork.submit(text, images)}
+        />
+      ) : null}
       {canCompose && copyRequest !== null ? (
         <QueuedCopyDialog
           copyRequest={copyRequest}

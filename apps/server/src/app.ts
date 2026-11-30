@@ -27,6 +27,7 @@ import { z } from 'zod';
 import { registerProviderRoutes, type ProviderAppOptions } from './provider-api.js';
 import type { Runtime } from '@weave/runtime';
 import { registerApprovalRoutes, type ApprovalAppOptions } from './approval-api.js';
+import { registerSessionForkRoutes } from './session-fork-api.js';
 import { registerSessionRoutes, type SessionAppOptions } from './session-api.js';
 import {
   registerSessionCompactRoutes,
@@ -136,6 +137,13 @@ export function createApp(runtime: Runtime, options?: AppOptions): Hono {
     undefined,
     trustedHost,
   );
+  registerAgentExecutionGuards(
+    app,
+    studioOrigin,
+    ['/sessions/:sessionId/fork'],
+    undefined,
+    trustedHost,
+  );
   registerFileUndoGuards(app, options ?? {});
   // Registered after the path guards so they keep their specific error codes;
   // everything they do not cover is admitted (or rejected) here, before CORS.
@@ -173,6 +181,7 @@ export function createApp(runtime: Runtime, options?: AppOptions): Hono {
   registerFileRoutes(app, options ?? {});
   registerGitRoutes(app, options ?? {});
   registerSessionRoutes(app, options ?? {});
+  registerSessionForkRoutes(app, options ?? {});
   registerSessionCompactRoutes(app, options ?? {});
   registerAgentExecutionRoutes(app, options ?? {});
   registerAgentTaskRoutes(app, options ?? {});

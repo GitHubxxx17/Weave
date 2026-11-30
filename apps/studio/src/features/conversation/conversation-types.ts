@@ -55,6 +55,7 @@ export type ConversationTarget = { readonly highlight?: boolean } & (
 export type ConversationAction =
   | { readonly type: 'quote'; readonly sessionId: string; readonly rowId: string }
   | { readonly type: 'retry'; readonly sessionId: string; readonly turnId: string }
+  | { readonly type: 'fork'; readonly sessionId: string; readonly turnId: string }
   | {
       readonly type: 'image';
       readonly image: { readonly mediaType: string; readonly data: string };

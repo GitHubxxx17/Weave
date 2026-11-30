@@ -53,6 +53,34 @@
                 }
               ]
             }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000005",
+            "title": "未命名会话",
+            "lastSequence": 21,
+            "lastMessage": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000006",
+            "title": "未命名会话（分叉）",
+            "lastSequence": 21,
+            "lastMessage": {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Done."
+                }
+              ]
+            }
           }
         ]
       }
@@ -81,10 +109,10 @@
             "text": "Delegate one review."
           }
         ],
-        "messageId": "00000000-0000-4000-8000-000000000005",
+        "messageId": "00000000-0000-4000-8000-000000000007",
         "sequence": 4,
         "occurredAt": "2026-11-24T00:00:00.000Z",
-        "turnId": "00000000-0000-4000-8000-000000000006"
+        "turnId": "00000000-0000-4000-8000-000000000008"
       },
       {
         "role": "assistant",
@@ -96,10 +124,10 @@
             "arguments": "{\"title\":\"Workspace review\",\"prompt\":\"Workspace child.\",\"access\":\"workspace\"}"
           }
         ],
-        "messageId": "00000000-0000-4000-8000-000000000007",
+        "messageId": "00000000-0000-4000-8000-000000000009",
         "sequence": 8,
         "occurredAt": "2026-11-24T00:00:00.000Z",
-        "turnId": "00000000-0000-4000-8000-000000000006"
+        "turnId": "00000000-0000-4000-8000-000000000008"
       },
       {
         "role": "tool",
@@ -107,13 +135,13 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"tasks\":[{\"taskId\":\"00000000-0000-4000-8000-000000000008\",\"rootSessionId\":\"00000000-0000-4000-8000-000000000002\",\"parentSessionId\":\"00000000-0000-4000-8000-000000000002\",\"parentTurnId\":\"00000000-0000-4000-8000-000000000006\",\"childSessionId\":\"00000000-0000-4000-8000-000000000003\",\"childExecutionId\":\"00000000-0000-4000-8000-000000000009\",\"childTurnId\":\"00000000-0000-4000-8000-000000000010\",\"title\":\"Workspace review\",\"access\":\"workspace\",\"permissionMode\":\"ask\",\"acceptedAt\":\"2026-11-24T00:00:00.000Z\",\"status\":\"preparing\",\"resultKind\":\"none\",\"preview\":\"\",\"previewTruncated\":false,\"pendingApprovalIds\":[],\"pendingApprovalCount\":0}],\"cursor\":\"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC.SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS\",\"truncated\":false}"
+            "text": "{\"tasks\":[{\"taskId\":\"00000000-0000-4000-8000-000000000010\",\"rootSessionId\":\"00000000-0000-4000-8000-000000000002\",\"parentSessionId\":\"00000000-0000-4000-8000-000000000002\",\"parentTurnId\":\"00000000-0000-4000-8000-000000000008\",\"childSessionId\":\"00000000-0000-4000-8000-000000000003\",\"childExecutionId\":\"00000000-0000-4000-8000-000000000011\",\"childTurnId\":\"00000000-0000-4000-8000-000000000012\",\"title\":\"Workspace review\",\"access\":\"workspace\",\"permissionMode\":\"ask\",\"acceptedAt\":\"2026-11-24T00:00:00.000Z\",\"status\":\"preparing\",\"resultKind\":\"none\",\"preview\":\"\",\"previewTruncated\":false,\"pendingApprovalIds\":[],\"pendingApprovalCount\":0}],\"cursor\":\"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC.SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS\",\"truncated\":false}"
           }
         ],
-        "messageId": "00000000-0000-4000-8000-000000000011",
+        "messageId": "00000000-0000-4000-8000-000000000013",
         "sequence": 14,
         "occurredAt": "2026-11-24T00:00:00.000Z",
-        "turnId": "00000000-0000-4000-8000-000000000006"
+        "turnId": "00000000-0000-4000-8000-000000000008"
       },
       {
         "role": "assistant",
@@ -123,16 +151,16 @@
             "text": "Delegated."
           }
         ],
-        "messageId": "00000000-0000-4000-8000-000000000012",
+        "messageId": "00000000-0000-4000-8000-000000000014",
         "sequence": 17,
         "occurredAt": "2026-11-24T00:00:00.000Z",
-        "turnId": "00000000-0000-4000-8000-000000000006"
+        "turnId": "00000000-0000-4000-8000-000000000008"
       }
     ],
     "turns": [
       {
-        "turnId": "00000000-0000-4000-8000-000000000006",
-        "userMessageId": "00000000-0000-4000-8000-000000000005",
+        "turnId": "00000000-0000-4000-8000-000000000008",
+        "userMessageId": "00000000-0000-4000-8000-000000000007",
         "request": {
           "provider": "contract",
           "model": "contract",
@@ -219,7 +247,7 @@
         "occurredAt": "2026-11-24T00:00:00.000Z",
         "trigger": "auto",
         "summary": "用户要求委派一次审查。",
-        "coveredThroughMessageId": "00000000-0000-4000-8000-000000000005",
+        "coveredThroughMessageId": "00000000-0000-4000-8000-000000000007",
         "coveredThroughSequence": 4,
         "provider": "contract",
         "model": "contract",

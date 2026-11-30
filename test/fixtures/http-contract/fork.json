@@ -1,0 +1,219 @@
+{
+  "session": {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "title": "未命名会话（分叉）",
+    "lastSequence": 21,
+    "lastMessage": {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "Done."
+        }
+      ]
+    },
+    "forkedFrom": {
+      "sessionId": "00000000-0000-4000-8000-000000000005",
+      "turnId": "00000000-0000-4000-8000-000000000039"
+    },
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "First fork question."
+          }
+        ],
+        "messageId": "00000000-0000-4000-8000-000000000037",
+        "sequence": 4,
+        "occurredAt": "2026-11-24T00:00:00.000Z",
+        "turnId": "00000000-0000-4000-8000-000000000036"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Done."
+          }
+        ],
+        "messageId": "00000000-0000-4000-8000-000000000042",
+        "sequence": 8,
+        "occurredAt": "2026-11-24T00:00:00.000Z",
+        "turnId": "00000000-0000-4000-8000-000000000036"
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Edited second question."
+          }
+        ],
+        "messageId": "00000000-0000-4000-8000-000000000034",
+        "sequence": 14,
+        "occurredAt": "2026-11-24T00:00:00.000Z",
+        "turnId": "00000000-0000-4000-8000-000000000033"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Done."
+          }
+        ],
+        "messageId": "00000000-0000-4000-8000-000000000043",
+        "sequence": 18,
+        "occurredAt": "2026-11-24T00:00:00.000Z",
+        "turnId": "00000000-0000-4000-8000-000000000033"
+      }
+    ],
+    "turns": [
+      {
+        "turnId": "00000000-0000-4000-8000-000000000036",
+        "userMessageId": "00000000-0000-4000-8000-000000000037",
+        "request": {
+          "provider": "contract",
+          "model": "contract",
+          "useProviderDefaults": false,
+          "permissionMode": "ask"
+        },
+        "status": "completed",
+        "startedAt": "2026-11-24T00:00:00.000Z",
+        "completedAt": "2026-11-24T00:00:00.000Z",
+        "provider": "contract",
+        "model": "contract",
+        "context": {
+          "windowTokens": 128000,
+          "sentTokens": 5709,
+          "ratio": 0.0446015625,
+          "trimmed": false,
+          "categories": {
+            "system": 900,
+            "tools": 4800,
+            "userMessages": 9,
+            "assistantText": 0,
+            "assistantReasoning": 0,
+            "toolCalls": 0,
+            "toolResults": 0,
+            "skeleton": 0
+          }
+        },
+        "modelSteps": [
+          {
+            "startedAt": "2026-11-24T00:00:00.000Z",
+            "completedAt": "2026-11-24T00:00:00.000Z",
+            "context": {
+              "windowTokens": 128000,
+              "sentTokens": 5709,
+              "ratio": 0.0446015625,
+              "trimmed": false,
+              "categories": {
+                "system": 900,
+                "tools": 4800,
+                "userMessages": 9,
+                "assistantText": 0,
+                "assistantReasoning": 0,
+                "toolCalls": 0,
+                "toolResults": 0,
+                "skeleton": 0
+              }
+            }
+          }
+        ],
+        "toolResults": [],
+        "toolCalls": 0,
+        "failedToolCalls": 0
+      },
+      {
+        "turnId": "00000000-0000-4000-8000-000000000033",
+        "userMessageId": "00000000-0000-4000-8000-000000000034",
+        "request": {
+          "provider": "contract",
+          "model": "contract",
+          "useProviderDefaults": false,
+          "permissionMode": "ask"
+        },
+        "status": "completed",
+        "startedAt": "2026-11-24T00:00:00.000Z",
+        "completedAt": "2026-11-24T00:00:00.000Z",
+        "provider": "contract",
+        "model": "contract",
+        "context": {
+          "windowTokens": 128000,
+          "sentTokens": 5725,
+          "ratio": 0.0447265625,
+          "trimmed": false,
+          "categories": {
+            "system": 900,
+            "tools": 4800,
+            "userMessages": 19,
+            "assistantText": 6,
+            "assistantReasoning": 0,
+            "toolCalls": 0,
+            "toolResults": 0,
+            "skeleton": 0
+          }
+        },
+        "modelSteps": [
+          {
+            "startedAt": "2026-11-24T00:00:00.000Z",
+            "completedAt": "2026-11-24T00:00:00.000Z",
+            "context": {
+              "windowTokens": 128000,
+              "sentTokens": 5725,
+              "ratio": 0.0447265625,
+              "trimmed": false,
+              "categories": {
+                "system": 900,
+                "tools": 4800,
+                "userMessages": 19,
+                "assistantText": 6,
+                "assistantReasoning": 0,
+                "toolCalls": 0,
+                "toolResults": 0,
+                "skeleton": 0
+              }
+            }
+          }
+        ],
+        "toolResults": [],
+        "toolCalls": 0,
+        "failedToolCalls": 0
+      }
+    ],
+    "compactions": []
+  },
+  "execution": {
+    "executionId": "00000000-0000-4000-8000-000000000032",
+    "requestId": "00000000-0000-4000-8000-000000000044",
+    "sessionId": "00000000-0000-4000-8000-000000000006",
+    "turnId": "00000000-0000-4000-8000-000000000033",
+    "userMessageId": "00000000-0000-4000-8000-000000000034",
+    "input": {
+      "provider": "contract",
+      "model": "contract",
+      "useProviderDefaults": false,
+      "permissionMode": "ask",
+      "userMessage": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Edited second question."
+          }
+        ]
+      }
+    },
+    "effectiveSettings": {
+      "useProviderDefaults": false
+    },
+    "createdAt": "2026-11-24T00:00:00.000Z",
+    "status": "completed",
+    "cursor": "00000000-0000-4000-8000-000000000017:00000000-0000-4000-8000-000000000032:0",
+    "events": [],
+    "durableThroughSequence": 21
+  }
+}

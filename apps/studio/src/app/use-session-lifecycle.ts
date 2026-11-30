@@ -6,6 +6,7 @@ import type {
   useComposerDraft,
 } from '../features/composer/use-composer-draft.js';
 import { createWorkspaceApi } from '../features/workspace/workspace-api.js';
+import type { SessionDetail } from '../features/workspace/workspace-types.js';
 import { toStudioProject, toStudioSession, workspaceErrorMessage } from './app-helpers.js';
 import type {
   OpenMenu,
@@ -166,6 +167,21 @@ export function useSessionLifecycle({
       setNotice(workspaceErrorMessage(error));
       return null;
     }
+  }
+
+  /** Shows a Session another operation created (for example a fork) and opens it. */
+  function openCreatedSession(projectId: string, detail: SessionDetail): void {
+    appliedDurableSequences.current.set(detail.id, detail.lastSequence);
+    const created = toStudioSession(detail);
+    setProjects((current) =>
+      current.map((project) =>
+        project.id === projectId && !project.sessions.some((item) => item.id === created.id)
+          ? { ...project, sessions: [created, ...project.sessions] }
+          : project,
+      ),
+    );
+    activateSession(projectId, created);
+    resetTransientState();
   }
 
   function getActiveSessionContext(): ActiveSessionContext | null {
@@ -397,6 +413,7 @@ export function useSessionLifecycle({
   return {
     activateSession,
     createSessionForProject,
+    openCreatedSession,
     getActiveSessionContext,
     ensureSessionForMessage,
     selectProjectSession,

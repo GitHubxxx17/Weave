@@ -7132,3 +7132,158 @@ body:has(.panel-resizer-active) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+
+.message-user-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.message-fork-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  font-size: 0.64rem;
+}
+
+.message-fork-button:hover {
+  color: var(--ink);
+  background: var(--surface-muted);
+}
+
+.message-fork-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.edit-fork-dialog {
+  display: grid;
+  gap: 10px;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 22px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-popover);
+}
+
+.edit-fork-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.edit-fork-dialog h2 svg {
+  width: 16px;
+  height: 16px;
+}
+
+.edit-fork-hint,
+.edit-fork-warning {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.edit-fork-warning {
+  padding: 7px 9px;
+  color: var(--warning);
+  background: var(--warning-surface);
+  border: 1px solid var(--warning-border);
+  border-radius: 6px;
+}
+
+.edit-fork-error {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: 0.72rem;
+}
+
+.edit-fork-input {
+  width: 100%;
+  min-height: 120px;
+  padding: 9px 11px;
+  color: var(--ink);
+  background: var(--surface-soft);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.edit-fork-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-fork-images li {
+  position: relative;
+}
+
+.edit-fork-images img {
+  display: block;
+  max-width: 120px;
+  max-height: 90px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.edit-fork-images button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0;
+  color: var(--text-on-overlay);
+  background: var(--overlay-chip-bg);
+  border: 0;
+  border-radius: 50%;
+}
+
+.edit-fork-images button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.edit-fork-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.edit-fork-actions button {
+  padding: 6px 12px;
+  color: var(--ink-soft);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 0.74rem;
+}
+
+.edit-fork-actions .edit-fork-submit {
+  color: var(--text-on-accent);
+  background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+
+.edit-fork-actions button:disabled {
+  opacity: 0.55;
+}

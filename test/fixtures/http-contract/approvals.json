@@ -2,7 +2,7 @@
   "list": {
     "approvals": [
       {
-        "approvalId": "00000000-0000-4000-8000-000000000028",
+        "approvalId": "00000000-0000-4000-8000-000000000030",
         "toolCallId": "call-contract",
         "toolName": "write_file",
         "operation": "workspace.write_file",
@@ -16,8 +16,8 @@
           "createdDirectories": []
         },
         "sessionId": "00000000-0000-4000-8000-000000000003",
-        "executionId": "00000000-0000-4000-8000-000000000009",
-        "turnId": "00000000-0000-4000-8000-000000000010",
+        "executionId": "00000000-0000-4000-8000-000000000011",
+        "turnId": "00000000-0000-4000-8000-000000000012",
         "status": "pending",
         "createdAt": "2026-11-24T00:00:00.000Z",
         "expiresAt": "2026-11-24T00:00:00.000Z"
@@ -30,7 +30,7 @@
       "data": {
         "approvals": [
           {
-            "approvalId": "00000000-0000-4000-8000-000000000028",
+            "approvalId": "00000000-0000-4000-8000-000000000030",
             "toolCallId": "call-contract",
             "toolName": "write_file",
             "operation": "workspace.write_file",
@@ -44,8 +44,8 @@
               "createdDirectories": []
             },
             "sessionId": "00000000-0000-4000-8000-000000000003",
-            "executionId": "00000000-0000-4000-8000-000000000009",
-            "turnId": "00000000-0000-4000-8000-000000000010",
+            "executionId": "00000000-0000-4000-8000-000000000011",
+            "turnId": "00000000-0000-4000-8000-000000000012",
             "status": "pending",
             "createdAt": "2026-11-24T00:00:00.000Z",
             "expiresAt": "2026-11-24T00:00:00.000Z"

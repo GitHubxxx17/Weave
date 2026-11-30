@@ -1,5 +1,5 @@
 import { memo, useCallback, useSyncExternalStore, type ReactElement } from 'react';
-import { ChevronRight, LoaderCircle, Sparkles, TerminalSquare } from 'lucide-react';
+import { ChevronRight, GitFork, LoaderCircle, Sparkles, TerminalSquare } from 'lucide-react';
 import type { TurnSummary } from '../workspace/workspace-types.js';
 import { FileAttachmentSummaries } from '../file-context/file-attachments.js';
 import { TurnFileReview } from '../file-undo/turn-file-review.js';
@@ -103,6 +103,17 @@ export const ConversationRow = memo(function ConversationRow({
   const retry = useCallback(() => {
     if (row.turnId !== undefined) onAction({ type: 'retry', sessionId, turnId: row.turnId });
   }, [onAction, sessionId, row.turnId]);
+  const fork = useCallback(() => {
+    if (row.turnId !== undefined) onAction({ type: 'fork', sessionId, turnId: row.turnId });
+  }, [onAction, sessionId, row.turnId]);
+  // Only the message that opened a finished Turn can be edited, never one inserted into it.
+  const canFork =
+    row.role === 'user' &&
+    row.delivery !== 'insert' &&
+    row.turnId !== undefined &&
+    turn !== undefined &&
+    turn.status !== 'running' &&
+    canCompose;
   const quote = useCallback(
     () => onAction({ type: 'quote', sessionId, rowId: row.id }),
     [onAction, sessionId, row.id],
@@ -218,6 +229,19 @@ export const ConversationRow = memo(function ConversationRow({
           </div>
         ) : null}
       </div>
+      {canFork ? (
+        <div className="message-user-actions">
+          <button
+            type="button"
+            className="message-fork-button"
+            onClick={fork}
+            title="编辑这条消息，并在新会话中从这里重新开始（不会恢复文件）"
+          >
+            <GitFork aria-hidden="true" />
+            编辑并分叉
+          </button>
+        </div>
+      ) : null}
       {row.role === 'assistant' && row.turnId !== undefined && isLastReply && !streaming ? (
         <>
           <MessageFooter
