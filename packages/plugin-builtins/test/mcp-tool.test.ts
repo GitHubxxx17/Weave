@@ -192,6 +192,21 @@ describe('MCP tool adapter', () => {
     await expect(pending).rejects.toMatchObject({ code: 'tool-approval-rejected' });
   });
 
+  it('attributes a remote service by host and omits the working directory', async () => {
+    const { options } = fixture(undefined, { redactValues: ['secret'] });
+    const remote = { ...options, host: 'mcp.example.com:8443' } as Record<string, unknown>;
+    delete remote.cwd;
+    const tool = createMcpTool(remote as unknown as typeof options, snapshot);
+    const summary = await tool.approval!.summarize(
+      { count: 1 },
+      { signal: new AbortController().signal },
+    );
+    expect(summary.inputSummary).toMatchObject({ host: 'mcp.example.com:8443' });
+    expect(summary.inputSummary).not.toHaveProperty('cwd');
+    expect(tool.trust).toBe('untrusted');
+    expect(tool.approval!.risk).toBe('high');
+  });
+
   it('prefixes model-facing descriptions as third-party text and marks them untrusted', () => {
     const { options } = fixture();
     const tool = createMcpTool(options, snapshot);

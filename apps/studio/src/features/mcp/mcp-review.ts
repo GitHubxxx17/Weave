@@ -1,4 +1,4 @@
-import type { McpServerConfig, McpServerRecord } from './mcp-types.js';
+import type { McpServerConfig, McpServerRecord, McpStdioServerConfig } from './mcp-types.js';
 
 /** The exact canonical configuration and CAS tokens a user opened for review. */
 export interface McpReview {
@@ -10,12 +10,37 @@ export interface McpReview {
 }
 
 export interface McpConfigChange {
-  readonly field: 'label' | 'command' | 'args' | 'cwd' | 'env' | 'contentPaths' | 'callTimeoutMs';
+  readonly field:
+    | 'label'
+    | 'transport'
+    | 'command'
+    | 'args'
+    | 'cwd'
+    | 'env'
+    | 'contentPaths'
+    | 'url'
+    | 'headers'
+    | 'callTimeoutMs';
   readonly before: string;
   readonly after: string;
 }
 
+function copyReferences(
+  references: Readonly<Record<string, { readonly fromHostEnv: string }>>,
+): Readonly<Record<string, { readonly fromHostEnv: string }>> {
+  return Object.freeze(
+    Object.fromEntries(
+      Object.entries(references).map(([target, reference]) => [
+        target,
+        Object.freeze({ fromHostEnv: reference.fromHostEnv }),
+      ]),
+    ),
+  );
+}
+
 function copyConfig(config: McpServerConfig): McpServerConfig {
+  if (config.transport === 'http')
+    return Object.freeze({ ...config, headers: copyReferences(config.headers) });
   return Object.freeze({
     ...config,
     args: Object.freeze([...config.args]),
@@ -59,10 +84,12 @@ export function describeCallTimeout(callTimeoutMs: number | undefined): string {
     : `${callTimeoutMs / 1000} 秒`;
 }
 
-function envText(config: McpServerConfig): string {
+function referencesText(
+  references: Readonly<Record<string, { readonly fromHostEnv: string }>>,
+): string {
   return JSON.stringify(
     Object.fromEntries(
-      Object.entries(config.env).sort(([left], [right]) => left.localeCompare(right)),
+      Object.entries(references).sort(([left], [right]) => left.localeCompare(right)),
     ),
   );
 }
@@ -72,23 +99,51 @@ export function diffMcpConfig(
   before: McpServerConfig,
   after: McpServerConfig,
 ): readonly McpConfigChange[] {
-  const fields: readonly McpConfigChange[] = [
+  const fields: McpConfigChange[] = [
     { field: 'label', before: before.label, after: after.label },
-    { field: 'command', before: before.command, after: after.command },
-    { field: 'args', before: JSON.stringify(before.args), after: JSON.stringify(after.args) },
-    { field: 'cwd', before: before.cwd, after: after.cwd },
-    { field: 'env', before: envText(before), after: envText(after) },
-    {
-      field: 'contentPaths',
-      before: JSON.stringify(before.contentPaths ?? []),
-      after: JSON.stringify(after.contentPaths ?? []),
-    },
-    {
-      field: 'callTimeoutMs',
-      before: describeCallTimeout(before.callTimeoutMs),
-      after: describeCallTimeout(after.callTimeoutMs),
-    },
+    { field: 'transport', before: before.transport, after: after.transport },
   ];
+  const none = '（无）';
+  if (before.transport === 'stdio' || after.transport === 'stdio') {
+    const old = before.transport === 'stdio' ? before : undefined;
+    const next = after.transport === 'stdio' ? after : undefined;
+    fields.push(
+      { field: 'command', before: old?.command ?? none, after: next?.command ?? none },
+      {
+        field: 'args',
+        before: old === undefined ? none : JSON.stringify(old.args),
+        after: next === undefined ? none : JSON.stringify(next.args),
+      },
+      { field: 'cwd', before: old?.cwd ?? none, after: next?.cwd ?? none },
+      {
+        field: 'env',
+        before: old === undefined ? none : referencesText(old.env),
+        after: next === undefined ? none : referencesText(next.env),
+      },
+      {
+        field: 'contentPaths',
+        before: old === undefined ? none : JSON.stringify(old.contentPaths ?? []),
+        after: next === undefined ? none : JSON.stringify(next.contentPaths ?? []),
+      },
+    );
+  }
+  if (before.transport === 'http' || after.transport === 'http') {
+    const old = before.transport === 'http' ? before : undefined;
+    const next = after.transport === 'http' ? after : undefined;
+    fields.push(
+      { field: 'url', before: old?.url ?? none, after: next?.url ?? none },
+      {
+        field: 'headers',
+        before: old === undefined ? none : referencesText(old.headers),
+        after: next === undefined ? none : referencesText(next.headers),
+      },
+    );
+  }
+  fields.push({
+    field: 'callTimeoutMs',
+    before: describeCallTimeout(before.callTimeoutMs),
+    after: describeCallTimeout(after.callTimeoutMs),
+  });
   return fields.filter((change) => change.before !== change.after);
 }
 
@@ -108,10 +163,19 @@ export function unboundArgumentPaths(
  * True for launchers that download and run code on every start (`npx`, `uvx`, `bunx`,
  * `pnpm dlx`), so file content binding cannot cover what actually runs.
  */
-export function isPackageRunner(config: Pick<McpServerConfig, 'command' | 'args'>): boolean {
+export function isPackageRunner(config: Pick<McpStdioServerConfig, 'command' | 'args'>): boolean {
   const name = (config.command.split(/[\\/]/).pop() ?? '')
     .toLowerCase()
     .replace(/\.(?:exe|cmd)$/, '');
   if (['npx', 'uvx', 'bunx', 'pnpx'].includes(name)) return true;
   return name === 'pnpm' && config.args[0] === 'dlx';
+}
+
+/** Host (and port) of a remote service address, for list display; falls back to the raw text. */
+export function mcpHostLabel(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
 }
