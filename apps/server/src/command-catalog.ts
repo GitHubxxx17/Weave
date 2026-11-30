@@ -1,5 +1,6 @@
 import { qualifyCommandName, type PluginCommand, type PluginInfo } from '@weave/plugin';
 import { builtinActionCommands, builtinCommandsId } from '@weave/plugin-builtins';
+import type { McpPromptEntry } from './mcp-source.js';
 import type { CommandListItem } from './plugin-catalog.js';
 
 /** The commands of one generation as `GET /commands` lists them, and what clashes with a built-in. */
@@ -73,4 +74,30 @@ export function buildCommandCatalog(
     });
 
   return { commands: [...actions, ...builtinPrompts, ...pluginCommands], shadowed };
+}
+
+/**
+ * Commands for the prompts of trusted, connected MCP services. The qualified name is
+ * `<service id>:<prompt name>` and always works; a prompt whose bare name a built-in reserves
+ * is flagged `shadowed`. Selecting one asks for its arguments and puts the returned text into the
+ * draft; nothing is sent without the user.
+ */
+export function buildMcpPromptCommands(
+  prompts: readonly McpPromptEntry[],
+  reserved: ReadonlySet<string>,
+): readonly CommandListItem[] {
+  return prompts.map((prompt): CommandListItem => ({
+    name: prompt.name,
+    qualifiedName: `${prompt.serverId}:${prompt.name}`,
+    title: prompt.title ?? prompt.name,
+    ...(prompt.description === undefined ? {} : { description: prompt.description }),
+    source: 'mcp',
+    kind: 'prompt',
+    ...(reserved.has(prompt.name) ? { shadowed: true as const } : {}),
+    mcp: {
+      serverId: prompt.serverId,
+      promptName: prompt.name,
+      arguments: prompt.arguments.map((argument) => ({ ...argument })),
+    },
+  }));
 }

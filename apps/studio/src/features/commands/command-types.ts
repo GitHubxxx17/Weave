@@ -22,8 +22,22 @@ export const commandSchema = z
     pluginId: z.string().optional(),
     /** The prompt template of a prompt command; `$ARGUMENTS` marks where the arguments go. */
     prompt: z.string().optional(),
-    /** A plugin command whose name a built-in reserves: only its qualified name reaches it. */
+    /** A plugin or MCP command whose name a built-in reserves: only its qualified name reaches it. */
     shadowed: z.literal(true).optional(),
+    /** An MCP prompt command: the service and prompt to run, and the arguments it declares. */
+    mcp: z
+      .object({
+        serverId: z.string(),
+        promptName: z.string(),
+        arguments: z.array(
+          z.object({
+            name: z.string(),
+            description: z.string().optional(),
+            required: z.literal(true).optional(),
+          }),
+        ),
+      })
+      .optional(),
   })
   .readonly();
 

@@ -50,6 +50,7 @@ export function CommandPickerList({
           <span className="command-name">
             /{command.label}
             {command.source === 'builtin' ? <span className="command-badge">内置</span> : null}
+            {command.source === 'mcp' ? <span className="command-badge">MCP</span> : null}
           </span>
           <span className="command-title">{command.title}</span>
           {command.shadowed === true ? (
@@ -58,7 +59,7 @@ export function CommandPickerList({
             </span>
           ) : command.label !== command.name ? (
             <span className="command-description">
-              有多个同名命令，这是 {command.pluginId} 提供的
+              有多个同名命令，这是 {command.pluginId ?? command.mcp?.serverId} 提供的
             </span>
           ) : command.description === undefined ? null : (
             <span className="command-description">{command.description}</span>

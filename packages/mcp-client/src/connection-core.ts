@@ -14,11 +14,13 @@ import {
 import { z } from 'zod';
 import { McpClientError } from './errors.js';
 import { MCP_LIMITS } from './limits.js';
+import { getPromptMessages, listPromptCatalog } from './prompts.js';
 import { listResourceCatalog, readResourceContents } from './resources.js';
 import { assertJsonValue, compileMcpSchema } from './schema.js';
 import type {
   McpCallResult,
   McpConnection,
+  McpPromptSnapshot,
   McpResourceSnapshot,
   McpResourceTemplateSnapshot,
   McpToolSnapshot,
@@ -166,6 +168,7 @@ export interface CoreConnectOptions {
   readonly onStale?: (() => void) | undefined;
   readonly onClosed?: (() => void) | undefined;
   readonly onResourcesChanged?: (() => void) | undefined;
+  readonly onPromptsChanged?: (() => void) | undefined;
   readonly callTimeoutMs?: number | undefined;
 }
 
@@ -202,6 +205,18 @@ export async function connectWithTransport(
           debounceMs: 0,
           onChanged: () => {
             if (!closed) notifyObserver(options.onStale);
+          },
+        },
+        prompts: {
+          autoRefresh: false,
+          debounceMs: 0,
+          onChanged: () => {
+            if (closed) return;
+            void refreshPrompts(lifecycle.signal)
+              .then(() => {
+                if (!closed) notifyObserver(options.onPromptsChanged);
+              })
+              .catch(() => {});
           },
         },
         resources: {
@@ -254,6 +269,23 @@ export async function connectWithTransport(
       );
       resourceList = Object.freeze(catalog.resources);
       templateList = Object.freeze(catalog.templates);
+    } catch (error) {
+      if (scope.signal.aborted) throw scope.signal.reason;
+      throw safeCallError(error);
+    } finally {
+      scope.dispose();
+    }
+  }
+  let promptList: readonly McpPromptSnapshot[] = Object.freeze([]);
+  async function refreshPrompts(signal: AbortSignal): Promise<void> {
+    const scope = operationScope([{ signal, code: 'mcp-cancelled' }], callTimeoutMs);
+    try {
+      promptList = Object.freeze(
+        await bounded(
+          listPromptCatalog(client, () => ({ signal: scope.signal, timeoutMs: scope.remaining() })),
+          scope.signal,
+        ),
+      );
     } catch (error) {
       if (scope.signal.aborted) throw scope.signal.reason;
       throw safeCallError(error);
@@ -386,6 +418,17 @@ export async function connectWithTransport(
       // Resources are optional; only an expired or cancelled connection scope fails the connect.
       scope.check();
     }
+    try {
+      promptList = Object.freeze(
+        await bounded(
+          listPromptCatalog(client, () => ({ signal: scope.signal, timeoutMs: scope.remaining() })),
+          scope.signal,
+        ),
+      );
+    } catch {
+      // Prompts are optional too.
+      scope.check();
+    }
   } catch (error) {
     const failure = scope.signal.aborted
       ? (scope.signal.reason as McpClientError)
@@ -443,6 +486,41 @@ export async function connectWithTransport(
         throw safeCallError(error);
       } finally {
         readScope.dispose();
+        inFlight--;
+      }
+    },
+    get prompts() {
+      return promptList;
+    },
+    async getPrompt(name, args, promptOptions) {
+      if (closed) throw new McpClientError('mcp-closed');
+      const parsed = callOptionsSchema.safeParse(promptOptions);
+      if (!parsed.success) throw new McpClientError('mcp-invalid-input');
+      if (parsed.data.signal.aborted) throw new McpClientError('mcp-cancelled');
+      if (!promptList.some((prompt) => prompt.name === name))
+        throw new McpClientError('mcp-invalid-input');
+      if (inFlight >= MCP_LIMITS.maxConcurrentCalls) throw new McpClientError('mcp-busy');
+      inFlight++;
+      const promptScope = operationScope(
+        [
+          { signal: parsed.data.signal, code: 'mcp-cancelled' },
+          { signal: lifecycle.signal, code: 'mcp-closed' },
+        ],
+        callTimeoutMs,
+      );
+      try {
+        return await bounded(
+          getPromptMessages(client, name, args, {
+            signal: promptScope.signal,
+            timeoutMs: callTimeoutMs,
+          }),
+          promptScope.signal,
+        );
+      } catch (error) {
+        if (promptScope.signal.aborted) throw promptScope.signal.reason;
+        throw safeCallError(error);
+      } finally {
+        promptScope.dispose();
         inFlight--;
       }
     },

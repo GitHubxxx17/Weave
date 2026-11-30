@@ -26,4 +26,8 @@ export const MCP_LIMITS = Object.freeze({
   maxResourceUriBytes: 2048,
   maxResourceNameBytes: 256,
   maxResourceReadBytes: 1024 * 1024,
+  maxPrompts: 64,
+  maxPromptArguments: 16,
+  maxPromptMessages: 32,
+  maxPromptBytes: 256 * 1024,
 });
