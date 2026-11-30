@@ -32,6 +32,10 @@ function app(remote = '127.0.0.1') {
       agentCatalog: createAgentCatalog({ store: agentStore }),
       projectStore,
       agentRemoteAddress: () => remote,
+      agentTools: () => [
+        { name: 'read_file', description: 'Read', readOnly: true },
+        { name: 'edit_file', description: 'Edit', readOnly: false },
+      ],
     }),
   };
 }
@@ -165,6 +169,21 @@ describe('Agent routes', () => {
       (await server.request('/settings/agents/reviewer', { method: 'DELETE', headers: json }))
         .status,
     ).toBe(404);
+  });
+
+  it('lists the current tools sorted by name for the whitelist picker', async () => {
+    const { app: server } = app('192.168.1.20');
+    const response = await server.request('/agents/tools', { headers: json });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      tools: [
+        { name: 'edit_file', description: 'Edit', readOnly: false },
+        { name: 'read_file', description: 'Read', readOnly: true },
+      ],
+    });
+    expect(
+      (await server.request('/agents/tools', { headers: { Host: 'evil.example:4317' } })).status,
+    ).toBe(403);
   });
 
   it('rejects invalid definitions, including fields that would widen permissions', async () => {
