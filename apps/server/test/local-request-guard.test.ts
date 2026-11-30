@@ -10,6 +10,7 @@ const reads = [
   '/projects',
   '/projects/p1/file?path=a.txt',
   '/projects/p1/tree',
+  '/projects/p1/git/status',
   '/projects/p1/sessions',
   '/approvals',
   '/approvals/a1',
@@ -24,6 +25,8 @@ const writes = [
   ['POST', '/projects'],
   ['PATCH', '/projects/p1'],
   ['POST', '/projects/p1/sessions'],
+  ['POST', '/projects/p1/git/commit'],
+  ['POST', '/projects/p1/git/branches'],
   ['POST', '/approvals/a1/approve'],
   ['POST', '/approvals/a1/deny'],
   ['POST', '/settings/providers'],
@@ -31,6 +34,7 @@ const writes = [
   ['DELETE', '/settings/providers/x'],
   ['PATCH', '/sessions/s1'],
   ['POST', '/sessions/s1/archive'],
+  ['POST', '/sessions/s1/compact'],
   ['DELETE', '/sessions/s1'],
 ] as const;
 

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -21,6 +22,7 @@ export interface HttpContractFixtures {
   readonly tasks: Record<string, unknown>;
   readonly history: Record<string, unknown>;
   readonly search: Record<string, unknown>;
+  readonly git: Record<string, unknown>;
 }
 
 /** Durations vary with the wall clock; the contract only needs a stable number. */
@@ -342,36 +344,92 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
 
     const taskId = (tasks as { tasks: { taskId: string }[] }).tasks[0]!.taskId;
     const frames = (texts: readonly string[]) => texts.map(parseFrame);
-    return neutralizeContract(
-      {
-        workspace: {
-          projects: await getJson('/projects'),
-          sessionDetail: await getJson(`/sessions/${parent.id}`),
-        },
-        execution: {
-          list: await getJson(`/sessions/${parent.id}/executions`),
-          snapshot: await getJson(`/sessions/${second.id}/executions/${activeId}`),
-          delegatedSnapshot: await getJson(
-            `/sessions/${parent.id}/executions/${delegated.executionId}`,
-          ),
-          frames: frames(executionFrames),
-        },
-        queue: { snapshot: queue, frames: frames(queueFrames) },
-        approvals: { list: await getJson('/approvals'), frames: frames(approvalFrames) },
-        tasks: { tree: tasks, task: await getJson(`/sessions/${parent.id}/tasks/${taskId}`) },
-        search: {
-          page: await getJson('/search/sessions?q=Delegate%20one'),
-          empty: await getJson('/search/sessions?q=no-such-text-anywhere'),
-        },
-        history: {
-          page: withStableDurations(await getJson('/executions')),
-          filtered: withStableDurations(
-            await getJson(`/executions?projectId=${project.id}&status=queued&limit=5`),
-          ),
-        },
+    const captured = {
+      workspace: {
+        projects: await getJson('/projects'),
+        sessionDetail: await getJson(`/sessions/${parent.id}`),
       },
-      directory,
-    );
+      execution: {
+        list: await getJson(`/sessions/${parent.id}/executions`),
+        snapshot: await getJson(`/sessions/${second.id}/executions/${activeId}`),
+        delegatedSnapshot: await getJson(
+          `/sessions/${parent.id}/executions/${delegated.executionId}`,
+        ),
+        frames: frames(executionFrames),
+      },
+      queue: { snapshot: queue, frames: frames(queueFrames) },
+      approvals: { list: await getJson('/approvals'), frames: frames(approvalFrames) },
+      tasks: { tree: tasks, task: await getJson(`/sessions/${parent.id}/tasks/${taskId}`) },
+      search: {
+        page: await getJson('/search/sessions?q=Delegate%20one'),
+        empty: await getJson('/search/sessions?q=no-such-text-anywhere'),
+      },
+      history: {
+        page: withStableDurations(await getJson('/executions')),
+        filtered: withStableDurations(
+          await getJson(`/executions?projectId=${project.id}&status=queued&limit=5`),
+        ),
+      },
+    };
+    // Git panel routes: a fixed-date repository, one commit and one new branch.
+    const repository = join(directory, 'repository');
+    await mkdir(repository);
+    const gitEnvironment = {
+      PATH: process.env.PATH ?? '',
+      HOME: directory,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_AUTHOR_DATE: '2026-01-01T00:00:00Z',
+      GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z',
+    };
+    const runGit = (...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=Contract', '-c', 'user.email=contract@example.com', ...args],
+        { cwd: repository, env: gitEnvironment, encoding: 'utf8' },
+      );
+    runGit('init', '-q', '-b', 'main');
+    // The Server's own commit runs with the host environment, so the identity lives in the repository.
+    runGit('config', 'user.name', 'Contract');
+    runGit('config', 'user.email', 'contract@example.com');
+    await writeFile(join(repository, 'a.txt'), 'one\n');
+    await writeFile(join(repository, 'b.txt'), 'two\n');
+    runGit('add', '.');
+    runGit('commit', '-q', '-m', 'first');
+    await writeFile(join(repository, 'a.txt'), 'changed\n');
+    await writeFile(join(repository, 'new.txt'), 'new\n');
+    const gitProject = (await (
+      await post('/projects', { name: 'Git', folderName: 'repository', folderPath: repository })
+    ).json()) as { id: string };
+    const gitStatus = await getJson(`/projects/${gitProject.id}/git/status`);
+    const notRepository = await getJson(`/projects/${project.id}/git/status`);
+    const commitResponse = await post(`/projects/${gitProject.id}/git/commit`, {
+      message: 'contract commit',
+      paths: ['a.txt'],
+    });
+    if (commitResponse.status !== 200) throw new Error(`git commit ${commitResponse.status}`);
+    // The short id depends on the commit time, which this fixture does not control.
+    const commit = { ...((await commitResponse.json()) as object), commit: '0000000' };
+    const branchResponse = await post(`/projects/${gitProject.id}/git/branches`, {
+      name: 'feat/contract',
+    });
+    if (branchResponse.status !== 200) throw new Error(`git branch ${branchResponse.status}`);
+    const branch = (await branchResponse.json()) as unknown;
+    const afterStatus = await getJson(`/projects/${gitProject.id}/git/status`);
+    const conflict = await post(`/projects/${gitProject.id}/git/branches`, {
+      name: 'feat/contract',
+    });
+    const failure = (await conflict.json()) as unknown;
+    const git = {
+      status: gitStatus,
+      notRepository,
+      commit,
+      branch,
+      // The commit id depends on the commit time, which this fixture does not control.
+      afterStatus: { ...(afterStatus as object), head: 'f'.repeat(40) },
+      failure,
+    };
+
+    return neutralizeContract({ ...captured, git }, directory);
   } finally {
     for (const release of gates) release();
     await server.stop();

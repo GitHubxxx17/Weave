@@ -5001,6 +5001,111 @@ describe('Studio Agent Chat', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '图片预览' })).toBeNull());
   });
 
+  describe('built-in commands', () => {
+    const recap = {
+      name: 'recap',
+      title: '回顾进展',
+      prompt: '请回顾目前的进展：\n$ARGUMENTS',
+      pluginId: 'recap-kit',
+    };
+    const conflicting = {
+      name: 'status',
+      title: '插件状态',
+      prompt: '插件版 status',
+      pluginId: 'recap-kit',
+    };
+
+    async function renderBuiltins(compactResponse?: {
+      readonly status: number;
+      readonly body: unknown;
+    }): Promise<{ input: HTMLTextAreaElement; compactCalls: () => unknown[] }> {
+      const base = createWorkspaceFetchMock(undefined, { commands: [recap, conflicting] });
+      const compactBodies: unknown[] = [];
+      fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input), 'http://weave.local').pathname;
+        if (/^\/sessions\/[^/]+\/compact$/.test(path) && init?.method === 'POST') {
+          compactBodies.push(JSON.parse(String(init.body)));
+          return Response.json(
+            compactResponse?.body ?? { status: 'skipped', reason: 'nothing-to-compact' },
+            { status: compactResponse?.status ?? 200 },
+          );
+        }
+        return base(input, init);
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      await renderApp();
+      return {
+        input: screen.getByLabelText('发送消息') as HTMLTextAreaElement,
+        compactCalls: () => compactBodies,
+      };
+    }
+
+    it('lists built-ins first and flags the plugin command that shares a name', async () => {
+      const { input } = await renderBuiltins();
+      fireEvent.change(input, { target: { value: '/' } });
+      const list = await screen.findByRole('listbox', { name: '斜杠命令' });
+      await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(4));
+      const options = within(list).getAllByRole('option');
+      expect(options[0]?.textContent).toContain('/compact');
+      expect(options[1]?.textContent).toContain('/status');
+      expect(options[1]?.textContent).toContain('内置');
+      expect(options[3]?.textContent).toContain('与内置命令 /status 重名');
+    });
+
+    it('runs /compact without sending a message and refuses while a run is busy', async () => {
+      const { input, compactCalls } = await renderBuiltins({
+        status: 409,
+        body: { error: { code: 'execution-busy', message: '会话有正在运行或排队中的执行' } },
+      });
+      fireEvent.change(input, { target: { value: '/compact' } });
+      fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+      expect(await screen.findByText('会话有正在运行或排队中的执行')).toBeTruthy();
+      expect(compactCalls()).toHaveLength(1);
+      expect(compactCalls()[0]).toMatchObject({
+        provider: expect.any(String),
+        model: expect.any(String),
+      });
+      expect(streamAgentRunMock).not.toHaveBeenCalled();
+      expect(input.value).toBe('');
+    });
+
+    it('takes /compact from the picker and tells when there is nothing to compact', async () => {
+      const { input, compactCalls } = await renderBuiltins();
+      fireEvent.change(input, { target: { value: '/comp' } });
+      fireEvent.mouseDown(await screen.findByRole('option', { name: /压缩上下文/ }));
+
+      expect(await screen.findByText('没有可压缩的更早对话：最近几轮会原样保留')).toBeTruthy();
+      expect(compactCalls()).toHaveLength(1);
+      expect(streamAgentRunMock).not.toHaveBeenCalled();
+    });
+
+    it('shows a local /status card with the Session facts and no model call', async () => {
+      const { input, compactCalls } = await renderBuiltins();
+      fireEvent.change(input, { target: { value: '/status' } });
+      fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+      const card = await screen.findByRole('region', { name: '会话状态' });
+      for (const label of [
+        '模型',
+        '权限模式',
+        '上下文占用',
+        '最近一次压缩',
+        '运行状态',
+        '项目文件夹',
+        '记忆访问',
+      ]) {
+        expect(within(card).getByText(label)).toBeTruthy();
+      }
+      expect(within(card).getByText(/排队 0 个/)).toBeTruthy();
+      expect(compactCalls()).toHaveLength(0);
+      expect(streamAgentRunMock).not.toHaveBeenCalled();
+
+      fireEvent.click(within(card).getByRole('button', { name: '关闭状态卡' }));
+      expect(screen.queryByRole('region', { name: '会话状态' })).toBeNull();
+    });
+  });
+
   describe('slash commands from plugins', () => {
     const recap = {
       name: 'recap',
@@ -5029,7 +5134,9 @@ describe('Studio Agent Chat', () => {
 
       fireEvent.change(input, { target: { value: '/' } });
       const list = await screen.findByRole('listbox', { name: '斜杠命令' });
-      expect(within(list).getAllByRole('option')).toHaveLength(2);
+      // Two built-ins (/compact, /status) are listed ahead of the two plugin commands.
+      expect(within(list).getAllByRole('option')).toHaveLength(4);
+      expect(within(list).getAllByRole('option')[0]?.textContent).toContain('内置');
       expect(fetchMock).toHaveBeenCalledWith(
         '/commands',
         expect.objectContaining({ method: 'GET' }),
@@ -5065,7 +5172,8 @@ describe('Studio Agent Chat', () => {
       fireEvent.change(input, { target: { value: '/' } });
       await screen.findByRole('listbox', { name: '斜杠命令' });
 
-      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      // compact, status, recap, review: three steps reach the last plugin command.
+      for (let step = 0; step < 3; step += 1) fireEvent.keyDown(input, { key: 'ArrowDown' });
       fireEvent.keyDown(input, { key: 'Enter' });
 
       expect(input.value).toBe('请审查这些改动');

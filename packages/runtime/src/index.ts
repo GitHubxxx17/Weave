@@ -266,6 +266,7 @@ export type {
   GitStatusEntry,
 } from './git-operations.js';
 export {
+  cachedLoginShellEnvironment,
   defaultCommandShell,
   filterCommandEnvironment,
   resolveLoginShellEnvironment,

@@ -1,4 +1,4 @@
-import type { SlashCommand } from './command-types.js';
+import type { PickerCommand, SlashCommand } from './command-types.js';
 
 /**
  * Slash commands are prompt templates plugins declare. These functions turn a
@@ -26,9 +26,9 @@ export function slashQuery(draft: string): string | undefined {
  * then names or titles that contain it. An empty query lists every command.
  */
 export function matchCommands(
-  commands: readonly SlashCommand[],
+  commands: readonly PickerCommand[],
   query: string,
-): readonly SlashCommand[] {
+): readonly PickerCommand[] {
   const needle = query.toLowerCase();
   const starts = commands.filter((command) => command.name.startsWith(needle));
   const contains = commands.filter(
@@ -36,7 +36,12 @@ export function matchCommands(
       !command.name.startsWith(needle) &&
       (command.name.includes(needle) || command.title.toLowerCase().includes(needle)),
   );
-  return [...starts, ...contains].slice(0, maxPickerCommands);
+  const matched = [...starts, ...contains];
+  // Built-ins are listed ahead of plugin commands, each group keeping its order.
+  return [
+    ...matched.filter((command) => command.builtin === true),
+    ...matched.filter((command) => command.builtin !== true),
+  ].slice(0, maxPickerCommands);
 }
 
 /**

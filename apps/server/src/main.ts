@@ -17,6 +17,7 @@ import {
   createAgentTaskService,
   createAgentTaskObserver,
   createAgentTaskTools,
+  createContextCompactor,
   getBoundTaskExecutionPort,
   type AgentExecutionService,
   type AgentTaskService,
@@ -49,6 +50,7 @@ import {
   type ProjectFolderAuthority,
 } from './project-folder-authority.js';
 import { createSessionService } from './session-service.js';
+import type { SessionCompactionService } from './session-compact-api.js';
 import { createWorkspaceRootResolver } from './workspace-root.js';
 import { createServerLlmProviders } from './llm-providers.js';
 import { serverHostVersion } from './host-version.js';
@@ -338,20 +340,42 @@ export async function startServer(
       ...(options.retrievalIndexFactory ? { indexFactory: options.retrievalIndexFactory } : {}),
     });
     const projectionCache = createSessionProjectionCache(sessionStore);
+    // Lifecycle changes and manual compaction share the execution service's Session gate.
+    const withSessionIdle = <T>(sessionId: string, operation: () => Promise<T>): Promise<T> =>
+      agentTaskService === undefined
+        ? agentExecutionService === undefined
+          ? operation()
+          : agentExecutionService.withSessionIdle(sessionId, operation)
+        : agentTaskService.withTaskSessionsIdle(sessionId, () =>
+            agentExecutionService!.withSessionIdle(sessionId, operation),
+          );
     const sessionService = createSessionService({
       projectStore: projects,
       sessionStore,
       projectionCache,
       withMemoryMembershipMutation: memory.scopes.withMemoryMembershipMutation,
-      withSessionIdle: (sessionId, operation) =>
-        agentTaskService === undefined
-          ? agentExecutionService === undefined
-            ? operation()
-            : agentExecutionService.withSessionIdle(sessionId, operation)
-          : agentTaskService.withTaskSessionsIdle(sessionId, () =>
-              agentExecutionService!.withSessionIdle(sessionId, operation),
-            ),
+      withSessionIdle,
     });
+    const contextCompactor = createContextCompactor({
+      llmRegistry: runtime.serverHost.providerRegistry,
+      sessionStore,
+    });
+    const sessionCompaction: SessionCompactionService = {
+      compact: (input) =>
+        withSessionIdle(input.sessionId, () =>
+          contextCompactor.compact({
+            sessionId: input.sessionId,
+            provider: input.provider,
+            model: input.model,
+            trigger: 'manual',
+            hasCurrentTurn: false,
+            ...(input.reasoningEffort === undefined
+              ? {}
+              : { reasoningEffort: input.reasoningEffort }),
+            signal: input.signal,
+          }),
+        ),
+    };
     const taskTools = createAgentTaskTools({
       service: {
         spawn: (input, context) => agentTaskService!.spawn(input, context),
@@ -530,6 +554,7 @@ export async function startServer(
         skillsDirectory: resolveSkillsDirectory({ ...options, databaseFile }),
       }),
       sessionService,
+      sessionCompaction,
       executionHistoryService: createExecutionHistoryService({
         projectStore: projects,
         sessionStore,

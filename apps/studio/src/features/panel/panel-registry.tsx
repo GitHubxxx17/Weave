@@ -4,6 +4,7 @@ import {
   FileText,
   FolderTree,
   Gauge,
+  GitBranch,
   Globe,
   LayoutGrid,
   ListChecks,
@@ -22,6 +23,7 @@ import { PlanPanel } from './plan-panel.js';
 import { PreviewPanel } from './preview-panel.js';
 import { TerminalPanel } from './terminal-panel.js';
 import { FileTreePanel } from '../files-tree/file-tree-panel.js';
+import { GitPanel } from '../git/git-panel.js';
 
 /** Every side-panel kind. */
 export type BuiltinPanelKind =
@@ -33,7 +35,8 @@ export type BuiltinPanelKind =
   | 'context'
   | 'plan'
   | 'preview'
-  | 'terminal';
+  | 'terminal'
+  | 'git';
 
 export type PanelKind = BuiltinPanelKind;
 
@@ -160,6 +163,23 @@ export const panelDescriptors: readonly PanelDescriptor[] = [
     multi: true,
     render: (context) => (
       <TerminalPanel cwd={context.folderPath} onSendToChat={context.onSendTerminalToChat} />
+    ),
+  },
+  {
+    kind: 'git',
+    label: 'Git',
+    Icon: GitBranch,
+    defaultPinned: false,
+    comingSoon: false,
+    keepAlive: false,
+    multi: false,
+    render: (context) => (
+      <GitPanel
+        projectId={context.projectId}
+        folderPath={context.folderPath}
+        onSetFolder={context.onSetFolder}
+        isRunning={context.isRunning}
+      />
     ),
   },
 ];

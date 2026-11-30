@@ -46,9 +46,20 @@ import { useAgentTasks } from '../features/tasks/use-agent-tasks.js';
 import type { AgentTaskView } from '../features/tasks/task-types.js';
 import type { ApprovalRequest } from '../features/approvals/approval-api.js';
 import { useCommandPicker } from '../features/commands/use-command-picker.js';
+import {
+  useBuiltinCommands,
+  type BuiltinCommandContext,
+} from '../features/commands/use-builtin-commands.js';
+import { CompactProgress, StatusCard } from '../features/commands/status-card.js';
+import { latestContext } from '../features/panel/panel-data.js';
 import type { ProviderDescriptor } from '../features/providers/provider-types.js';
 import { createWorkspaceApi } from '../features/workspace/workspace-api.js';
-import { statusLabels, viewLabels } from './app-constants.js';
+import {
+  permissionOptions,
+  reasoningEffortOptions,
+  statusLabels,
+  viewLabels,
+} from './app-constants.js';
 import {
   emptyCompactions,
   emptyTurns,
@@ -327,11 +338,36 @@ function StudioApp(): ReactElement {
   const messageInput = composerDraft.draft.text;
   const pendingImages = composerDraft.draft.images as readonly PendingImage[];
   const setMessageInput = composerDraft.setText;
+  // Built-in commands read the latest app state through this ref, set below once it exists.
+  const builtinContextRef = useRef<BuiltinCommandContext | null>(null);
+  const builtinCommands = useBuiltinCommands({
+    getContext: () =>
+      builtinContextRef.current ?? {
+        sessionId: '',
+        projectId: '',
+        provider: '',
+        model: '',
+        reasoningEffort: undefined,
+        modelLabel: '',
+        reasoningLabel: undefined,
+        permissionLabel: '',
+        context: undefined,
+        compaction: undefined,
+        runStatusLabel: '',
+        queuedCount: 0,
+        folderPath: undefined,
+        formatTime: formatMessageTime,
+      },
+    reloadSession: (projectId, sessionId) =>
+      sessionExecutions.loadSessionDetail(projectId, sessionId),
+    onNotice: setNotice,
+  });
   const commandPicker = useCommandPicker({
     draft: messageInput,
     setDraft: setMessageInput,
     inputRef: messageInputRef,
     onSelect: composerDraft.resetLiteral,
+    onBuiltin: builtinCommands.run,
   });
   const pluginPanels = usePluginPanels(pluginStore, composerDraft.invalidatePanel);
   const sessionSkills = useSessionSkills(
@@ -450,6 +486,24 @@ function StudioApp(): ReactElement {
   }
   const turns = activeSession?.turns ?? emptyTurns;
   const compactions = activeSession?.compactions ?? emptyCompactions;
+  builtinContextRef.current = {
+    sessionId: activeSessionId,
+    projectId: activeProjectId,
+    provider: selectedProviderId,
+    model: selectedModel,
+    reasoningEffort: reasoningEffort === '' ? undefined : reasoningEffort,
+    modelLabel: formatModelLabel(selectedProvider?.label ?? selectedProviderId, selectedModel),
+    reasoningLabel: reasoningEffortOptions.find((option) => option.value === reasoningEffort)
+      ?.label,
+    permissionLabel:
+      permissionOptions.find((option) => option.value === permissionMode)?.label ?? permissionMode,
+    context: latestContext(turns),
+    compaction: compactions.at(-1),
+    runStatusLabel: statusLabels[status],
+    queuedCount: activeQueue?.queued.length ?? 0,
+    folderPath: activeProject?.folderPath,
+    formatTime: formatMessageTime,
+  };
   function submissionForTurn(turnId: string): AgentSubmissionSnapshot | undefined {
     const projected = getConversationRetry(conversationStore.getSnapshot(activeSessionId), turnId);
     if (projected !== undefined) return projected;
@@ -1035,6 +1089,14 @@ function StudioApp(): ReactElement {
           expandedMessageId={expandedMessageIds.at(-1)}
           emptyContent={emptyConversation}
         />
+
+        {builtinCommands.isCompacting(activeSessionId) ? <CompactProgress /> : null}
+        {builtinCommands.statusFor(activeSessionId) === undefined ? null : (
+          <StatusCard
+            rows={builtinCommands.statusFor(activeSessionId) ?? []}
+            onClose={builtinCommands.closeStatus}
+          />
+        )}
 
         <Composer
           activeProject={activeProject}

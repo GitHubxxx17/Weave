@@ -42,6 +42,9 @@ made by the Session's own model, appended as a `context.compacted` fact. Covered
 events stay in the log and `recall` still reads them; a failed summary falls back
 to the deterministic path. See the
 [model summary design](../superpowers/specs/2026-11-30-context-model-summary-design.md).
+Studio's built-in `/compact` (`POST /sessions/:sessionId/compact`, admitted only
+through the execution Session gate) and local `/status` card follow the
+[built-in commands design](../superpowers/specs/2026-11-30-builtin-compact-status-design.md).
 
 Weave-maintained Skills ship as self-contained schema-2 instruction data. Server
 assigns official discovery attribution only to code-owned exact GitHub source and
@@ -862,6 +865,20 @@ consistent with every other Runtime tool. The design is in
   operations live in `packages/runtime/src/git-operations.ts` so the Studio Git
   panel can reuse them. Design:
   `docs/superpowers/specs/2026-11-30-agent-git-tools-design.md`.
+
+Studio's optional Git panel (`apps/studio/src/features/git`) reads and writes
+through `GET /projects/:id/git/status`, `POST /projects/:id/git/commit` and
+`POST /projects/:id/git/branches`. The routes call the same Runtime Git
+operations; the write routes accept loopback peers only (`git-local-only`) and
+sit behind the global local request guard. Design:
+`docs/superpowers/specs/2026-11-30-studio-git-panel-design.md`.
+
+`/review` is a builtin slash command contributed by the `builtin-commands`
+plugin (`packages/plugin-builtins`) through the ordinary `weave.commands`
+extension point. It expands to a read-only prompt that asks the Agent to read
+the working tree with `git_status` and `git_diff` and review correctness,
+security, maintainability and tests. Design:
+`docs/superpowers/specs/2026-11-30-review-command-design.md`.
 
 `ToolApprovalRequirement.summarize(input, context)` may be asynchronous and
 receives the execution context, so protected tools can validate their input and

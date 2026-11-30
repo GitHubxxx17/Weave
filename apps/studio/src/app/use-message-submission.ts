@@ -154,6 +154,15 @@ export function useMessageSubmission({
     if (!canCompose) return;
     const submittedDraft = resend?.submittedDraft ?? composerDraft.capture();
     const typed = messageInput.trim();
+    // Built-in commands (/compact, /status) are handled here and never sent to the model.
+    if (
+      retry === undefined &&
+      !composerDraft.draft.literalSend &&
+      pendingImages.length === 0 &&
+      commandPicker.runBuiltin(typed)
+    ) {
+      return;
+    }
     // A draft that invokes a slash command is sent as the command's prompt, so
     // the message shown and stored is the text the model receives.
     const text =
