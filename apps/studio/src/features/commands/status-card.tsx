@@ -10,6 +10,8 @@ export interface StatusCardInput {
   /** `低` / `中` / `高`, or undefined when the provider default applies. */
   readonly reasoningLabel: string | undefined;
   readonly permissionLabel: string;
+  /** Display name of the Agent the next message uses. */
+  readonly agentLabel?: string;
   readonly context: ContextBreakdown | undefined;
   readonly compaction: SessionCompaction | undefined;
   readonly runStatusLabel: string;
@@ -38,6 +40,7 @@ export function buildStatusRows(input: StatusCardInput): readonly StatusRow[] {
           ? input.modelLabel
           : `${input.modelLabel} · 推理强度 ${input.reasoningLabel}`,
     },
+    { label: 'Agent', value: input.agentLabel ?? 'Weave Agent' },
     { label: '权限模式', value: input.permissionLabel },
     {
       label: '上下文占用',

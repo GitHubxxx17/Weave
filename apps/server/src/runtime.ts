@@ -14,6 +14,7 @@ import {
 } from '@weave/plugin';
 import type { SessionEventStore } from '@weave/session';
 import {
+  AgentRunError,
   createApprovalBroker,
   createAgentRunner,
   createAgentToolAuthority,
@@ -29,6 +30,7 @@ import {
   type AgentRunRequest,
   type AgentRuntimeEvent,
   type AgentToolAuthority,
+  type ResolvedTaskAgent,
   type ToolExecutionContext,
   type ApprovalBroker,
   type Runtime,
@@ -57,6 +59,9 @@ import { withSkillAuditPipeline } from './skill-audit.js';
 import { serverHostVersion } from './host-version.js';
 import type { AgentTaskWorkspaceBindings } from './agent-task-workspace.js';
 import { ProjectFolderAuthorityError } from './project-folder-authority.js';
+import type { AgentSummary } from '@weave/protocol';
+import type { ResolvedAgent } from './agent-catalog.js';
+import { bindAgentPrompt, boundAgentPrompt } from './agent-prompt-binding.js';
 
 export type { ServerRuntime } from './server-host.js';
 
@@ -82,7 +87,32 @@ export interface ServerRuntimeOptions {
  */
 export const defaultToolTimeoutMs = 10 * 60 * 1000;
 
+/** Where a run finds the custom Agents that apply to its Session's Project. */
+export interface ServerAgentSource {
+  list(
+    sessionId: string,
+    toolAuthority: AgentToolAuthority | undefined,
+  ): Promise<readonly AgentSummary[]>;
+  resolve(
+    sessionId: string,
+    toolAuthority: AgentToolAuthority | undefined,
+    id: string,
+  ): Promise<ResolvedAgent | undefined>;
+}
+
+/** The part of a resolved Agent a run and its children need. */
+export function taskAgentOf(agent: ResolvedAgent): ResolvedTaskAgent {
+  return {
+    ref: agent.ref,
+    displayName: agent.definition.displayName,
+    prompt: agent.definition.prompt,
+    allowTool: agent.allowTool,
+  };
+}
+
 export interface ServerAgentRunnerOptions {
+  /** Custom Agents; without it a request that names one fails. */
+  readonly agents?: ServerAgentSource;
   readonly memory?: ServerMemoryTools;
   readonly retrieval?: ServerRetrievalTools;
   /** Product compatibility version passed to every generation's kernel. */
@@ -307,6 +337,25 @@ export async function assembleServerGeneration(
     });
 
     const retainedStarts = new WeakMap<AgentToolAuthority, () => void>();
+    /** Tells the model which custom Agent ids `agent_spawn` accepts. */
+    const agentList = async (context: {
+      readonly sessionId: string;
+      readonly toolAuthority?: AgentToolAuthority | undefined;
+      readonly tools?: readonly { readonly name: string }[] | undefined;
+    }): Promise<string | undefined> => {
+      const tools = context.tools ?? toolRegistry.list();
+      if (options.agents === undefined || !tools.some((tool) => tool.name === 'agent_spawn'))
+        return undefined;
+      const agents = await options.agents.list(context.sessionId, context.toolAuthority);
+      if (agents.length === 0) return undefined;
+      return [
+        '可用于 agent_spawn 的 agent 参数的自定义 Agent：',
+        ...agents.map(
+          (agent) =>
+            `- ${agent.id}：${agent.displayName}${agent.description === '' ? '' : `，${agent.description}`}`,
+        ),
+      ].join('\n');
+    };
     const runner = createAgentRunner({
       llmRegistry: providerRegistry,
       sessionStore: runnerStore,
@@ -364,7 +413,17 @@ export async function assembleServerGeneration(
                   () => Promise.resolve<readonly string[]>([]),
                 )
                 .catch((): readonly string[] => []);
-        return [base, prepared.text, ...turnContext].join('\n\n');
+        const sections = [base, prepared.text, ...turnContext];
+        const delegation = await agentList(context);
+        if (delegation !== undefined) sections.push(delegation);
+        const bound = boundAgentPrompt(context.toolAuthority);
+        if (context.agent !== undefined && bound?.id !== context.agent.id)
+          throw new AgentRunError('agent-invalid-input', `Agent "${context.agent.id}" 不可用`);
+        // After every other section, so an Agent can add guidance but never replace
+        // the permission, tool and project sections above it.
+        if (bound !== undefined && bound.prompt.trim() !== '')
+          sections.push(`自定义 Agent「${bound.displayName}」的附加说明：\n${bound.prompt.trim()}`);
+        return sections.join('\n\n');
       },
     });
     let disposal: Promise<void> | undefined;
@@ -382,16 +441,33 @@ export async function assembleServerGeneration(
           ) {
             return runner.run(request);
           }
-          const token = createAgentToolAuthority({
-            identity: { ...request.executionIdentity, sessionId: request.sessionId },
-            registry: toolRegistry,
-            ownerOf: assembled.toolOwner,
-            rootOnlyTool: (definition) =>
-              options.memory?.rootOnlyTool(definition) === true ||
-              options.retrieval?.rootOnlyTool(definition) === true,
-          });
-          authorityScopes.set(token, scope);
-          return runner.run({ ...request, toolAuthority: token });
+          const start = (agent?: ResolvedAgent): AsyncIterable<AgentRuntimeEvent> => {
+            const token = createAgentToolAuthority({
+              identity: { ...request.executionIdentity!, sessionId: request.sessionId },
+              registry: toolRegistry,
+              ownerOf: assembled.toolOwner,
+              rootOnlyTool: (definition) =>
+                options.memory?.rootOnlyTool(definition) === true ||
+                options.retrieval?.rootOnlyTool(definition) === true,
+              ...(agent === undefined ? {} : { allowTool: agent.allowTool }),
+            });
+            if (agent !== undefined) bindAgentPrompt(token, taskAgentOf(agent));
+            authorityScopes.set(token, scope);
+            return runner.run({ ...request, toolAuthority: token });
+          };
+          const requested = request.agent;
+          if (requested === undefined) return start();
+          return (async function* (): AsyncGenerator<AgentRuntimeEvent> {
+            const agent = await options.agents?.resolve(request.sessionId, undefined, requested.id);
+            if (agent === undefined)
+              throw new AgentRunError('agent-invalid-input', `Agent "${requested.id}" 不可用`);
+            if (requested.digest !== undefined && requested.digest !== agent.ref.digest)
+              throw new AgentRunError(
+                'agent-invalid-input',
+                `Agent "${requested.id}" 的定义已变更，请重新发送`,
+              );
+            yield* start(agent);
+          })();
         },
       },
       resources: {

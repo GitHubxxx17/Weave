@@ -1,4 +1,4 @@
-import type { ToolDefinition as PublicToolDefinition } from '@weave/protocol';
+import type { AgentRef, ToolDefinition as PublicToolDefinition } from '@weave/protocol';
 import { agentTaskFactDigest, type AgentTaskToolIdentity } from '@weave/session';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
@@ -33,6 +33,8 @@ export interface AgentToolAuthoritySettings {
   readonly reasoningEffort?: string;
   readonly permissionMode: ToolPermissionMode;
   readonly useProviderDefaults: false;
+  /** Custom Agent of the run; its tool whitelist is already applied to `tools`. */
+  readonly agent?: AgentRef;
 }
 
 export interface AgentToolAuthorityView {
@@ -59,10 +61,18 @@ export interface CreateAgentToolAuthorityOptions extends AgentToolAuthorityLifet
   readonly ownerOf: (tool: RegisteredToolDefinition) => string | undefined;
   /** Synchronous host classification, captured once for each exact root entry. */
   readonly rootOnlyTool?: ((tool: RegisteredToolDefinition) => boolean) | undefined;
+  /**
+   * Custom Agent whitelist. A tool it rejects is neither listed to the model nor
+   * executable, so a made-up call is refused by the Pipeline. It can only narrow.
+   */
+  readonly allowTool?: ((name: string) => boolean) | undefined;
 }
 
 export interface DeriveAgentToolAuthorityOptions extends AgentToolAuthorityLifetime {
   readonly access: 'read-only' | 'workspace';
+  /** Child Agent: its whitelist intersects the parent's tools, and the child's settings name it. */
+  readonly agent?: AgentRef | undefined;
+  readonly allowTool?: ((name: string) => boolean) | undefined;
 }
 
 type InstructionTool = PublicToolDefinition & { readonly readOnly: boolean };
@@ -152,6 +162,7 @@ export function createAgentToolAuthority(
 ): AgentToolAuthority {
   const entries = new Map<string, CapturedTool>();
   for (const definition of options.registry.list()) {
+    if (options.allowTool?.(definition.name) === false) continue;
     const ownerId = options.ownerOf(definition);
     if (
       !ownerId ||
@@ -258,14 +269,18 @@ export function deriveAgentToolAuthority(
       ([name, entry]) =>
         !entry.rootOnly &&
         !taskToolNames.has(name) &&
-        (options.access === 'workspace' || entry.publicTool.readOnly),
+        (options.access === 'workspace' || entry.publicTool.readOnly) &&
+        options.allowTool?.(name) !== false,
     ),
   );
+  // A child never inherits the parent's Agent: it runs the one the spawn asked for, or the default.
+  const { agent: _parentAgent, ...inherited } = parent.settings;
+  void _parentAgent;
   return mint(
     { ...options, registry: state.registry, ownerOf: state.ownerOf },
     entries,
     parent.identity.sessionId,
-    parent.settings,
+    options.agent === undefined ? inherited : { ...inherited, agent: options.agent },
   );
 }
 

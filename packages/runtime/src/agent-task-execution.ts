@@ -100,6 +100,7 @@ export function mintTaskLaunchAuthority(
   const accepted = agentTaskAcceptedPayloadSchema.parse(options.accepted);
   const sequence = taskSequenceSchema.parse(options.parentAcceptedSequence);
   const { title, prompt, access, isolation } = accepted;
+  const agent = accepted.settings.agent?.id;
   if (
     accepted.requestDigest !==
     agentTaskRequestDigest({
@@ -107,6 +108,7 @@ export function mintTaskLaunchAuthority(
       prompt,
       access,
       ...(isolation === undefined ? {} : { isolation }),
+      ...(agent === undefined ? {} : { agent }),
     })
   )
     throw taskBindingConflict('Task acceptance request digest conflicts');

@@ -1282,15 +1282,19 @@ export function createAgentExecutionService(
             temperature: _temperature,
             maxTokens: _maxTokens,
             useProviderDefaults: _defaults,
+            agent,
             ...rest
           } = value;
           void _temperature;
           void _maxTokens;
           void _defaults;
-          return rest;
+          // The host may only add the digest of the named Agent, never change which Agent runs.
+          return { ...rest, agent: agent?.id };
         };
         if (
           canonicalJson(immutable(effective.data)) !== canonicalJson(immutable(frozen.input)) ||
+          (frozen.input.agent?.digest !== undefined &&
+            effective.data.agent?.digest !== frozen.input.agent.digest) ||
           (frozen.input.temperature !== undefined &&
             effective.data.temperature !== frozen.input.temperature) ||
           (frozen.input.maxTokens !== undefined &&

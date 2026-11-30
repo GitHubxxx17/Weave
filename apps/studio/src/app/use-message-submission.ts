@@ -70,6 +70,9 @@ export type UseMessageSubmissionOptions = {
   readonly permissionMode: PermissionMode;
   readonly setPermissionMode: (mode: PermissionMode) => void;
   readonly rememberPermissionMode: (sessionId: string, mode: PermissionMode) => void;
+  /** `weave` for the default Agent, otherwise a custom Agent id sent with the run. */
+  readonly agentId?: string;
+  readonly rememberAgent?: (sessionId: string, agentId: string) => void;
   readonly queueController: ReturnType<typeof useExecutionQueues>;
   readonly executions: ReturnType<typeof useSessionExecutions>;
   readonly lifecycle: Pick<
@@ -106,6 +109,8 @@ export function useMessageSubmission({
   permissionMode,
   setPermissionMode,
   rememberPermissionMode,
+  agentId = 'weave',
+  rememberAgent,
   queueController,
   executions,
   lifecycle,
@@ -202,6 +207,7 @@ export function useMessageSubmission({
             ...(copiedInput.maxTokens === undefined ? {} : { maxTokens: copiedInput.maxTokens }),
             reasoningEffort,
             permissionMode,
+            ...(agentId === 'weave' ? {} : { agent: { id: agentId } }),
           }
         : {
             provider: selectedProviderId,
@@ -215,6 +221,7 @@ export function useMessageSubmission({
               : { maxTokens: selectedProvider.maxTokens }),
             reasoningEffort,
             permissionMode,
+            ...(agentId === 'weave' ? {} : { agent: { id: agentId } }),
           };
     if ((text === '' && images.length === 0 && files.length === 0) || admitting[activeSessionId]) {
       return;
@@ -243,6 +250,8 @@ export function useMessageSubmission({
     const { projectId, sessionId } = sessionContext;
     if (runHandles.current.has(sessionId)) return;
     if (retry === undefined) rememberPermissionMode(sessionId, permissionMode);
+    // A Session created by this send takes over the Agent chosen for the draft.
+    if (retry === undefined && sessionId !== activeSessionId) rememberAgent?.(sessionId, agentId);
     const submission: AgentSubmissionSnapshot = structuredClone(
       retry ?? {
         sessionId,

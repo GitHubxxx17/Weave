@@ -9,6 +9,7 @@ import {
 import { z } from 'zod';
 import { skillRefsSchema } from '../skills/skill-types.js';
 import { agentRuntimeEventSchema } from './agent-types.js';
+import { agentRefSchema } from '../agents/agent-types.js';
 
 const id = z.string().min(1).max(240);
 export const agentExecutionInputSchema = z.strictObject({
@@ -31,6 +32,7 @@ export const agentExecutionInputSchema = z.strictObject({
   useProviderDefaults: z.boolean().optional(),
   reasoningEffort: z.string().min(1).optional(),
   permissionMode: z.enum(['ask', 'trust', 'yolo']),
+  agent: agentRefSchema.optional(),
   skills: skillRefsSchema.optional(),
   files: fileReferencesSchema.optional(),
   contexts: executionContextsSchema.optional(),

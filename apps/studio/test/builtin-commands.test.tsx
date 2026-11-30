@@ -403,6 +403,11 @@ describe('/status card', () => {
     expect(rows['运行状态']).toBe('已完成 · 排队 2 个');
     expect(rows['项目文件夹']).toBe('/work/proj');
     expect(rows['记忆访问']).toBe('项目：读写 · 用户：只读');
+    expect(rows['Agent']).toBe('Weave Agent');
+    const custom = Object.fromEntries(
+      buildStatusRows({ ...base, agentLabel: '审查员' }).map((row) => [row.label, row.value]),
+    );
+    expect(custom['Agent']).toBe('审查员');
   });
 
   it('says so when there is nothing to report yet', () => {

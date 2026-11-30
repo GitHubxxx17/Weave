@@ -1,6 +1,7 @@
 import { AgentExecutionError, AgentTaskError } from '@weave/runtime';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import { agentIdSchema } from '@weave/protocol';
 import { SessionServiceError, type SessionService } from './session-service.js';
 import { WorkspaceStoreError } from '@weave/workspace';
 import { agentTaskErrorResponse } from './agent-task-api.js';
@@ -9,6 +10,10 @@ const renameSessionRequestSchema = z
   .object({
     title: z.string().min(1),
   })
+  .strict();
+
+const selectAgentRequestSchema = z
+  .object({ agentId: z.union([z.literal('weave'), agentIdSchema]) })
   .strict();
 
 /** Dependencies needed by Session lifecycle routes. */
@@ -106,6 +111,28 @@ export function registerSessionRoutes(app: Hono, options: SessionAppOptions): vo
     }
     try {
       return context.json(await service.rename(context.req.param('sessionId'), parsed.data.title));
+    } catch (error) {
+      return mapError(context, error);
+    }
+  });
+
+  app.put('/sessions/:sessionId/agent', async (context) => {
+    const service = getService(context, options);
+    if (service instanceof Response) {
+      return service;
+    }
+    const body = await readJson(context);
+    if (body instanceof Response) {
+      return body;
+    }
+    const parsed = selectAgentRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      return jsonError(context, 'workspace-store-invalid-input', 'Agent id is invalid');
+    }
+    try {
+      return context.json(
+        await service.selectAgent(context.req.param('sessionId'), parsed.data.agentId),
+      );
     } catch (error) {
       return mapError(context, error);
     }

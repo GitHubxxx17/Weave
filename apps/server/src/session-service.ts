@@ -69,6 +69,8 @@ export interface SessionSummary {
 
 /** A Session summary with its complete projected messages. */
 export interface SessionDetail extends SessionSummary {
+  /** Custom Agent the user selected for this Session; absent means the default Weave Agent. */
+  readonly agentId?: string;
   /** Set on a Session created by "edit and fork". */
   readonly forkedFrom?: { readonly sessionId: string; readonly turnId: string };
   readonly messages: readonly SessionMessage[];
@@ -196,6 +198,7 @@ function detailFor(sessionId: string, projection: SessionProjection): SessionDet
   return {
     ...summaryFor(sessionId, projection),
     ...(projection.forkedFrom === undefined ? {} : { forkedFrom: projection.forkedFrom }),
+    ...(projection.agentId === undefined ? {} : { agentId: projection.agentId }),
     messages: projection.messages.map((item) => ({
       ...item.message,
       messageId: item.messageId,
@@ -326,6 +329,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     projection: SessionProjection,
     event:
       | { readonly type: 'session.renamed'; readonly payload: { readonly title: string } }
+      | { readonly type: 'agent.selected'; readonly payload: { readonly agentId: string } }
       | {
           readonly type: 'session.archived' | 'session.restored' | 'session.deleted';
           readonly payload: { readonly reason?: string };
@@ -517,6 +521,22 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       });
     },
 
+    async selectAgent(sessionId: string, agentId: string): Promise<SessionDetail> {
+      // A switch while a Turn runs is fine: it only changes what the next execution is asked to use.
+      const projection = await readProjection(sessionId);
+      if (projection.deletedAt !== undefined) {
+        throw new SessionServiceError('session-deleted', `Session ${sessionId} is deleted`);
+      }
+      if (projection.archivedAt !== undefined) {
+        throw new SessionServiceError('session-archived', `Session ${sessionId} is archived`);
+      }
+      if ((projection.agentId ?? 'weave') === agentId) return detailFor(sessionId, projection);
+      return appendLifecycleEvent(sessionId, projection, {
+        type: 'agent.selected',
+        payload: { agentId },
+      });
+    },
+
     async archive(sessionId: string): Promise<SessionDetail> {
       return withSessionIdle(sessionId, async () => {
         const projection = await readProjection(sessionId);
@@ -615,6 +635,8 @@ export interface SessionService {
     options?: { readonly includeArchived?: boolean },
   ): Promise<SessionListResult>;
   rename(sessionId: string, title: string): Promise<SessionDetail>;
+  /** Records the Agent used for this Session's next executions (`weave` is the default Agent). */
+  selectAgent(sessionId: string, agentId: string): Promise<SessionDetail>;
   archive(sessionId: string): Promise<SessionDetail>;
   restore(sessionId: string): Promise<SessionDetail>;
   delete(sessionId: string): Promise<SessionDetail>;

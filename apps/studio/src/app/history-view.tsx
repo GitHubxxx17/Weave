@@ -114,6 +114,7 @@ function Meta({ entry }: { readonly entry: HistoryEntry }): ReactElement {
   const parts: string[] = [];
   if (entry.durationMs !== undefined) parts.push(formatDuration(entry.durationMs));
   if (entry.model !== undefined) parts.push(entry.model);
+  if (entry.agentId !== undefined) parts.push(`Agent ${entry.agentId}`);
   const tokens = entry.usage?.totalTokens;
   if (tokens !== undefined) parts.push(`${formatTokens(tokens)} tokens`);
   if (entry.toolCalls > 0) {

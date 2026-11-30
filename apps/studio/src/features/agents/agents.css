@@ -1,0 +1,14 @@
+.agent-button-label {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-menu {
+  width: 280px;
+}
+
+.agent-menu .provider-menu-copy small {
+  overflow-wrap: anywhere;
+}

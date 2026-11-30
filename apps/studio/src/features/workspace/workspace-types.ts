@@ -1,5 +1,6 @@
 import { fileAttachmentSummariesSchema } from '../file-context/file-context-types.js';
 import { z } from 'zod';
+import { agentRefSchema } from '../agents/agent-types.js';
 import { turnSkillsSchema } from '../skills/skill-types.js';
 
 const nonEmptyStringSchema = z.string().min(1);
@@ -150,6 +151,7 @@ export const turnRequestMetadataSchema = z.strictObject({
   useProviderDefaults: z.boolean().optional(),
   reasoningEffort: nonEmptyStringSchema.optional(),
   permissionMode: z.enum(['ask', 'trust', 'yolo']),
+  agent: agentRefSchema.optional(),
 });
 /** Per-Turn timing, attribution, and token usage summed over its model steps. */
 export const turnSummarySchema = z.object({
@@ -214,6 +216,8 @@ export const sessionDetailSchema = sessionSummarySchema.extend({
   messages: z.array(messageSchema),
   turns: z.array(turnSummarySchema).default([]),
   compactions: z.array(sessionCompactionSchema).default([]),
+  /** Custom Agent selected for this Session; absent means the default Weave Agent. */
+  agentId: nonEmptyStringSchema.optional(),
   /** Set on a Session created by editing a message of another Session. */
   forkedFrom: z
     .strictObject({ sessionId: nonEmptyStringSchema, turnId: nonEmptyStringSchema })
