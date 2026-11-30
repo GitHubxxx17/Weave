@@ -27,6 +27,8 @@ import {
 } from '@weave/runtime';
 import { createAgentTaskHost } from './agent-task-composition.js';
 import { cleanTaskWorktrees, createTaskWorktreeManager } from './task-worktrees.js';
+import { createTaskChangesService } from './task-changes.js';
+import { createTaskChangesTools } from './task-changes-tools.js';
 import { createPanelService } from './plugin-panel-service.js';
 import type { PanelService } from './plugin-panel-types.js';
 import { mkdir } from 'node:fs/promises';
@@ -404,6 +406,21 @@ export async function startServer(
       },
     });
     for (const tool of Object.values(taskTools)) runtime.serverHost.hostTools().register(tool);
+    const taskChangesService = createTaskChangesService({
+      manager: taskWorktrees,
+      projectStore: projects,
+      taskSettled: (rootSessionId, taskId) => {
+        const task = agentTaskService
+          ?.snapshot(rootSessionId)
+          .find((candidate) => candidate.taskId === taskId);
+        return task === undefined
+          ? undefined
+          : ['completed', 'failed', 'cancelled', 'interrupted'].includes(task.status);
+      },
+    });
+    const taskChangesTools = createTaskChangesTools({ service: taskChangesService, sessionStore });
+    runtime.serverHost.hostTools().register(taskChangesTools.apply);
+    runtime.serverHost.hostTools().register(taskChangesTools.discard);
     runtime.serverHost.hostTools().register(createReadMcpResourceTool(mcpResources.port));
     const runnerOptions = Object.freeze({
       hostVersion: serverHostVersion,
@@ -567,6 +584,7 @@ export async function startServer(
       agentExecutionService,
       agentTaskService,
       agentTaskObserver,
+      taskChangesService,
       projectStore: projects,
       projectFolderAuthority,
       storage: await createStorageConfig({

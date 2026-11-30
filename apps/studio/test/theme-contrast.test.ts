@@ -132,6 +132,13 @@ export const pairs: readonly Pair[] = [
   { fg: '--task-text-muted', bg: '--surface', level: 'secondary' },
   { fg: '--task-warning-text', bg: '--surface', level: 'text' },
   { fg: '--task-error-text', bg: '--surface', level: 'text' },
+  // Worktree task changes block sits on the soft surface.
+  { fg: '--ink', bg: '--surface-soft', level: 'text' },
+  { fg: '--task-text-secondary', bg: '--surface-soft', level: 'text' },
+  { fg: '--task-text-muted', bg: '--surface-soft', level: 'secondary' },
+  { fg: '--task-error-text', bg: '--surface-soft', level: 'text' },
+  { fg: '--diff-added-text', bg: '--surface-soft', level: 'text' },
+  { fg: '--diff-removed-text', bg: '--surface-soft', level: 'text' },
   { fg: '--memory-text-muted', bg: '--surface', level: 'secondary' },
   { fg: '--memory-list-text', bg: '--memory-list-bg', level: 'text' },
   { fg: '--memory-list-meta', bg: '--memory-list-bg', level: 'secondary' },

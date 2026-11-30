@@ -45,4 +45,37 @@
 
 ## PR B 范围
 
-决定 5 与服务端接口，写入在 PR B 开发时补充于本节。
+决定 5 与服务端接口（7）。PR A 已合并，本节是 PR B 的合同与取舍。
+
+### 评审结论（PR B）
+
+来自任务说明：
+
+- 工具 `agent_apply_task_changes(taskId)` 把 worktree 相对其起点的改动（含新增和删除的文件）应用到项目文件夹；有冲突时不写入，返回冲突文件列表。它是写操作：`ask` 审批，`trust` 与 `yolo` 自动；只要目标里有敏感路径，`trust` 下也按 #163 的规则要求审批。应用前给原文件做快照，让"撤销本轮"能撤回。
+- 工具 `agent_discard_task_changes(taskId)` 删除该 worktree 和分支。
+- Studio 任务面板对 worktree 子任务显示改动列表（点开看 Diff）和"应用到项目""丢弃"两个按钮。用户点按钮是本人操作，不走 Agent 审批，冲突处理相同。
+- 应用成功或丢弃后删除 worktree 和分支。
+- 路由：`GET /sessions/:sessionId/tasks/:taskId/changes`、`POST .../apply`、`POST .../discard`；受全局本地准入守卫覆盖；Server 开放局域网时写接口只允许本机。
+
+自己的取舍：
+
+- **补丁与"等价做法"**：对启动提交生成 `git diff --binary --full-index --no-renames`（限定在项目文件夹对应的子目录），先 `git apply --check`，通过后才 `git apply`。没有用 `--3way`：它会改项目的暂存区并在冲突时写入冲突标记，与"有冲突时不写入"矛盾。代价是只在改动与项目当前内容能直接对上时才应用，项目里相邻位置的未提交修改不算冲突，同一处的修改算冲突。应用不暂存、不提交。
+- **冲突文件列表**来自 `git apply --check` 的错误输出，路径换算成相对项目文件夹。没有解析出路径时，列出补丁涉及的全部文件。冲突时 worktree 保留，改动不会丢。
+- **拒绝的改动**：符号链接与子模块（模式 `120000`/`160000`）、`.git` 内部路径、超过 32 MB 的补丁。拒绝时不写入任何文件。
+- **应用与丢弃要求任务已结束**（任意终态），避免和还在写入的子任务竞争。
+- **撤销**：工具方式的应用，在写入前给每个文件写 `workspace.file-write-intent`（持久屏障），为 UTF-8 文本且不超过 1 MB 的原文件写 `workspace.file-snapshot`，写入后写 `workspace.file-write` 结果。新增与修改的文本文件可由"撤销本轮"撤回。**删除的文件和二进制/超大文件不能撤销**：结果事件标 `failed/unavailable`，原因 `apply-deleted-file`、`apply-uncapturable-file`，撤销时显示为不可撤销。现有撤销只保存文本快照，不支持恢复被删除的文件，本 PR 不扩展它。用户在 Studio 点按钮的应用没有 Turn，不记录快照。冲突被拒时不写任何事件。
+- **审批**：`agent_apply_task_changes` 的操作名 `task.apply_changes`，在风险分类里按例行写入处理（`trust` 自动）；`asksInTrust` 检查补丁涉及的每个项目相对路径是否敏感（沿用 `isSensitiveWritePath`），读不出路径时也询问。`agent_discard_task_changes`（`task.discard_changes`）不可恢复，按未知操作处理，`trust` 下也询问，`yolo` 自动。审批摘要列出文件和 `diff --stat`。
+- **只有根 Agent 能用**：两个工具名加入子任务不可获得的工具集（与 `agent_spawn` 等同），并要求一次真实的根调用。
+- **工具返回结果而不是抛错**：冲突返回 `{status:'conflict', conflicts}`，其它拒绝返回 `{status:'error', code, message}`，因为 Tool Pipeline 不向模型透出抛出的消息。
+- **接口细节**：`GET .../changes` 返回文件列表、分支、`diff --stat`；加 `?path=<文件>` 返回该文件的 Diff（最多 256 KB，超出标记 `truncated`）。`POST .../apply` 与 `.../discard` 的请求体必须是 `{}`。会话参数可以是根会话或其子会话，沿用 `resolveAgentTaskRoot` 校验同项目归属。错误：404 找不到或不属于该会话，409 未结束或冲突（附 `conflicts`），422 不支持的改动，403 非本机写入（`task-changes-local-only`）。
+- **并发**：应用在项目文件夹的工作区互斥锁内进行，与写文件工具互斥。
+
+### 合同变化（PR B）
+
+| 层 | 变化 |
+| --- | --- |
+| 工具 | 新增 `agent_apply_task_changes`、`agent_discard_task_changes`（参数 `taskId`），子任务不可获得 |
+| 审批 | 新操作 `task.apply_changes`（trust 自动，敏感路径询问）、`task.discard_changes`（trust 询问） |
+| HTTP | `GET /sessions/:sessionId/tasks/:taskId/changes[?path=]`、`POST .../apply`、`POST .../discard` |
+| 会话事件 | 无新类型；工具方式的应用写 `workspace.file-write-intent`、`workspace.file-snapshot`、`workspace.file-write` |
+| Studio | 任务卡片对已结束的 worktree 子任务显示改动列表、Diff、"应用到项目"和"丢弃" |
