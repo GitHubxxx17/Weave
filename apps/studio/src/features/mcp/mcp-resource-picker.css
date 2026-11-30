@@ -1,0 +1,43 @@
+.mcp-resource-picker {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  margin: 2px 0 4px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-soft);
+}
+.mcp-resource-picker-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.mcp-resource-picker-server {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.mcp-resource-picker-server > strong {
+  padding: 4px 6px 0;
+  font-size: 12px;
+}
+.mcp-resource-picker-server > button {
+  display: grid;
+  gap: 1px;
+  justify-items: start;
+  min-width: 0;
+  text-align: left;
+}
+.mcp-resource-picker-name {
+  font-weight: 500;
+}
+.mcp-resource-picker code {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -387,6 +387,35 @@ function McpItem({
                   </ul>
                 )}
               </section>
+              {(record.resources ?? []).length === 0 &&
+              (record.resourceTemplates ?? []).length === 0 ? null : (
+                <section className="plugin-contributions" aria-label="服务资源">
+                  <h5>服务资源</h5>
+                  <p className="plugin-note">
+                    资源内容来自第三方服务，不可信。可在输入框“＋”菜单附加，Agent
+                    读取时同样需要审批。
+                  </p>
+                  <ul className="plugin-list">
+                    {(record.resources ?? []).map((resource) => (
+                      <li className="mcp-resource-item" key={resource.uri}>
+                        <span className="mcp-resource-name">{resource.name}</span>
+                        <code>{resource.uri}</code>
+                        {resource.mimeType === undefined ? null : (
+                          <span className="plugin-chip">{resource.mimeType}</span>
+                        )}
+                        {resource.description === undefined ? null : <p>{resource.description}</p>}
+                      </li>
+                    ))}
+                    {(record.resourceTemplates ?? []).map((template) => (
+                      <li className="mcp-resource-item" key={template.uriTemplate}>
+                        <span className="mcp-resource-name">{template.name}</span>
+                        <code>{template.uriTemplate}</code>
+                        <span className="plugin-chip">模板</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
             </>
           )}
           <ActualContributions plugin={row.plugin} />

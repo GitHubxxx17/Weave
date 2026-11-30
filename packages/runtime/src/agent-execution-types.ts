@@ -247,6 +247,7 @@ export type AgentExecutionErrorCode =
   | 'execution-file-capture-failed'
   | 'execution-context-unavailable'
   | 'execution-context-git-unavailable'
+  | 'execution-context-mcp-unavailable'
   | 'execution-context-capture-failed'
   | 'execution-invalid-input';
 export class AgentExecutionError extends Error {

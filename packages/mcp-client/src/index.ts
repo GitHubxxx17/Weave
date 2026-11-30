@@ -9,6 +9,9 @@ export type {
   McpCallResult,
   McpConnection,
   McpContentBlock,
+  McpResourceContent,
+  McpResourceSnapshot,
+  McpResourceTemplateSnapshot,
   McpToolSnapshot,
   McpValidationResult,
 } from './types.js';

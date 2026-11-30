@@ -117,6 +117,28 @@ afterEach(() => {
 });
 
 describe('MCP management panel', () => {
+  it('lists the resources and templates of a connected service as third-party data', async () => {
+    setup([
+      server({
+        resources: [{ uri: 'file:///docs/readme.md', name: 'README', mimeType: 'text/markdown' }],
+        resourceTemplates: [{ uriTemplate: 'file:///docs/{name}.md', name: 'Docs' }],
+      }),
+    ]);
+    await screen.findByText(config.label, { selector: '.plugin-name' });
+    const row = within(openRow());
+    expect(row.getByText('服务资源')).toBeTruthy();
+    expect(row.getByText('README')).toBeTruthy();
+    expect(row.getByText('file:///docs/readme.md')).toBeTruthy();
+    expect(row.getByText('file:///docs/{name}.md')).toBeTruthy();
+    expect(row.getByText(/来自第三方服务，不可信/)).toBeTruthy();
+  });
+
+  it('shows no resource section for a service without resources', async () => {
+    setup([server()]);
+    await screen.findByText(config.label, { selector: '.plugin-name' });
+    expect(within(openRow()).queryByText('服务资源')).toBeNull();
+  });
+
   it('labels a remote service with its host and lists address and header references', async () => {
     setup([
       server({

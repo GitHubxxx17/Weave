@@ -16,8 +16,28 @@ import { indexWorkspaceFiles } from './workspace-file-index.js';
 
 type CapturedSnapshots = Omit<CapturedWorkspaceContext, 'projectId'>;
 
+/** What the Server returns after reading one resource of a trusted, connected MCP service. */
+export interface McpResourceReadout {
+  readonly serverLabel: string;
+  readonly name?: string | undefined;
+  readonly mimeType?: string | undefined;
+  readonly contents: readonly (
+    | { readonly kind: 'text'; readonly text: string }
+    | { readonly kind: 'binary'; readonly byteLength: number; readonly mimeType?: string }
+  )[];
+}
+
+/** Reads a listed resource once. Rejects with an `AgentExecutionError` when it is unavailable. */
+export type McpResourceReader = (
+  serverId: string,
+  uri: string,
+  signal: AbortSignal,
+) => Promise<McpResourceReadout>;
+
 export interface CaptureWorkspaceContextsOptions {
   readonly signal: AbortSignal;
+  /** Required when a request names an `mcp-resource` context. */
+  readonly readMcpResource?: McpResourceReader | undefined;
   /** Clock for the capture timestamp; tests inject a fixed one. */
   readonly now?: () => Date;
 }
@@ -291,6 +311,53 @@ async function captureProjectTree(
   };
 }
 
+const mcpTruncationMarker = '\n[truncated: resource is larger than the attachment limit]';
+
+async function captureMcpResource(
+  context: Extract<ExecutionContext, { kind: 'mcp-resource' }>,
+  read: McpResourceReader,
+  signal: AbortSignal,
+  capturedAt: string,
+): Promise<CapturedWorkspaceContext['snapshots'][number]> {
+  const readout = await read(context.serverId, context.uri, signal);
+  signal.throwIfAborted();
+  const texts = readout.contents.flatMap((item) => (item.kind === 'text' ? [item.text] : []));
+  const limit = executionContextLimits.mcpResourceBytes;
+  let content: string;
+  let contentKind: 'text' | 'metadata';
+  let truncated = false;
+  if (texts.length > 0) {
+    // NUL is not allowed in a durable snapshot.
+    const full = texts.join('\n').replaceAll('\0', '\uFFFD');
+    contentKind = 'text';
+    if (byteLength(full) > limit) {
+      truncated = true;
+      content = truncateUtf8(full, limit - byteLength(mcpTruncationMarker)) + mcpTruncationMarker;
+    } else content = full;
+  } else {
+    const binary = readout.contents.flatMap((item) => (item.kind === 'binary' ? [item] : []));
+    const total = binary.reduce((sum, item) => sum + item.byteLength, 0);
+    contentKind = 'metadata';
+    content = `[MCP resource content not attached: ${
+      binary.length === 0 ? 'empty resource' : `binary content, ${total} bytes`
+    }${readout.mimeType === undefined ? '' : `, ${readout.mimeType}`}]`;
+  }
+  return {
+    kind: 'mcp-resource',
+    serverId: context.serverId,
+    serverLabel: readout.serverLabel,
+    uri: context.uri,
+    ...(readout.name === undefined ? {} : { name: readout.name }),
+    ...(readout.mimeType === undefined ? {} : { mimeType: readout.mimeType }),
+    contentKind,
+    capturedAt,
+    content,
+    byteLength: byteLength(content),
+    truncated,
+    sha256: sha256(content),
+  };
+}
+
 /**
  * Captures the requested contexts of the project folder `rootPath`. Kinds are
  * returned in request order. Cancellation (including the shared acceptance
@@ -303,15 +370,26 @@ export async function captureWorkspaceContexts(
 ): Promise<CapturedSnapshots> {
   const { signal } = options;
   const capturedAt = (options.now?.() ?? new Date()).toISOString();
-  const root = await resolveRealRoot(rootPath);
+  const needsRoot = contexts.some(({ kind }) => kind !== 'mcp-resource');
+  const root = needsRoot ? await resolveRealRoot(rootPath) : rootPath;
   const snapshots: CapturedWorkspaceContext['snapshots'][number][] = [];
-  for (const { kind } of contexts) {
+  for (const context of contexts) {
     signal.throwIfAborted();
-    snapshots.push(
-      kind === 'git-changes'
-        ? await captureGitChanges(root, signal, capturedAt)
-        : await captureProjectTree(root, signal, capturedAt),
-    );
+    if (context.kind === 'mcp-resource') {
+      if (options.readMcpResource === undefined)
+        throw new AgentExecutionError(
+          'execution-context-mcp-unavailable',
+          'MCP resources are not available',
+        );
+      snapshots.push(
+        await captureMcpResource(context, options.readMcpResource, signal, capturedAt),
+      );
+    } else
+      snapshots.push(
+        context.kind === 'git-changes'
+          ? await captureGitChanges(root, signal, capturedAt)
+          : await captureProjectTree(root, signal, capturedAt),
+      );
   }
   signal.throwIfAborted();
   return { version: 1, snapshots };

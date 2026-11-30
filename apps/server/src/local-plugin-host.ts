@@ -9,7 +9,7 @@ import {
 } from './runtime.js';
 import { createExtensionCoordinator } from './extension-coordinator.js';
 import { assertManualPluginIdSync, createLocalExtensionSource } from './local-extension-source.js';
-import { createMcpExtensionSource } from './mcp-source.js';
+import { createMcpExtensionSource, type McpExtensionSourceOptions } from './mcp-source.js';
 import type { McpAuthorityStore } from './mcp-authority-store.js';
 import type { connectMcp } from '@weave/mcp-client';
 import type { ExtensionIdentity, ExtensionSourceFactory } from './extension-types.js';
@@ -47,6 +47,7 @@ interface ServerExtensionOptions {
     readonly store: McpAuthorityStore;
     readonly readHostVariable?: (name: string) => string | undefined;
     readonly connect?: typeof connectMcp;
+    readonly onResourceReader?: NonNullable<McpExtensionSourceOptions['onResourceReader']>;
   };
   readonly managed?: ManagedPluginCompositionOptions;
   readonly installerStore?: Pick<OwnedPluginArtifactStore, 'preview' | 'stage'> &

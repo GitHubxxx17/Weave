@@ -34,3 +34,21 @@
 .mcp-tool-metadata > details > summary {
   cursor: pointer;
 }
+
+.mcp-resource-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+  padding-block: 6px;
+}
+.mcp-resource-item > p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+}
+.mcp-resource-name {
+  font-size: inherit;
+  font-weight: 600;
+}
