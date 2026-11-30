@@ -133,7 +133,13 @@ export function AgentTaskPanel({
                     <span className="task-item-status">{statusLabel(task)}</span>
                   </div>
                   <div className="task-item-meta">
-                    <span>{task.access === 'workspace' ? '共享工作区' : '只读'}</span>
+                    <span>
+                      {task.access === 'workspace'
+                        ? task.isolation === 'worktree'
+                          ? '独立工作区'
+                          : '共享工作区'
+                        : '只读'}
+                    </span>
                     <span>权限：{permissionLabels[task.permissionMode]}</span>
                     <span>{elapsed(task.acceptedAt, now, task.settledAt)}</span>
                     {task.pendingApprovalCount > 0 ? (
@@ -146,6 +152,12 @@ export function AgentTaskPanel({
                       {task.previewTruncated ? ' …' : ''}
                     </p>
                   )}
+                  {task.isolation === 'worktree' ? (
+                    <p className="task-item-note" role="note">
+                      <CircleAlert aria-hidden="true" />
+                      在独立 Git worktree 中工作，从启动时的 HEAD 开始，不含项目里未提交的改动
+                    </p>
+                  ) : null}
                   {task.permissionMode === 'yolo' ? (
                     <p className="task-item-note task-item-warning" role="note">
                       <CircleAlert aria-hidden="true" />

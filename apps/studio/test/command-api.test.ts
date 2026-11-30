@@ -6,8 +6,11 @@ import { CommandApiError, fetchCommands } from '../src/features/commands/command
 
 const command = {
   name: 'recap',
+  qualifiedName: 'recap-kit:recap',
   title: '回顾进展',
   prompt: '请回顾目前的进展：\n$ARGUMENTS',
+  source: 'plugin',
+  kind: 'prompt',
   pluginId: 'recap-kit',
 };
 

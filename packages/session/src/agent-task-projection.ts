@@ -23,6 +23,7 @@ export interface SessionAgentTask {
   readonly acceptedAt: string;
   readonly title: string;
   readonly access: AgentTaskAccepted['access'];
+  readonly isolation?: AgentTaskAccepted['isolation'];
   readonly dispatched?: FactAtSequence<AgentTaskDispatched>;
   readonly cancellation?: FactAtSequence<AgentTaskCancelRequested>;
   readonly settled?: FactAtSequence<AgentTaskSettled>;
@@ -176,6 +177,7 @@ export function applyAgentTaskEvent(
         childUserMessageId,
         title: accepted.title,
         access: accepted.access,
+        ...(accepted.isolation === undefined ? {} : { isolation: accepted.isolation }),
         acceptedSequence: sequence,
         acceptedAt: event.occurredAt,
       },

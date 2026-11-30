@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import commandsFixture from '../../../test/fixtures/http-contract/commands.json';
 import approvalsFixture from '../../../test/fixtures/http-contract/approvals.json';
 import executionFixture from '../../../test/fixtures/http-contract/execution.json';
 import gitFixture from '../../../test/fixtures/http-contract/git.json';
@@ -7,6 +8,7 @@ import searchFixture from '../../../test/fixtures/http-contract/search.json';
 import queueFixture from '../../../test/fixtures/http-contract/queue.json';
 import tasksFixture from '../../../test/fixtures/http-contract/tasks.json';
 import workspaceFixture from '../../../test/fixtures/http-contract/workspace.json';
+import { fetchCommands } from '../src/features/commands/command-api.js';
 import {
   getAgentExecution,
   listAgentExecutions,
@@ -72,6 +74,7 @@ function serve(extra: Routes = {}): void {
     [`/sessions/${queueSessionId}/executions/queue`]: () => Response.json(queueFixture.snapshot),
     [`/sessions/${queueSessionId}/executions/queue/events`]: () =>
       sse(queueFixture.frames as Frame[]),
+    '/commands': () => Response.json(commandsFixture),
     '/approvals/stream': () => sse(approvalsFixture.frames as Frame[]),
     [`/sessions/${parentId}/tasks`]: () => Response.json(tasksFixture.tree),
     [`/sessions/${parentId}/tasks/${task.taskId}`]: () => Response.json(task),
@@ -191,6 +194,28 @@ describe('execution history responses', () => {
       status: 'queued',
     });
     expect(filtered.items.map((entry) => entry.status)).toEqual(['queued']);
+  });
+});
+
+describe('command list response', () => {
+  it('parses the built-in actions and /review, each with its qualified name', async () => {
+    serve();
+    const commands = await fetchCommands();
+    expect(
+      commands.map((command) => [command.qualifiedName, command.source, command.kind]),
+    ).toEqual([
+      ['compact', 'builtin', 'action'],
+      ['status', 'builtin', 'action'],
+      ['review', 'builtin', 'prompt'],
+    ]);
+    expect(commands[2]!.prompt).toContain('$ARGUMENTS');
+  });
+
+  it('rejects an entry that lost its source', async () => {
+    const broken = structuredClone(commandsFixture) as { commands: Record<string, unknown>[] };
+    delete broken.commands[0]!.source;
+    serve({ '/commands': () => Response.json(broken) });
+    await expect(fetchCommands()).rejects.toMatchObject({ code: 'command-invalid-response' });
   });
 });
 

@@ -11,4 +11,11 @@ export type { McpPluginOptions } from './mcp-plugin.js';
 export { McpToolError } from './mcp-result.js';
 export { createReadMcpResourceTool, readMcpResourceToolName } from './mcp-resource-tool.js';
 export type { McpResourcePort, McpResourceReadResult } from './mcp-resource-tool.js';
-export { builtinCommandsPlugin, reviewCommand, reviewCommandPrompt } from './builtin-commands.js';
+export {
+  builtinCommandsId,
+  builtinCommandsPlugin,
+  reviewCommand,
+  reviewCommandPrompt,
+} from './builtin-commands.js';
+export { builtinActionCommands } from './builtin-actions.js';
+export type { BuiltinActionCommand } from './builtin-actions.js';

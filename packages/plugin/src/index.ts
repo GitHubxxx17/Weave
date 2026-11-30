@@ -23,6 +23,7 @@ export {
   commandArgumentsPlaceholder,
   commandNamePattern,
   pluginCommandSchema,
+  qualifyCommandName,
 } from './commands.js';
 export type { PluginCommand } from './commands.js';
 export {

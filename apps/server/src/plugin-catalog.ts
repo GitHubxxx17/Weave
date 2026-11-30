@@ -57,6 +57,8 @@ export const pluginListItemSchema = z.object({
   permissions: z.array(z.string()).optional(),
   /** High-risk hooks the plugin subscribed to without declaring them; inactive until confirmed. */
   pendingHooks: z.array(z.string()).optional(),
+  /** Commands of this plugin whose names a built-in command reserves; only `<id>:<name>` reaches them. */
+  shadowedCommands: z.array(z.string()).optional(),
   provides: z.object({
     tools: nameListSchema,
     providers: nameListSchema,
@@ -85,14 +87,36 @@ export const pluginMutationResponseSchema = pluginListResponseSchema.extend({
   result: pluginReloadResultSchema,
 });
 
-/** One slash command as `GET /commands` lists it: the command and who contributed it. */
-export const commandListItemSchema = z.object({
-  name: z.string(),
-  title: z.string(),
-  description: z.string().optional(),
-  prompt: z.string(),
-  pluginId: z.string(),
-});
+/**
+ * One slash command as `GET /commands` lists it. The list holds every command
+ * whatever its source: `builtin` commands are Weave's own, `plugin` commands
+ * come from a plugin (`pluginId`), `mcp` is reserved for MCP prompts. A
+ * `prompt` command carries the template Studio expands; an `action` command is
+ * executed by Studio itself and carries none.
+ */
+export const commandListItemSchema = z
+  .object({
+    /** What the user types after the slash. */
+    name: z.string(),
+    /** Always reaches this command: the name for built-ins, `<pluginId>:<name>` for plugins. */
+    qualifiedName: z.string(),
+    title: z.string(),
+    description: z.string().optional(),
+    /** How the command takes arguments, when it does. */
+    argumentsHint: z.string().optional(),
+    source: z.enum(['builtin', 'plugin', 'mcp']),
+    kind: z.enum(['prompt', 'action']),
+    pluginId: z.string().optional(),
+    prompt: z.string().optional(),
+    /** A plugin command whose name is reserved by a built-in: only the qualified name reaches it. */
+    shadowed: z.literal(true).optional(),
+  })
+  .refine((item) => (item.kind === 'prompt') === (item.prompt !== undefined), {
+    message: 'A prompt command carries a prompt and an action command does not',
+  })
+  .refine((item) => (item.source === 'plugin') === (item.pluginId !== undefined), {
+    message: 'Only plugin commands name their plugin',
+  });
 
 export type CommandListItem = z.infer<typeof commandListItemSchema>;
 
@@ -116,7 +140,11 @@ function declared(contributes: PluginContributes): NonNullable<PluginListItem['c
 }
 
 /** Turns what the kernel knows about a plugin into the Server's list item. */
-export function describePlugin(info: PluginInfo, origin: PluginOrigin): PluginListItem {
+export function describePlugin(
+  info: PluginInfo,
+  origin: PluginOrigin,
+  shadowedCommands: readonly string[] = [],
+): PluginListItem {
   const { manifest, contributed } = info;
   return pluginListItemSchema.parse({
     id: manifest.id,
@@ -131,6 +159,7 @@ export function describePlugin(info: PluginInfo, origin: PluginOrigin): PluginLi
     ...(manifest.contributes === undefined ? {} : { contributes: declared(manifest.contributes) }),
     ...(manifest.permissions === undefined ? {} : { permissions: [...manifest.permissions] }),
     ...(info.pendingHooks.length === 0 ? {} : { pendingHooks: [...info.pendingHooks] }),
+    ...(shadowedCommands.length === 0 ? {} : { shadowedCommands: [...shadowedCommands] }),
     provides: {
       tools: [...contributed.tools],
       providers: [...contributed.providers],
@@ -176,6 +205,8 @@ export function projectPluginCatalog(
         ? actual.get(record.id)?.provides
         : undefined;
     const pendingHooks = provides === undefined ? undefined : actual.get(record.id)?.pendingHooks;
+    const shadowedCommands =
+      provides === undefined ? undefined : actual.get(record.id)?.shadowedCommands;
     return pluginListItemSchema.parse({
       id: record.id,
       name: manifest?.name ?? record.id,
@@ -191,6 +222,7 @@ export function projectPluginCatalog(
         : { contributes: declared(manifest.contributes) }),
       ...(manifest?.permissions === undefined ? {} : { permissions: [...manifest.permissions] }),
       ...(pendingHooks === undefined ? {} : { pendingHooks: [...pendingHooks] }),
+      ...(shadowedCommands === undefined ? {} : { shadowedCommands: [...shadowedCommands] }),
       ...(error === undefined ? {} : { error }),
       provides: provides ?? {
         tools: [],

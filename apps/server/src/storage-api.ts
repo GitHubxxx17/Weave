@@ -48,7 +48,7 @@ export interface StorageConfigInput {
  * Lists the locations `startServer` actually opens, derived from the same
  * resolved inputs: the main database (Sessions, projects, Provider settings,
  * MCP and plugin authority), its Memory and Retrieval sidecars, the marketplace
- * source settings, and the plugin and Skill directories when enabled.
+ * source settings, the task worktrees, and the plugin and Skill directories when enabled.
  */
 export async function createStorageConfig(input: StorageConfigInput): Promise<StorageConfig> {
   const databaseFile = resolve(input.databaseFile);
@@ -71,6 +71,7 @@ export async function createStorageConfig(input: StorageConfigInput): Promise<St
       kind: 'file',
       path: `${databaseFile}.plugin-marketplace-sources.json`,
     },
+    { id: 'taskWorktrees', kind: 'directory', path: join(dirname(databaseFile), 'worktrees') },
   ];
   if (input.pluginsDirectory !== false) {
     locations.push({ id: 'plugins', kind: 'directory', path: resolve(input.pluginsDirectory) });

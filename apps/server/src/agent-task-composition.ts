@@ -7,6 +7,7 @@ import {
   agentTaskOrigin,
   describeAgentToolAuthority,
   AgentTaskHostError,
+  AgentTaskIsolationError,
   type AgentTaskHost,
   type AgentTaskReservation,
   type TaskProjectRelation,
@@ -19,6 +20,11 @@ import {
   type ProjectFolderBinding,
 } from './project-folder-authority.js';
 import type { AgentTaskWorkspaceBindings } from './agent-task-workspace.js';
+import {
+  TaskWorktreeError,
+  type TaskWorktree,
+  type TaskWorktreeManager,
+} from './task-worktrees.js';
 
 export interface AgentTaskHostOptions {
   readonly sessionStore: SessionEventStore;
@@ -26,6 +32,8 @@ export interface AgentTaskHostOptions {
   readonly projectFolders: ProjectFolderAuthority;
   readonly workspace: AgentTaskWorkspaceBindings;
   readonly withMemoryMembershipMutation?: WithMemoryMembershipMutation;
+  /** Without it a task that asks for a worktree is refused. */
+  readonly worktrees?: TaskWorktreeManager | undefined;
 }
 
 /** Adapts host capabilities; task behavior and cross-log reconciliation stay in Runtime. */
@@ -66,9 +74,10 @@ export function createAgentTaskHost(options: AgentTaskHostOptions): AgentTaskHos
   }
   return {
     projectRelation,
-    async reserve({ context, child, access, lifetime }) {
+    async reserve({ context, child, access, isolation, lifetime }) {
       const retained = retainAgentToolGeneration(context);
       let binding: ProjectFolderBinding | undefined;
+      let worktree: TaskWorktree | undefined;
       let released = false;
       let closed = false;
       const onFolderAbort = () => {
@@ -88,6 +97,25 @@ export function createAgentTaskHost(options: AgentTaskHostOptions): AgentTaskHos
         if (retained.revocationSignal.aborted) onGenerationRevoked();
         binding = await projectFolders.capture(context.sessionId!);
         const captured = binding;
+        if (isolation === 'worktree') {
+          if (options.worktrees === undefined)
+            throw new AgentTaskIsolationError('此服务器未启用 worktree 隔离');
+          if (projectFolders.snapshot(binding).folderPath === undefined)
+            throw new AgentTaskIsolationError('项目没有绑定文件夹，无法使用 worktree 隔离');
+          try {
+            worktree = await options.worktrees.create({
+              projectId: projectFolders.snapshot(binding).projectId,
+              rootSessionId: context.sessionId!,
+              taskId: child.requestId.slice('agent-task:'.length),
+              projectRoot: projectFolders.projectRoot(binding),
+              signal: lifetime.signal,
+            });
+          } catch (cause) {
+            if (cause instanceof TaskWorktreeError)
+              throw new AgentTaskIsolationError(cause.message, { cause });
+            throw cause;
+          }
+        }
         const assertCanStartSync = () => {
           if (
             released ||
@@ -115,6 +143,7 @@ export function createAgentTaskHost(options: AgentTaskHostOptions): AgentTaskHos
           binding: captured,
           identity: child,
           access,
+          ...(worktree === undefined ? {} : { worktreeRoot: worktree.workspaceRoot }),
           isLive: () =>
             !released &&
             !closed &&
@@ -198,6 +227,10 @@ export function createAgentTaskHost(options: AgentTaskHostOptions): AgentTaskHos
               },
             });
           },
+          async abandon() {
+            if (worktree !== undefined)
+              await options.worktrees?.remove(worktree.meta.projectId, worktree.meta.taskId);
+          },
           closeStarts(reason) {
             if (closed) return;
             closed = true;
@@ -216,6 +249,10 @@ export function createAgentTaskHost(options: AgentTaskHostOptions): AgentTaskHos
         return reservation;
       } catch (cause) {
         released = true;
+        if (worktree !== undefined)
+          await options.worktrees
+            ?.remove(worktree.meta.projectId, worktree.meta.taskId)
+            .catch(() => undefined);
         if (binding !== undefined) {
           projectFolders.signal(binding).removeEventListener('abort', onFolderAbort);
           projectFolders.release(binding);

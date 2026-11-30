@@ -20,7 +20,12 @@ import {
   type SessionEventStore,
 } from '@weave/session';
 import type { BoundTaskExecutionPort } from './agent-task-execution.js';
-import type { AgentTaskHost, AgentTaskLifetime, AgentTaskReservation } from './agent-task-host.js';
+import {
+  AgentTaskIsolationError,
+  type AgentTaskHost,
+  type AgentTaskLifetime,
+  type AgentTaskReservation,
+} from './agent-task-host.js';
 import {
   AgentTaskEvidenceConflict,
   AgentTaskEvidenceError,
@@ -56,7 +61,8 @@ export type AgentTaskErrorCode =
   | 'agent-task-capacity'
   | 'agent-task-closed'
   | 'agent-task-busy'
-  | 'agent-task-persistence-error';
+  | 'agent-task-persistence-error'
+  | 'agent-task-isolation-unavailable';
 
 export class AgentTaskError extends Error {
   constructor(
@@ -182,6 +188,7 @@ function makeView(
     childTurnId,
     title,
     access,
+    isolation,
   } = acceptance.payload;
   const settlement = settled?.payload.settlement;
   const execution = settlement?.phase === 'execution' ? settlement : undefined;
@@ -195,6 +202,7 @@ function makeView(
     childTurnId,
     title,
     access,
+    ...(isolation === undefined ? {} : { isolation }),
     permissionMode: acceptance.payload.settings.permissionMode,
     acceptedAt: acceptance.occurredAt,
     status,
@@ -781,7 +789,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
         userMessageId: randomUUID(),
         requestId: `agent-task:${taskId}`,
       };
-      const { access } = parsed.data;
+      const { access, isolation } = parsed.data;
       const tools = describeAgentToolAuthority(
         deriveAgentToolAuthority(context, { identity: child, access }),
       ).tools;
@@ -789,7 +797,13 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
       const control = makeControl(() => record);
       let reservation: AgentTaskReservation | undefined;
       try {
-        reservation = await host.reserve({ context, child, access, lifetime: control.lifetime });
+        reservation = await host.reserve({
+          context,
+          child,
+          access,
+          ...(isolation === 'worktree' ? { isolation } : {}),
+          lifetime: control.lifetime,
+        });
         if (closed) throw new AgentTaskError('agent-task-closed', 'Task admission is closed');
         checkParent(await readParent(root), exactInvocation(context));
         if (closed) throw new AgentTaskError('agent-task-closed', 'Task admission is closed');
@@ -811,7 +825,10 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
           requestId: child.requestId,
           requestDigest,
           depth: 1,
-          ...parsed.data,
+          title: parsed.data.title,
+          prompt: parsed.data.prompt,
+          access,
+          ...(isolation === 'worktree' ? { isolation } : {}),
           settings: caller.settings,
           tools,
           project: reservation.project,
@@ -819,7 +836,10 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
         record = { payload, reservation, control };
       } catch (cause: unknown) {
         reservation?.release();
+        await reservation?.abandon?.().catch(() => undefined);
         if (cause instanceof AgentTaskError) throw cause;
+        if (cause instanceof AgentTaskIsolationError)
+          throw new AgentTaskError('agent-task-isolation-unavailable', cause.message, { cause });
         throw new AgentTaskError('agent-task-not-permitted', 'Task host admission failed', {
           cause,
         });

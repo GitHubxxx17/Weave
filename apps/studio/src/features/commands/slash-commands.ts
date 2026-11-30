@@ -22,25 +22,52 @@ export function slashQuery(draft: string): string | undefined {
 }
 
 /**
+ * The picker's entries. Each plugin command whose bare name is not enough shows
+ * its qualified name: a name another plugin also uses, or one a built-in
+ * reserves. Everything else shows the bare name.
+ */
+export function pickerCommands(commands: readonly SlashCommand[]): readonly PickerCommand[] {
+  const shared = new Set<string>();
+  const seen = new Set<string>();
+  for (const command of commands) {
+    if (command.source === 'builtin') continue;
+    if (seen.has(command.name)) shared.add(command.name);
+    seen.add(command.name);
+  }
+  return commands.map((command): PickerCommand => ({
+    ...command,
+    label:
+      command.source !== 'builtin' && (command.shadowed === true || shared.has(command.name))
+        ? command.qualifiedName
+        : command.name,
+  }));
+}
+
+/**
  * The commands that fit what was typed, best first: names that start with it,
- * then names or titles that contain it. An empty query lists every command.
+ * then names or titles that contain it. A qualified name counts once the query contains a colon. An
+ * empty query lists every command.
  */
 export function matchCommands(
   commands: readonly PickerCommand[],
   query: string,
 ): readonly PickerCommand[] {
   const needle = query.toLowerCase();
-  const starts = commands.filter((command) => command.name.startsWith(needle));
+  const starts = commands.filter(
+    (command) =>
+      command.name.startsWith(needle) ||
+      (needle.includes(':') && command.qualifiedName.startsWith(needle)),
+  );
   const contains = commands.filter(
     (command) =>
-      !command.name.startsWith(needle) &&
+      !starts.includes(command) &&
       (command.name.includes(needle) || command.title.toLowerCase().includes(needle)),
   );
   const matched = [...starts, ...contains];
-  // Built-ins are listed ahead of plugin commands, each group keeping its order.
+  // Built-ins are listed ahead of the others, each group keeping its order.
   return [
-    ...matched.filter((command) => command.builtin === true),
-    ...matched.filter((command) => command.builtin !== true),
+    ...matched.filter((command) => command.source === 'builtin'),
+    ...matched.filter((command) => command.source !== 'builtin'),
   ].slice(0, maxPickerCommands);
 }
 
@@ -49,8 +76,9 @@ export function matchCommands(
  * removed, and the caret where the arguments belong.
  */
 export function insertCommand(command: SlashCommand): { text: string; caret: number } {
-  const index = command.prompt.indexOf(argumentsPlaceholder);
-  const text = command.prompt.split(argumentsPlaceholder).join('');
+  const prompt = command.prompt ?? '';
+  const index = prompt.indexOf(argumentsPlaceholder);
+  const text = prompt.split(argumentsPlaceholder).join('');
   return { text, caret: index === -1 ? text.length : index };
 }
 
@@ -60,23 +88,73 @@ export function insertCommand(command: SlashCommand): { text: string; caret: num
  * placed as written, not interpreted: `$&` and the like stay literal.
  */
 export function expandCommand(command: SlashCommand, args: string): string {
+  const prompt = command.prompt ?? '';
   const trimmed = args.trim();
-  if (command.prompt.includes(argumentsPlaceholder)) {
-    return command.prompt.split(argumentsPlaceholder).join(trimmed);
+  if (prompt.includes(argumentsPlaceholder)) {
+    return prompt.split(argumentsPlaceholder).join(trimmed);
   }
-  return trimmed === '' ? command.prompt : `${command.prompt}\n\n${trimmed}`;
+  return trimmed === '' ? prompt : `${prompt}\n\n${trimmed}`;
+}
+
+/** What a typed `/name arguments` stands for. */
+export type CommandInvocation =
+  | { readonly type: 'none' }
+  | { readonly type: 'action'; readonly command: SlashCommand; readonly args: string }
+  | { readonly type: 'prompt'; readonly command: SlashCommand; readonly args: string }
+  /** Several plugins have a command of this name and the draft does not say which. */
+  | {
+      readonly type: 'ambiguous';
+      readonly name: string;
+      readonly candidates: readonly SlashCommand[];
+    };
+
+/**
+ * Resolves a draft that starts with `/name`, optionally followed by whitespace
+ * and arguments. A built-in of that name wins. Otherwise a qualified name
+ * (`<pluginId>:<name>`) picks one command, and a bare name picks the only
+ * plugin command with it; several of them are ambiguous. A plugin command that
+ * a built-in reserves cannot be reached by its bare name. Anything else,
+ * including a `/name` nobody lists, resolves to `none`.
+ */
+export function resolveInvocation(
+  draft: string,
+  commands: readonly SlashCommand[],
+): CommandInvocation {
+  const match = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(draft.trim());
+  if (match === null) return { type: 'none' };
+  const token = match[1] ?? '';
+  const args = (match[2] ?? '').trim();
+  const found = (command: SlashCommand): CommandInvocation => ({
+    type: command.kind === 'action' ? 'action' : 'prompt',
+    command,
+    args,
+  });
+  const builtin = commands.find(
+    (command) => command.source === 'builtin' && command.name === token,
+  );
+  if (builtin !== undefined) return found(builtin);
+  const qualified = commands.find(
+    (command) => command.source !== 'builtin' && command.qualifiedName === token,
+  );
+  if (qualified !== undefined) return found(qualified);
+  const bare = commands.filter(
+    (command) =>
+      command.source !== 'builtin' && command.shadowed !== true && command.name === token,
+  );
+  if (bare.length === 1) return found(bare[0]!);
+  return bare.length === 0
+    ? { type: 'none' }
+    : { type: 'ambiguous', name: token, candidates: bare };
 }
 
 /**
- * Expands a draft that invokes a known command (`/name`, optionally followed by
- * whitespace and arguments) into the text to send. Any other draft, including a
- * `/name` nobody contributed, is returned as it is.
+ * Expands a draft that invokes a known prompt command into the text to send.
+ * Any other draft, including a `/name` nobody lists or one that is ambiguous,
+ * is returned as it is.
  */
 export function expandSlashCommand(draft: string, commands: readonly SlashCommand[]): string {
-  const match = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(draft.trim());
-  if (match === null) {
-    return draft;
-  }
-  const command = commands.find((candidate) => candidate.name === match[1]);
-  return command === undefined ? draft : expandCommand(command, match[2] ?? '').trim();
+  const invocation = resolveInvocation(draft, commands);
+  return invocation.type === 'prompt'
+    ? expandCommand(invocation.command, invocation.args).trim()
+    : draft;
 }

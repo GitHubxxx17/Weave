@@ -158,6 +158,41 @@ function sessionDetail(
   };
 }
 
+/** The built-in actions the Server lists ahead of every plugin command. */
+const builtinActionEntries = [
+  {
+    name: 'compact',
+    qualifiedName: 'compact',
+    title: '压缩上下文',
+    description: '用模型摘要替换更早的对话，保留最近几轮',
+    source: 'builtin',
+    kind: 'action',
+  },
+  {
+    name: 'status',
+    qualifiedName: 'status',
+    title: '查看会话状态',
+    description: '模型、权限、上下文占用、压缩与运行状态',
+    source: 'builtin',
+    kind: 'action',
+  },
+] as const;
+
+/** `GET /commands` as the Server sends it for the given plugin commands. */
+function listedCommands(
+  plugin: readonly Record<string, unknown>[],
+): readonly Record<string, unknown>[] {
+  return [
+    ...builtinActionEntries,
+    ...plugin.map((command) => ({
+      qualifiedName: `${String(command.pluginId)}:${String(command.name)}`,
+      source: 'plugin',
+      kind: 'prompt',
+      ...command,
+    })),
+  ];
+}
+
 function createWorkspaceFetchMock(
   providerSettings?: Record<string, unknown>,
   options?: {
@@ -291,7 +326,7 @@ function createWorkspaceFetchMock(
       });
     }
     if (requestPath === '/commands') {
-      return new Response(JSON.stringify({ commands: options?.commands ?? [] }), {
+      return new Response(JSON.stringify({ commands: listedCommands(options?.commands ?? []) }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       });
@@ -5030,6 +5065,7 @@ describe('Studio Agent Chat', () => {
       title: '插件状态',
       prompt: '插件版 status',
       pluginId: 'recap-kit',
+      shadowed: true,
     };
 
     async function renderBuiltins(compactResponse?: {
@@ -5066,7 +5102,36 @@ describe('Studio Agent Chat', () => {
       expect(options[0]?.textContent).toContain('/compact');
       expect(options[1]?.textContent).toContain('/status');
       expect(options[1]?.textContent).toContain('内置');
-      expect(options[3]?.textContent).toContain('与内置命令 /status 重名');
+      expect(options[3]?.textContent).toContain('/recap-kit:status');
+      expect(options[3]?.textContent).toContain(
+        '与内置命令 /status 重名，只能用 /recap-kit:status 调用',
+      );
+    });
+
+    it('runs the built-in /status when a plugin command of that name is typed bare', async () => {
+      const { input } = await renderBuiltins();
+      fireEvent.change(input, { target: { value: '/status' } });
+      fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+      expect(await screen.findByRole('region', { name: '会话状态' })).toBeTruthy();
+      expect(streamAgentRunMock).not.toHaveBeenCalled();
+    });
+
+    it('sends the shadowed plugin command when its qualified name is typed', async () => {
+      streamAgentRunMock.mockImplementation(async (_request, handlers) => {
+        handlers.onEvent({ type: 'completed', turnId: 'turn-qualified' });
+      });
+      const { input } = await renderBuiltins();
+      fireEvent.change(input, { target: { value: '/' } });
+      await screen.findByRole('listbox', { name: '斜杠命令' });
+
+      fireEvent.change(input, { target: { value: '/recap-kit:status' } });
+      fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+      await waitFor(() => expect(streamAgentRunMock).toHaveBeenCalled());
+      expect(streamAgentRunMock.mock.calls[0]?.[0]).toMatchObject({
+        userMessage: { content: [{ type: 'text', text: '插件版 status' }] },
+      });
     });
 
     it('runs /compact without sending a message and refuses while a run is busy', async () => {
@@ -5132,14 +5197,16 @@ describe('Studio Agent Chat', () => {
       pluginId: 'recap-kit',
     };
     const review = {
-      name: 'review',
+      name: 'inspect',
       title: '审查改动',
       prompt: '请审查这些改动',
       pluginId: 'recap-kit',
     };
 
-    async function renderWithCommands(): Promise<HTMLTextAreaElement> {
-      fetchMock = createWorkspaceFetchMock(undefined, { commands: [recap, review] });
+    async function renderWithCommands(
+      commands: readonly Record<string, unknown>[] = [recap, review],
+    ): Promise<HTMLTextAreaElement> {
+      fetchMock = createWorkspaceFetchMock(undefined, { commands });
       vi.stubGlobal('fetch', fetchMock);
       await renderApp();
       return screen.getByLabelText('发送消息') as HTMLTextAreaElement;
@@ -5228,6 +5295,66 @@ describe('Studio Agent Chat', () => {
           role: 'user',
           content: [{ type: 'text', text: '请回顾目前的进展：\n登录页和注册页' }],
         },
+      });
+    });
+
+    describe('when two plugins share a command name', () => {
+      const first = {
+        ...recap,
+        name: 'sum',
+        title: '甲的总结',
+        prompt: '甲：$ARGUMENTS',
+        pluginId: 'kit-a',
+      };
+      const second = {
+        ...recap,
+        name: 'sum',
+        title: '乙的总结',
+        prompt: '乙：$ARGUMENTS',
+        pluginId: 'kit-b',
+      };
+
+      it('lists both with their qualified names', async () => {
+        const input = await renderWithCommands([first, second]);
+        fireEvent.change(input, { target: { value: '/sum' } });
+
+        const list = await screen.findByRole('listbox', { name: '斜杠命令' });
+        await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(2));
+        const options = within(list).getAllByRole('option');
+        expect(options[0]?.textContent).toContain('/kit-a:sum');
+        expect(options[1]?.textContent).toContain('/kit-b:sum');
+        fireEvent.mouseDown(options[1] as HTMLElement);
+        expect(input.value).toBe('乙：');
+      });
+
+      it('refuses the bare name on send and says there are several', async () => {
+        const input = await renderWithCommands([first, second]);
+        fireEvent.change(input, { target: { value: '/' } });
+        await screen.findByRole('listbox', { name: '斜杠命令' });
+
+        fireEvent.change(input, { target: { value: '/sum 今天' } });
+        fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+        expect(await screen.findByText(/有多个同名命令 \/sum/)).toBeTruthy();
+        expect(streamAgentRunMock).not.toHaveBeenCalled();
+        expect(input.value).toBe('/sum 今天');
+      });
+
+      it('sends the one a qualified name points at', async () => {
+        streamAgentRunMock.mockImplementation(async (_request, handlers) => {
+          handlers.onEvent({ type: 'completed', turnId: 'turn-shared' });
+        });
+        const input = await renderWithCommands([first, second]);
+        fireEvent.change(input, { target: { value: '/' } });
+        await screen.findByRole('listbox', { name: '斜杠命令' });
+
+        fireEvent.change(input, { target: { value: '/kit-b:sum 今天' } });
+        fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+        await waitFor(() => expect(streamAgentRunMock).toHaveBeenCalled());
+        expect(streamAgentRunMock.mock.calls[0]?.[0]).toMatchObject({
+          userMessage: { content: [{ type: 'text', text: '乙：今天' }] },
+        });
       });
     });
 
@@ -5679,7 +5806,7 @@ describe('declarative panel App integration', () => {
               sources: [],
               blocks: [],
             });
-      if (path === '/commands') return Response.json({ commands });
+      if (path === '/commands') return Response.json({ commands: listedCommands(commands) });
       if (/\/sessions\/[^/]+\/skills$/.test(path)) return Response.json(skillCatalog());
       return base(input, init);
     });
@@ -6145,9 +6272,9 @@ describe('explicit project file context', () => {
     fetchMock.mockImplementation(async (input, init) => {
       if (String(input) === '/commands')
         return Response.json({
-          commands: [
+          commands: listedCommands([
             { name: 'recap', title: '回顾进展', prompt: '回顾 $ARGUMENTS', pluginId: 'recap-kit' },
-          ],
+          ]),
         });
       if (/\/sessions\/[^/]+\/skills$/.test(String(input))) return Response.json(skillCatalog());
       return base(input, init);

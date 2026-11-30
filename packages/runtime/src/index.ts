@@ -42,7 +42,7 @@ export type {
   AgentTaskServiceOptions,
   AgentTaskSpawnReceipt,
 } from './agent-task-service.js';
-export { AgentTaskHostError } from './agent-task-host.js';
+export { AgentTaskHostError, AgentTaskIsolationError } from './agent-task-host.js';
 export type { AgentTaskHost, AgentTaskLifetime, AgentTaskReservation } from './agent-task-host.js';
 export { createAgentExecutionService } from './agent-execution-service.js';
 export {
@@ -245,6 +245,7 @@ export {
   runCommandInputSchema,
 } from './command-tool.js';
 export type { CommandToolOptions, RunCommandInput } from './command-tool.js';
+export { runGit } from './git-operations.js';
 export { createGitTools } from './git-tools.js';
 export type { GitToolOptions, GitTools } from './git-tools.js';
 export {
@@ -382,6 +383,12 @@ export type {
 export { createAgentTaskObserver } from './agent-task-observer.js';
 export type { AgentTaskObserver, AgentTaskTreeSnapshot } from './agent-task-observer.js';
 export { createAgentTaskTools } from './agent-task-tools.js';
-export type { AgentTaskTools } from './agent-task-tools.js';
+export type {
+  AgentTaskSpawnRefusal,
+  AgentTaskToolResult,
+  AgentTaskTools,
+  AgentTaskWorktreeReporter,
+  AgentTaskWorktreeSummary,
+} from './agent-task-tools.js';
 export { boundAgentTaskEnvelope } from './agent-task-result.js';
 export type { AgentTaskEnvelope } from './agent-task-result.js';

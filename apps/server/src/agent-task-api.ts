@@ -55,6 +55,7 @@ const taskErrors = {
     503,
     'Agent task request could not be confirmed; retry the same request',
   ],
+  'agent-task-isolation-unavailable': [409, 'Agent task isolation is unavailable'],
 } as const satisfies Record<AgentTaskErrorCode, readonly [400 | 404 | 409 | 503, string]>;
 
 export function agentTaskErrorResponse(context: Context, error: AgentTaskError): Response {
