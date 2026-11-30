@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ArchivedView } from '../src/app/archived-view.js';
 import type { StudioProject } from '../src/app/app-types.js';
-import { HistoryView } from '../src/app/history-view.js';
 import { ProjectsView } from '../src/app/projects-view.js';
 import { ProviderSettingsView } from '../src/app/provider-settings-view.js';
 import type { ProviderDescriptor } from '../src/features/providers/provider-types.js';
@@ -168,13 +167,5 @@ describe('ProviderSettingsView', () => {
     expect(
       (screen.getByRole('button', { name: '添加 AI 服务' }) as HTMLButtonElement).disabled,
     ).toBe(true);
-  });
-});
-
-describe('HistoryView', () => {
-  it('renders the page heading and the placeholder', () => {
-    render(<HistoryView title="历史" description="运行记录和会话时间线将在这里统一展示" />);
-    expect(screen.getByRole('heading', { name: '历史' })).toBeTruthy();
-    expect(screen.getByText('暂无历史记录')).toBeTruthy();
   });
 });

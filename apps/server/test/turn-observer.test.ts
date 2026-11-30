@@ -19,6 +19,12 @@ function recordingObserver() {
 }
 
 describe('observeTurns', () => {
+  it('forwards the execution history reader of the wrapped Store', () => {
+    const store = createInMemorySessionEventStore();
+    const { observer } = recordingObserver();
+    expect(observeTurns(store, observer).executionHistory).toBe(store.executionHistory);
+  });
+
   it('announces a turn start only after it is durable', async () => {
     const store = createInMemorySessionEventStore();
     const seenWhenAnnounced: string[] = [];

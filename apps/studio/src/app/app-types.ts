@@ -62,6 +62,8 @@ export type StudioSession = {
 };
 
 export type TaskTranscriptTarget =
+  /** A conversation row opened from the history page. */
+  | { readonly sessionId: string; readonly rowId: string }
   | { readonly sessionId: string; readonly result: AgentTaskResultPointer }
   | { readonly sessionId: string; readonly toolCallId: string; readonly turnId: string };
 

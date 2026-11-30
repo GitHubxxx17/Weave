@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import approvalsFixture from '../../../test/fixtures/http-contract/approvals.json';
 import executionFixture from '../../../test/fixtures/http-contract/execution.json';
 import gitFixture from '../../../test/fixtures/http-contract/git.json';
+import historyFixture from '../../../test/fixtures/http-contract/history.json';
 import queueFixture from '../../../test/fixtures/http-contract/queue.json';
 import tasksFixture from '../../../test/fixtures/http-contract/tasks.json';
 import workspaceFixture from '../../../test/fixtures/http-contract/workspace.json';
@@ -24,6 +25,7 @@ import {
   createGitBranchRequest,
   fetchGitStatus,
 } from '../src/features/git/git-api.js';
+import { listExecutionHistory } from '../src/features/history/history-api.js';
 import { getAgentTask, getAgentTaskTree } from '../src/features/tasks/task-api.js';
 import { createWorkspaceApi } from '../src/features/workspace/workspace-api.js';
 
@@ -71,6 +73,9 @@ function serve(extra: Routes = {}): void {
     '/approvals/stream': () => sse(approvalsFixture.frames as Frame[]),
     [`/sessions/${parentId}/tasks`]: () => Response.json(tasksFixture.tree),
     [`/sessions/${parentId}/tasks/${task.taskId}`]: () => Response.json(task),
+    '/executions': () => Response.json(historyFixture.page),
+    [`/executions?limit=5&projectId=${historyFixture.filtered.items[0]!.projectId}&status=queued`]:
+      () => Response.json(historyFixture.filtered),
     ...extra,
   };
   vi.stubGlobal(
@@ -163,6 +168,28 @@ describe('Studio schemas parse the real Server responses', () => {
   });
 });
 
+describe('execution history responses', () => {
+  it('parse the real page, its sub-task rows and a filtered page', async () => {
+    serve();
+    const page = await listExecutionHistory({});
+    expect(page.items.map((entry) => entry.status)).toEqual([
+      'queued',
+      'running',
+      'completed',
+      'completed',
+    ]);
+    const delegated = page.items.at(-1)!;
+    expect(delegated.children).toHaveLength(1);
+    expect(delegated.children[0]).toMatchObject({ title: 'Workspace review', status: 'running' });
+    const filtered = await listExecutionHistory({
+      limit: 5,
+      projectId: historyFixture.filtered.items[0]!.projectId,
+      status: 'queued',
+    });
+    expect(filtered.items.map((entry) => entry.status)).toEqual(['queued']);
+  });
+});
+
 describe('Studio Git client parses the real Server Git responses', () => {
   it('status, commit, branch creation and a branch error', async () => {
     let statusCalls = 0;
@@ -213,6 +240,19 @@ describe('Studio Git client parses the real Server Git responses', () => {
 });
 
 describe('contract drift is rejected', () => {
+  it('rejects a history row with an unknown or missing field', async () => {
+    const renamed = structuredClone(historyFixture.page) as {
+      items: Record<string, unknown>[];
+    };
+    renamed.items[0]!.state = 'queued';
+    serve({ '/executions': () => Response.json(renamed) });
+    await expect(listExecutionHistory({})).rejects.toThrow();
+    const missing = structuredClone(historyFixture.page) as { items: Record<string, unknown>[] };
+    delete missing.items[0]!.turnId;
+    serve({ '/executions': () => Response.json(missing) });
+    await expect(listExecutionHistory({})).rejects.toThrow();
+  });
+
   it('rejects an execution snapshot with an unknown field', async () => {
     serve({
       [`/sessions/${sessionId}/executions/${snapshot.executionId}`]: () =>

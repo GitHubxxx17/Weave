@@ -1,0 +1,122 @@
+{
+  "page": {
+    "items": [
+      {
+        "executionId": "00000000-0000-4000-8000-000000000024",
+        "sessionId": "00000000-0000-4000-8000-000000000004",
+        "turnId": "00000000-0000-4000-8000-000000000026",
+        "userMessageId": "00000000-0000-4000-8000-000000000027",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "projectName": "Contract",
+        "sessionTitle": "未命名会话",
+        "sessionArchived": false,
+        "createdAt": "2026-11-24T00:00:00.000Z",
+        "preview": "block-three",
+        "status": "queued",
+        "provider": "contract",
+        "model": "contract",
+        "toolCalls": 0,
+        "failedToolCalls": 0,
+        "children": []
+      },
+      {
+        "executionId": "00000000-0000-4000-8000-000000000020",
+        "sessionId": "00000000-0000-4000-8000-000000000004",
+        "turnId": "00000000-0000-4000-8000-000000000022",
+        "userMessageId": "00000000-0000-4000-8000-000000000023",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "projectName": "Contract",
+        "sessionTitle": "未命名会话",
+        "sessionArchived": false,
+        "createdAt": "2026-11-24T00:00:00.000Z",
+        "preview": "block-two",
+        "status": "running",
+        "provider": "contract",
+        "model": "contract",
+        "toolCalls": 0,
+        "failedToolCalls": 0,
+        "children": []
+      },
+      {
+        "executionId": "00000000-0000-4000-8000-000000000016",
+        "sessionId": "00000000-0000-4000-8000-000000000004",
+        "turnId": "00000000-0000-4000-8000-000000000018",
+        "userMessageId": "00000000-0000-4000-8000-000000000019",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "projectName": "Contract",
+        "sessionTitle": "未命名会话",
+        "sessionArchived": false,
+        "createdAt": "2026-11-24T00:00:00.000Z",
+        "preview": "block-one",
+        "status": "completed",
+        "durationMs": 1000,
+        "provider": "contract",
+        "model": "contract",
+        "toolCalls": 0,
+        "failedToolCalls": 0,
+        "children": []
+      },
+      {
+        "executionId": "00000000-0000-4000-8000-000000000013",
+        "sessionId": "00000000-0000-4000-8000-000000000002",
+        "turnId": "00000000-0000-4000-8000-000000000006",
+        "userMessageId": "00000000-0000-4000-8000-000000000005",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "projectName": "Contract",
+        "sessionTitle": "未命名会话",
+        "sessionArchived": false,
+        "createdAt": "2026-11-24T00:00:00.000Z",
+        "preview": "Delegate one review.",
+        "status": "completed",
+        "durationMs": 1000,
+        "provider": "contract",
+        "model": "contract",
+        "toolCalls": 1,
+        "failedToolCalls": 0,
+        "children": [
+          {
+            "executionId": "00000000-0000-4000-8000-000000000009",
+            "sessionId": "00000000-0000-4000-8000-000000000003",
+            "turnId": "00000000-0000-4000-8000-000000000010",
+            "userMessageId": "00000000-0000-4000-8000-000000000030",
+            "projectId": "00000000-0000-4000-8000-000000000001",
+            "projectName": "Contract",
+            "sessionTitle": "Workspace review",
+            "sessionArchived": false,
+            "createdAt": "2026-11-24T00:00:00.000Z",
+            "preview": "Workspace review",
+            "status": "running",
+            "provider": "contract",
+            "model": "contract",
+            "toolCalls": 1,
+            "failedToolCalls": 0,
+            "taskId": "00000000-0000-4000-8000-000000000008",
+            "title": "Workspace review"
+          }
+        ]
+      }
+    ]
+  },
+  "filtered": {
+    "items": [
+      {
+        "executionId": "00000000-0000-4000-8000-000000000024",
+        "sessionId": "00000000-0000-4000-8000-000000000004",
+        "turnId": "00000000-0000-4000-8000-000000000026",
+        "userMessageId": "00000000-0000-4000-8000-000000000027",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "projectName": "Contract",
+        "sessionTitle": "未命名会话",
+        "sessionArchived": false,
+        "createdAt": "2026-11-24T00:00:00.000Z",
+        "preview": "block-three",
+        "status": "queued",
+        "provider": "contract",
+        "model": "contract",
+        "toolCalls": 0,
+        "failedToolCalls": 0,
+        "children": []
+      }
+    ]
+  }
+}

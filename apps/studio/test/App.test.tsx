@@ -642,6 +642,85 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('History page navigation', () => {
+  function historyRow(
+    sessionId: string,
+    title: string,
+    overrides: Record<string, unknown> = {},
+  ): Record<string, unknown> {
+    return {
+      executionId: `execution-${sessionId}`,
+      sessionId,
+      turnId: 'turn-history',
+      userMessageId: `${sessionId}-message-1`,
+      projectId,
+      projectName: 'Weave',
+      sessionTitle: title,
+      sessionArchived: false,
+      createdAt: '2026-11-30T05:00:00.000Z',
+      preview: '历史项目问题',
+      status: 'completed',
+      toolCalls: 0,
+      failedToolCalls: 0,
+      children: [],
+      ...overrides,
+    };
+  }
+
+  function serveHistory(items: readonly Record<string, unknown>[]): void {
+    const workspace = fetchMock;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).startsWith('/executions') ? Response.json({ items }) : workspace(input, init),
+      ),
+    );
+  }
+
+  it('opens the session of a history row and reveals its user message', async () => {
+    serveHistory([historyRow(sessionIds.foundation, 'Foundation 设计')]);
+    await renderApp();
+    fireEvent.click(screen.getByRole('button', { name: '历史' }));
+    const view = screen.getByRole('region', { name: '历史' });
+    fireEvent.click(await within(view).findByRole('button', { name: /打开会话 Foundation 设计/ }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: '历史' })).toBeNull();
+      expect(screen.getByRole('region', { name: '智能对话' })).toBeTruthy();
+    });
+    expect(
+      (await screen.findAllByText('历史项目问题')).some((node) =>
+        node.closest('[aria-label="智能对话"]'),
+      ),
+    ).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/sessions/${sessionIds.foundation}`,
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
+  it('sends an archived session to the archive page instead of opening it', async () => {
+    await renderApp();
+    const sessionRow = screen
+      .getByRole('button', { name: /Session event store/ })
+      .closest('.session-tree-item');
+    fireEvent.click(within(sessionRow as HTMLElement).getByRole('button', { name: '归档会话' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Session event store/ })).toBeNull();
+    });
+    serveHistory([
+      historyRow(sessionIds.eventStore, 'Session event store', { sessionArchived: true }),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: '历史' }));
+    const view = screen.getByRole('region', { name: '历史' });
+    expect(await within(view).findByText('已归档')).toBeTruthy();
+    fireEvent.click(within(view).getByRole('button', { name: /打开会话 Session event store/ }));
+
+    expect(await screen.findByRole('region', { name: '归档' })).toBeTruthy();
+    expect(screen.getByText(/已归档，请先恢复后再查看/)).toBeTruthy();
+  });
+});
+
 describe('Agent Tasks in Studio', () => {
   const root = sessionIds.local;
   const task: AgentTaskView = {

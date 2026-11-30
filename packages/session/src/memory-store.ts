@@ -6,6 +6,13 @@ import {
   type SessionEvent,
 } from './events.js';
 import {
+  acceptanceFromEvent,
+  isBeforeCursor,
+  lifecycleFromEvents,
+  maxExecutionAcceptancePage,
+  type ExecutionAcceptance,
+} from './execution-history.js';
+import {
   readSessionEventsOptionsSchema,
   sessionIdSchema,
   SessionStoreError,
@@ -33,6 +40,29 @@ export function createInMemorySessionEventStore(): SessionEventStore {
   let closed = false;
 
   return {
+    executionHistory: {
+      async listExecutionAcceptances(query) {
+        requireOpen(closed);
+        const limit = Math.min(Math.max(1, Math.trunc(query.limit)), maxExecutionAcceptancePage);
+        const accepted: ExecutionAcceptance[] = [];
+        for (const events of eventsBySession.values()) {
+          for (const event of events) {
+            const acceptance = acceptanceFromEvent(event);
+            if (acceptance === undefined) continue;
+            if (query.since !== undefined && acceptance.occurredAt < query.since) continue;
+            if (query.before !== undefined && !isBeforeCursor(acceptance, query.before)) continue;
+            accepted.push(acceptance);
+          }
+        }
+        accepted.sort((a, b) => (isBeforeCursor(a, b) ? 1 : isBeforeCursor(b, a) ? -1 : 0));
+        return accepted.slice(0, limit);
+      },
+      async readExecutionLifecycle(sessionId, afterSequence = 0) {
+        requireOpen(closed);
+        return lifecycleFromEvents(eventsBySession.get(sessionId) ?? [], afterSequence);
+      },
+    },
+
     async append(
       sessionIdInput: string,
       eventsInput: readonly NewSessionEvent[],
