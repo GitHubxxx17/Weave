@@ -130,6 +130,12 @@ const workspaceToolNames: ReadonlySet<string> = new Set([
   'edit_file',
   'write_file',
   'run_command',
+  'git_status',
+  'git_diff',
+  'git_log',
+  'git_commit',
+  'git_create_branch',
+  'git_switch_branch',
 ]);
 
 /**
@@ -199,6 +205,11 @@ export function createAgentInstructions(options: {
         '改完后用 run_command 运行相关的测试或检查，根据结果继续修正。不要启动不会自己结束的进程，例如开发服务器；命令默认 2 分钟超时。',
       );
     }
+    if (names.has('git_status') || names.has('git_diff')) {
+      practices.push(
+        '查看改动用 git_status、git_diff、git_log（只读），不要用 run_command 敲 git 命令。只有用户要求时才调用 git_commit、git_create_branch、git_switch_branch；不支持推送、reset、rebase、amend 和删除分支。',
+      );
+    }
     if (tools.length > 0) {
       practices.push('工具返回错误时，根据错误信息调整后重试，或向用户说明原因。');
     }
@@ -214,7 +225,7 @@ export function createAgentInstructions(options: {
         );
       } else if (permissionMode === 'trust') {
         sections.push(
-          `权限：当前是"信任"模式。本会话内普通文件改动会自动执行，但写入敏感文件（.git/、.husky/、CI 配置、package.json、Makefile、.env 等会影响命令执行、CI 或密钥的文件）需要用户确认；run_command 中只读命令和常见测试构建命令直接执行，删除、git push、sudo、联网等危险命令一定需要用户确认，其他命令按你声明的 risk 判断：high 时需要确认，low 时直接执行。调用 run_command 必须声明 risk（low 或 high）和 riskReason；会删除或覆盖数据、联网、改权限、影响工作区外文件的命令必须声明 high${sandboxNote}。`,
+          `权限：当前是"信任"模式。本会话内普通文件改动会自动执行，但写入敏感文件（.git/、.husky/、CI 配置、package.json、Makefile、.env 等会影响命令执行、CI 或密钥的文件）需要用户确认；git_status、git_diff、git_log 直接执行，但 git_commit、git_create_branch、git_switch_branch 每次都需要用户确认（Git 钩子会运行仓库里的代码）；run_command 中只读命令和常见测试构建命令直接执行，删除、git push、sudo、联网等危险命令一定需要用户确认，其他命令按你声明的 risk 判断：high 时需要确认，low 时直接执行。调用 run_command 必须声明 risk（low 或 high）和 riskReason；会删除或覆盖数据、联网、改权限、影响工作区外文件的命令必须声明 high${sandboxNote}。`,
         );
       } else {
         sections.push(

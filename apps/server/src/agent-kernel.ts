@@ -38,6 +38,7 @@ import {
 import type { SessionEventStore } from '@weave/session';
 import {
   createCommandTool,
+  createGitTools,
   createRecallTool,
   createSessionRecallResolver,
   createToolPipeline,
@@ -243,6 +244,12 @@ export async function assembleAgentKernel(
               ? {}
               : { environment: assembly.commandEnvironment }),
           });
+          const gitTools = createGitTools({
+            resolveWorkspace,
+            ...(assembly.commandEnvironment === undefined
+              ? {}
+              : { environment: assembly.commandEnvironment }),
+          });
           api.addTool(searchTools.listDir);
           api.addTool(searchTools.glob);
           api.addTool(searchTools.grep);
@@ -250,6 +257,12 @@ export async function assembleAgentKernel(
           api.addTool(fileTools.editFile);
           api.addTool(fileTools.writeFile);
           api.addTool(commandTool);
+          api.addTool(gitTools.gitStatus);
+          api.addTool(gitTools.gitDiff);
+          api.addTool(gitTools.gitLog);
+          api.addTool(gitTools.gitCommit);
+          api.addTool(gitTools.gitCreateBranch);
+          api.addTool(gitTools.gitSwitchBranch);
         }
         api.addTool(createRecallTool({ resolve: createSessionRecallResolver(sessionStore) }));
         api.addTool(createUpdatePlanTool());

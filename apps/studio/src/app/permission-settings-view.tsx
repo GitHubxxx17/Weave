@@ -27,7 +27,12 @@ export const permissionModeGuides: readonly PermissionModeGuide[] = [
     label: '常规',
     summary: '默认模式，会改动文件或运行命令的操作都要先确认。',
     direct: ['读取、搜索项目内的普通文件'],
-    asks: ['写入或修改文件', '运行任何命令', '读取疑似密钥的文件（.env、.env.*）'],
+    asks: [
+      '写入或修改文件',
+      '运行任何命令',
+      '提交、新建或切换 Git 分支（git_commit、git_create_branch、git_switch_branch）',
+      '读取疑似密钥的文件（.env、.env.*）',
+    ],
   },
   {
     mode: 'trust',
@@ -35,12 +40,14 @@ export const permissionModeGuides: readonly PermissionModeGuide[] = [
     summary: '日常读写和安全命令直接执行，只有高风险操作才打断你。',
     direct: [
       '读写项目内的普通文件',
+      '只读的 Git 工具：git_status、git_diff、git_log',
       '白名单命令：ls、pwd、cat、head、tail、wc、rg、grep；git status/diff/log/show；pnpm test/lint/typecheck/build；npm test；npx vitest；tsc --noEmit（不含管道、重定向、命令串联，参数不指向项目外）',
       '模型声明为低风险的其他命令（不在危险命令名单内）',
     ],
     asks: [
       '危险命令名单：sudo、rm、rmdir、mkfs、dd、shutdown、reboot、kill、pkill、chmod、chown、curl、wget、nc、ssh、scp，git push/reset/clean，npm/pnpm/yarn publish（优先于白名单和模型声明）',
       '不在白名单的命令，且模型声明为高风险或没有声明风险',
+      '提交、新建或切换 Git 分支（git_commit、git_create_branch、git_switch_branch）：这些操作会运行仓库里的 Git 钩子，等同于运行任意代码，所以信任模式下也要确认',
       '读取疑似密钥的文件（.env、.env.*）',
       '写入或修改敏感文件（见下方）',
       '经绝对路径或符号链接写到敏感文件（按实际落点判断）',

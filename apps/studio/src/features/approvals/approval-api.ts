@@ -241,6 +241,57 @@ export function readCommandSummary(approval: ApprovalRequest): CommandApprovalSu
   return parsed.success ? parsed.data : undefined;
 }
 
+/** Fields of a `git.commit` summary. */
+export interface GitCommitApprovalSummary {
+  readonly message: string;
+  readonly branch: string | null;
+  /** True when the call names no paths and commits every change. */
+  readonly allChanges: boolean;
+  readonly files: readonly { readonly path: string; readonly status: string }[];
+  readonly fileCount: number;
+  readonly filesTruncated: boolean;
+}
+
+const gitCommitSummarySchema = z.object({
+  message: z.string(),
+  branch: z.string().nullable(),
+  allChanges: z.boolean(),
+  files: z.array(z.object({ path: z.string(), status: z.string() })),
+  fileCount: z.number(),
+  filesTruncated: z.boolean(),
+});
+
+export function readGitCommitSummary(
+  approval: ApprovalRequest,
+): GitCommitApprovalSummary | undefined {
+  if (approval.operation !== 'git.commit') {
+    return undefined;
+  }
+  const parsed = gitCommitSummarySchema.safeParse(approval.inputSummary);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** Fields of a `git.create_branch` or `git.switch_branch` summary. */
+export interface GitBranchApprovalSummary {
+  readonly name: string;
+  readonly fromBranch: string | null;
+  readonly action: 'create' | 'switch';
+}
+
+const gitBranchSummarySchema = z.object({ name: z.string(), fromBranch: z.string().nullable() });
+
+export function readGitBranchSummary(
+  approval: ApprovalRequest,
+): GitBranchApprovalSummary | undefined {
+  if (approval.operation !== 'git.create_branch' && approval.operation !== 'git.switch_branch') {
+    return undefined;
+  }
+  const parsed = gitBranchSummarySchema.safeParse(approval.inputSummary);
+  return parsed.success
+    ? { ...parsed.data, action: approval.operation === 'git.create_branch' ? 'create' : 'switch' }
+    : undefined;
+}
+
 /** Fields of a `workspace.edit_file` summary. */
 export interface EditFileApprovalSummary {
   readonly path: string;

@@ -140,6 +140,15 @@ export function classifyApprovalRisk(operation: string, input: unknown): Approva
     const target = readStringField(input, 'path');
     return !isAbsolutePath(target) && isSensitiveWritePath(target) ? 'ask' : 'auto';
   }
+  if (
+    operation === 'git.commit' ||
+    operation === 'git.create_branch' ||
+    operation === 'git.switch_branch'
+  ) {
+    // Commits and branch switches run the repository's Git hooks (arbitrary
+    // code), so they ask in `trust` mode too; only `yolo` skips Approval.
+    return 'ask';
+  }
   // Unknown protected operations stay conservative.
   return 'ask';
 }
