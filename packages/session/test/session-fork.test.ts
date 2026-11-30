@@ -81,6 +81,45 @@ describe('planSessionFork', () => {
     expect(events).toEqual(before);
   });
 
+  it('marks the copy of an earlier execution so history lists it only under its source', async () => {
+    const accepted: NewSessionEvent = {
+      type: 'execution.accepted',
+      payload: {
+        executionId: 'e1',
+        requestId: 'request-e1',
+        requestDigest: 'a'.repeat(64),
+        turnId: 't1',
+        userMessageId: 'u1',
+        input: {
+          userMessage: { role: 'user', content: [{ type: 'text', text: 'first' }] },
+          provider: 'p',
+          model: 'm',
+          permissionMode: 'ask',
+        },
+      },
+    };
+    const first = turn('t1', 'u1', 'first');
+    const started = first[1]!;
+    if (started.type !== 'turn.started') throw new Error('unexpected fixture');
+    first[1] = { ...started, payload: { ...started.payload, executionId: 'e1' } };
+    const events = await log([
+      accepted,
+      ...first,
+      { type: 'execution.finished', payload: { executionId: 'e1', status: 'completed' } },
+      ...turn('t2', 'u2', 'second'),
+    ]);
+
+    const plan = planSessionFork(events, { sessionId: 's', turnId: 't2', title: 'Fork' });
+    const copied = plan.events.filter((event) => event.type === 'execution.accepted');
+
+    expect(copied).toHaveLength(1);
+    expect(copied[0]).toMatchObject({ payload: { executionId: 'e1', forkCopy: true } });
+    // The source log is untouched.
+    expect(events.find((event) => event.type === 'execution.accepted')?.payload).not.toHaveProperty(
+      'forkCopy',
+    );
+  });
+
   it('forking the first turn copies an empty history', async () => {
     const events = await log(turn('t1', 'u1', 'one'));
     const plan = planSessionFork(events, { sessionId: 's', turnId: 't1', title: 't' });

@@ -586,3 +586,111 @@ describe('sub-tasks', () => {
     expect(afterDelete.body.items[0].children).toEqual([]);
   });
 });
+
+describe('forked Sessions in the history', () => {
+  async function forkOf(
+    context: Awaited<ReturnType<typeof createContext>>,
+    sourceId: string,
+    projectId: string,
+    copy: (forkId: string) => Promise<void>,
+  ): Promise<string> {
+    const forkId = randomUUID();
+    await context.store.append(forkId, [
+      {
+        type: 'session.created',
+        payload: { title: '分叉', forkedFrom: { sessionId: sourceId, turnId: 'turn-edited' } },
+      },
+    ]);
+    await context.projects.attachSession(projectId, forkId);
+    await copy(forkId);
+    return forkId;
+  }
+
+  async function copyMarked(store: SessionEventStore, forkId: string, id: string) {
+    await store.append(forkId, [
+      {
+        type: 'execution.accepted',
+        payload: {
+          executionId: id,
+          requestId: `request-${id}`,
+          requestDigest: 'a'.repeat(64),
+          turnId: `turn-${id}`,
+          userMessageId: `user-${id}`,
+          input: acceptedInput('copied'),
+          forkCopy: true,
+        },
+      },
+    ]);
+  }
+
+  it('lists a copy marked at fork time only under its source Session', async () => {
+    const context = await createContext();
+    const project = await context.projects.createProject({ name: 'Fork', folderName: 'fork' });
+    const source = await newSession(context.store, context.projects, project.id, 'Source');
+    await runExecution(context.store, source, 'f1', 'first', 'completed');
+    await tick();
+    const fork = await forkOf(context, source, project.id, async (forkId) => {
+      await copyMarked(context.store, forkId, 'f1');
+      await tick();
+      await runExecution(context.store, forkId, 'f2', 'own run', 'completed');
+    });
+
+    const body = await getJson(context.app, '/executions');
+
+    expect(body.body.items.map((item: HistoryRow) => [item.executionId, item.sessionId])).toEqual([
+      ['f2', fork],
+      ['f1', source],
+    ]);
+  });
+
+  it('keeps hiding a marked copy after its source Session is deleted', async () => {
+    const context = await createContext();
+    const project = await context.projects.createProject({ name: 'Fork', folderName: 'fork' });
+    const source = await newSession(context.store, context.projects, project.id, 'Source');
+    await runExecution(context.store, source, 'f1', 'first', 'completed');
+    await forkOf(context, source, project.id, (forkId) => copyMarked(context.store, forkId, 'f1'));
+    await context.store.append(source, [{ type: 'session.deleted', payload: {} }]);
+
+    const body = await getJson(context.app, '/executions');
+
+    expect(body.body.items).toEqual([]);
+  });
+
+  it('recognizes a fork made before copies were marked by its Turn also being in the source', async () => {
+    const context = await createContext();
+    const project = await context.projects.createProject({ name: 'Fork', folderName: 'fork' });
+    const source = await newSession(context.store, context.projects, project.id, 'Source');
+    await runExecution(context.store, source, 'f1', 'first', 'completed');
+    await tick();
+    const fork = await forkOf(context, source, project.id, async (forkId) => {
+      await runExecution(context.store, forkId, 'f1', 'first', 'completed');
+      await tick();
+      await runExecution(context.store, forkId, 'f2', 'own run', 'completed');
+    });
+
+    const body = await getJson(context.app, '/executions');
+
+    expect(body.body.items.map((item: HistoryRow) => [item.executionId, item.sessionId])).toEqual([
+      ['f2', fork],
+      ['f1', source],
+    ]);
+  });
+
+  it('keeps listing executions of an ordinary Session and of a fork with nothing copied', async () => {
+    const context = await createContext();
+    const project = await context.projects.createProject({ name: 'Fork', folderName: 'fork' });
+    const source = await newSession(context.store, context.projects, project.id, 'Source');
+    await runExecution(context.store, source, 'f1', 'first', 'completed');
+    await tick();
+    await forkOf(context, source, project.id, (forkId) =>
+      runExecution(context.store, forkId, 'f2', 'own run', 'completed'),
+    );
+
+    const body = await getJson(context.app, '/executions');
+
+    expect(body.body.items.map((item: HistoryRow) => item.executionId).sort()).toEqual([
+      'f1',
+      'f2',
+    ]);
+  });
+});

@@ -29,6 +29,8 @@ export interface ExecutionAcceptance extends ExecutionAcceptanceCursor {
   readonly turnId: string;
   readonly userMessageId: string;
   readonly dispatch?: 'queued';
+  /** The copy a forked Session made of an execution its source started. */
+  readonly forkCopy?: true;
   readonly provider: string;
   readonly model: string;
   /** Text parts of the accepted user message, joined and bounded; never image data. */
@@ -113,6 +115,7 @@ export function acceptanceFromEvent(event: SessionEvent): ExecutionAcceptance | 
     turnId: payload.turnId,
     userMessageId: payload.userMessageId,
     ...(payload.dispatch === undefined ? {} : { dispatch: payload.dispatch }),
+    ...(payload.forkCopy === true ? { forkCopy: true as const } : {}),
     provider: payload.input.provider,
     model: payload.input.model,
     preview: boundCodePoints(text, executionPreviewLimit),

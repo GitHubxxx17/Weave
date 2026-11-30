@@ -141,6 +141,68 @@ describe('GET /search/sessions', () => {
     expect(byKind.user!.snippet.text.slice(range.start, range.end)).toBe('投影缓存');
   });
 
+  async function forked(
+    context: Awaited<ReturnType<typeof setup>>,
+    source: string,
+    events: readonly NewSessionEvent[],
+  ): Promise<string> {
+    const id = randomUUID();
+    await context.store.append(id, [
+      {
+        type: 'session.created',
+        payload: { title: '分叉', forkedFrom: { sessionId: source, turnId: 'turn-2' } },
+      },
+      ...events,
+    ]);
+    await context.projects.attachSession(context.alpha.id, id);
+    return id;
+  }
+
+  it('returns a message copied into a fork only for the source Session', async () => {
+    const context = await setup();
+    const source = await session(context.store, context.projects, context.alpha.id, '原会话', [
+      text('u1', 'user', 'unique-copied-phrase 的第一问'),
+      text('u2', 'user', 'only-in-source 第二问'),
+    ]);
+    const fork = await forked(context, source, [
+      text('u1', 'user', 'unique-copied-phrase 的第一问'),
+      text('u9', 'user', 'only-in-fork 改写后的问题'),
+    ]);
+
+    const copied = await get(context.app, '/search/sessions?q=unique-copied-phrase');
+    const own = await get(context.app, '/search/sessions?q=only-in-fork');
+
+    expect(copied.body.results.map((entry) => entry.sessionId)).toEqual([source]);
+    expect(own.body.results.map((entry) => entry.sessionId)).toEqual([fork]);
+  });
+
+  it('keeps a fork hit when the source Session is deleted', async () => {
+    const context = await setup();
+    const source = await session(context.store, context.projects, context.alpha.id, '原会话', [
+      text('u1', 'user', 'unique-copied-phrase 的第一问'),
+    ]);
+    const fork = await forked(context, source, [
+      text('u1', 'user', 'unique-copied-phrase 的第一问'),
+    ]);
+    await context.store.append(source, [{ type: 'session.deleted', payload: {} }]);
+
+    const result = await get(context.app, '/search/sessions?q=unique-copied-phrase');
+
+    expect(result.body.results.map((entry) => entry.sessionId)).toEqual([fork]);
+  });
+
+  it('still returns the title of a fork whose messages are all copies', async () => {
+    const context = await setup();
+    const source = await session(context.store, context.projects, context.alpha.id, '原会话', [
+      text('u1', 'user', 'copied-text'),
+    ]);
+    const fork = await forked(context, source, [text('u1', 'user', 'copied-text')]);
+
+    const result = await get(context.app, `/search/sessions?q=${encodeURIComponent('分叉')}`);
+
+    expect(result.body.results.map((entry) => entry.sessionId)).toEqual([fork]);
+  });
+
   it('filters by project and answers 404 for an unknown project', async () => {
     const { projects, store, app, alpha, beta } = await setup();
     await session(store, projects, alpha.id, 'A', [text('u1', 'user', 'shared keyword here')]);
