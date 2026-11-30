@@ -25,7 +25,7 @@ export function QueuedCopyDialog({
   setCopyRequest,
 }: QueuedCopyDialogProps): ReactElement {
   return (
-    <div className="modal-backdrop">
+    <div className="dialog-backdrop">
       <section
         className="queue-copy-dialog"
         role="dialog"
