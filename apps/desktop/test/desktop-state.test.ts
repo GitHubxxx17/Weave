@@ -82,4 +82,29 @@ describe('desktop state file', () => {
     });
     expect(await readdir(directory)).toEqual([desktopStateFileName]);
   });
+
+  it('stores window geometry, keeps it across other writes and reads old files without it', async () => {
+    const window = { x: 5, y: 6, width: 1100, height: 700, maximized: true };
+    await writeDesktopState(directory, { window });
+    await writeDesktopState(directory, { theme: 'dark' });
+    await expect(readDesktopState(directory)).resolves.toEqual({
+      version: 1,
+      theme: 'dark',
+      window,
+    });
+
+    await writeFile(
+      getDesktopStatePath(directory),
+      JSON.stringify({ version: 1, serverPort: 43210 }),
+    );
+    await expect(readDesktopState(directory)).resolves.toEqual({ version: 1, serverPort: 43210 });
+  });
+
+  it('treats an invalid window record as no record', async () => {
+    await writeFile(
+      getDesktopStatePath(directory),
+      JSON.stringify({ version: 1, window: { width: -1, height: 700 } }),
+    );
+    await expect(readDesktopState(directory)).resolves.toEqual({ version: 1 });
+  });
 });

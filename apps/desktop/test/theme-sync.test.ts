@@ -15,6 +15,11 @@ const mocks = vi.hoisted(() => {
     readonly setBackgroundColor = vi.fn();
     readonly loadURL = vi.fn(async () => undefined);
     readonly on = vi.fn();
+    readonly maximize = vi.fn();
+    readonly isMinimized = vi.fn(() => false);
+    readonly isMaximized = vi.fn(() => false);
+    readonly isFullScreen = vi.fn(() => false);
+    readonly getNormalBounds = vi.fn(() => ({ x: 0, y: 0, width: 1280, height: 820 }));
 
     constructor(readonly options: { backgroundColor?: string }) {
       FakeBrowserWindow.instances.push(this);
@@ -52,6 +57,10 @@ const mocks = vi.hoisted(() => {
       on: vi.fn(),
     },
     safeStorage: { isEncryptionAvailable: vi.fn(() => true) },
+    screen: {
+      getAllDisplays: vi.fn(() => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }]),
+      getPrimaryDisplay: vi.fn(() => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } })),
+    },
     shell: { openPath: vi.fn() },
     startServer: vi.fn(),
   };
@@ -67,6 +76,7 @@ vi.mock('electron', () => ({
   ipcMain: mocks.ipcMain,
   nativeTheme: mocks.nativeTheme,
   safeStorage: mocks.safeStorage,
+  screen: mocks.screen,
   shell: mocks.shell,
 }));
 

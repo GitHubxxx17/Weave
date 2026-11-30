@@ -7,6 +7,7 @@ import {
   dialog,
   ipcMain,
   nativeTheme,
+  screen,
   shell,
   type BrowserWindowConstructorOptions,
   type IpcMainEvent,
@@ -21,6 +22,12 @@ import { createElectronProviderSecretCodec } from './provider-secret-codec.js';
 import { isTrustedSender } from './sender-origin.js';
 import { getBackgroundColor, setThemeChannel, themePreferenceSchema } from './theme.js';
 import { registerTerminalHost, type TerminalHost } from './terminal.js';
+import {
+  resolveWindowPlacement,
+  trackWindowState,
+  type WindowState,
+  type WindowStateTracker,
+} from './window-state.js';
 import type { ProviderSecretCodec } from '@weave/server';
 
 interface DesktopServer {
@@ -322,10 +329,27 @@ export function createMainWindow(
   config: DesktopConfig,
   serverUrl: string,
   chrome: WindowChrome = getWindowChrome(),
-  options: { readonly target?: StudioTarget; readonly startupError?: unknown } = {},
+  options: {
+    readonly target?: StudioTarget;
+    readonly startupError?: unknown;
+    /** Geometry recorded by the previous run. */
+    readonly windowState?: WindowState;
+  } = {},
 ): BrowserWindow {
   const target = options.target ?? resolveStudioTarget(config, serverUrl);
+  const placement = resolveWindowPlacement(
+    options.windowState,
+    screen.getAllDisplays().map((display) => display.workArea),
+    screen.getPrimaryDisplay().workArea,
+  );
   const window = new BrowserWindow({
+    width: placement.width,
+    height: placement.height,
+    minWidth: placement.minWidth,
+    minHeight: placement.minHeight,
+    ...(placement.x === undefined || placement.y === undefined
+      ? { center: true }
+      : { x: placement.x, y: placement.y }),
     backgroundColor: getWindowBackgroundColor(),
     ...getWindowChromeOptions(chrome),
     webPreferences: {
@@ -338,6 +362,10 @@ export function createMainWindow(
       ],
     },
   });
+
+  if (placement.maximized) {
+    window.maximize();
+  }
 
   window.webContents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== target.origin) {
@@ -500,6 +528,7 @@ async function startEmbeddedServer(
 let desktopServer: DesktopServer | undefined;
 let terminalHost: TerminalHost | undefined;
 let mainWindow: BrowserWindow | undefined;
+let windowStateTracker: WindowStateTracker | undefined;
 let stopPromise: Promise<void> | undefined;
 let isQuitting = false;
 
@@ -509,6 +538,7 @@ async function stopDesktopServer(): Promise<void> {
   }
 
   stopPromise = (async () => {
+    await windowStateTracker?.flush();
     terminalHost?.dispose();
     terminalHost = undefined;
     const server = desktopServer;
@@ -555,11 +585,16 @@ export async function startDesktopApplication(): Promise<void> {
     const serverUrl = `http://127.0.0.1:${desktopServer.port}`;
     const target = resolveStudioTarget(config, serverUrl, desktopServer.accessToken);
     registerDesktopIpc(target.origin, config.userDataDirectory);
+    const { window: savedWindowState } = await readDesktopState(config.userDataDirectory);
     const window = createMainWindow(config, serverUrl, getWindowChrome(), {
       target,
+      ...(savedWindowState === undefined ? {} : { windowState: savedWindowState }),
       ...(missingStudio === undefined ? {} : { startupError: new Error(missingStudio) }),
     });
     mainWindow = window;
+    windowStateTracker = trackWindowState(window, (state) =>
+      writeDesktopState(config.userDataDirectory, { window: state }),
+    );
     terminalHost = registerTerminalHost({
       ipcMain,
       studioOrigin: target.origin,
