@@ -2922,8 +2922,35 @@ summary:hover > .disclosure-icon {
 
 /* Terminal panel: xterm fills the surface; a dark background matches the theme. */
 .terminal-panel {
+  position: relative;
   height: 100%;
   background: var(--terminal-bg);
+}
+
+.terminal-send-button {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.terminal-send-button:hover {
+  background: var(--accent-dark);
+}
+
+.terminal-send-button svg {
+  width: 14px;
+  height: 14px;
 }
 
 .terminal-surface {

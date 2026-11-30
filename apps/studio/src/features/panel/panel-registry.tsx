@@ -158,7 +158,9 @@ export const panelDescriptors: readonly PanelDescriptor[] = [
     comingSoon: false,
     keepAlive: true,
     multi: true,
-    render: (context) => <TerminalPanel cwd={context.folderPath} />,
+    render: (context) => (
+      <TerminalPanel cwd={context.folderPath} onSendToChat={context.onSendTerminalToChat} />
+    ),
   },
 ];
 
