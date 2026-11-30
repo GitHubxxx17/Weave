@@ -448,7 +448,14 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
           };
         }
         return withMemoryMembershipMutation(newSessionId, async () => {
-          await sessionStore.append(newSessionId, plan.events);
+          // Copied facts keep their original times; only `session.created` starts now.
+          if (sessionStore.importForkedEvents === undefined) {
+            throw new SessionServiceError(
+              'session-fork-history-invalid',
+              'The Session Store cannot import a forked history',
+            );
+          }
+          await sessionStore.importForkedEvents(newSessionId, plan.events);
           try {
             await projectStore.attachSession(owningProjectId, newSessionId);
           } catch (error) {

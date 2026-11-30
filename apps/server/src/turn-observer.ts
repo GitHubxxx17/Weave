@@ -1,5 +1,5 @@
 import type { TurnEndInfo, TurnInfo } from '@weave/plugin';
-import type { SessionEventStore } from '@weave/session';
+import type { NewSessionEvent, SessionEventStore } from '@weave/session';
 
 /** What the Server tells plugins about the turns an Agent Runner runs. */
 export interface TurnObserver {
@@ -22,8 +22,26 @@ export function observeTurns(store: SessionEventStore, observer: TurnObserver): 
   return {
     ...(store.executionHistory === undefined ? {} : { executionHistory: store.executionHistory }),
     ...(store.searchIndex === undefined ? {} : { searchIndex: store.searchIndex }),
+    ...(store.importForkedEvents === undefined
+      ? {}
+      : {
+          async importForkedEvents(sessionId, events) {
+            const stored = await store.importForkedEvents!(sessionId, events);
+            await announce(sessionId, events);
+            return stored;
+          },
+        }),
     async append(sessionId, events) {
       const stored = await store.append(sessionId, events);
+      await announce(sessionId, events);
+      return stored;
+    },
+    read: (sessionId, options) => store.read(sessionId, options),
+    close: () => store.close(),
+  };
+
+  async function announce(sessionId: string, events: readonly NewSessionEvent[]): Promise<void> {
+    {
       for (const event of events) {
         try {
           if (event.type === 'turn.started') {
@@ -40,9 +58,6 @@ export function observeTurns(store: SessionEventStore, observer: TurnObserver): 
           // Observation never fails the append that was already recorded.
         }
       }
-      return stored;
-    },
-    read: (sessionId, options) => store.read(sessionId, options),
-    close: () => store.close(),
-  };
+    }
+  }
 }

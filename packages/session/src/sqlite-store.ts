@@ -22,9 +22,12 @@ import {
   indexSessionEvents,
 } from './sqlite-search.js';
 import {
+  forkImportTargetError,
+  prepareForkedEvents,
   readSessionEventsOptionsSchema,
   sessionIdSchema,
   SessionStoreError,
+  type ForkedSessionEvent,
   type SessionEventStore,
 } from './store.js';
 
@@ -494,6 +497,68 @@ export function createSqliteSessionEventStore(
         if (error instanceof SessionStoreError) {
           throw error;
         }
+        throw new SessionStoreError('session-store-io', ioMessage, { cause: error });
+      }
+    },
+
+    async importForkedEvents(
+      sessionIdInput: string,
+      eventsInput: readonly ForkedSessionEvent[],
+    ): Promise<readonly SessionEvent[]> {
+      requireOpen(closed);
+      if (!sessionIdSchema.safeParse(sessionIdInput).success) {
+        throw new SessionStoreError('session-store-invalid-input', invalidInputMessage);
+      }
+      const prepared = prepareForkedEvents(eventsInput, new Date());
+      const imported: SessionEvent[] = [];
+      let transactionStarted = false;
+      try {
+        database.exec('BEGIN IMMEDIATE');
+        transactionStarted = true;
+        const existing = database
+          .prepare('SELECT COUNT(*) AS total FROM session_events WHERE session_id = ?')
+          .get(sessionIdInput);
+        if (existing === undefined || existing.total !== 0) throw forkImportTargetError();
+
+        for (const [index, { event, occurredAt }] of prepared.entries()) {
+          const persistedEvent = sessionEventSchema.parse({
+            type: event.type,
+            payload: event.payload,
+            eventId: randomUUID(),
+            sessionId: sessionIdInput,
+            sequence: index + 1,
+            occurredAt,
+          });
+          imported.push(persistedEvent);
+          database
+            .prepare(
+              `INSERT INTO session_events
+                (session_id, sequence, event_id, type, occurred_at, payload_json)
+               VALUES (?, ?, ?, ?, ?, ?)`,
+            )
+            .run(
+              persistedEvent.sessionId,
+              persistedEvent.sequence,
+              persistedEvent.eventId,
+              persistedEvent.type,
+              persistedEvent.occurredAt,
+              JSON.stringify(persistedEvent.payload),
+            );
+        }
+        if (searchable) indexSessionEvents(database, sessionIdInput, imported);
+
+        database.exec('COMMIT');
+        transactionStarted = false;
+        return imported;
+      } catch (error) {
+        if (transactionStarted) {
+          try {
+            database.exec('ROLLBACK');
+          } catch {
+            // Preserve the original database or validation failure.
+          }
+        }
+        if (error instanceof SessionStoreError) throw error;
         throw new SessionStoreError('session-store-io', ioMessage, { cause: error });
       }
     },

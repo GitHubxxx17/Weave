@@ -83,6 +83,16 @@ it('forks a finished turn into a new Session through the real composition', asyn
     expect(users).toEqual(['first question', 'edited second']);
     expect(detail.turns).toHaveLength(2);
     expect(detail.turns[0].turnId).toBe(first.turnId);
+    // Copied history keeps the time of the original messages and turn.
+    const timeOf = (messages: { messageId: string; occurredAt: string; turnId?: string }[]) =>
+      Object.fromEntries(
+        messages.filter((m) => m.turnId === first.turnId).map((m) => [m.messageId, m.occurredAt]),
+      );
+    const originalTimes = timeOf(sourceBefore.messages);
+    expect(Object.keys(originalTimes).length).toBeGreaterThan(1);
+    expect(timeOf(detail.messages)).toEqual(originalTimes);
+    expect(detail.turns[0].startedAt).toBe(sourceBefore.turns[0].startedAt);
+    expect(detail.turns[0].completedAt).toBe(sourceBefore.turns[0].completedAt);
     expect(detail.turns[1].request).toMatchObject({
       provider: 'mock',
       model: 'test',
