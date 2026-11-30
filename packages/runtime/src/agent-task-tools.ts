@@ -33,7 +33,10 @@ export interface AgentTaskWorktreeReporter {
 }
 
 export interface AgentTaskSpawnRefusal {
-  readonly error: { readonly code: 'agent-task-isolation-unavailable'; readonly message: string };
+  readonly error: {
+    readonly code: 'agent-task-isolation-unavailable' | 'agent-task-agent-unavailable';
+    readonly message: string;
+  };
 }
 
 export type AgentTaskToolResult = AgentTaskEnvelope & {
@@ -104,7 +107,7 @@ export function createAgentTaskTools({
     spawn: {
       name: 'agent_spawn',
       description:
-        'Start a one-shot child agent with its own session. Give it a self-contained prompt. Read-only is the default. Request workspace access explicitly when the child needs to edit the shared Project folder. Existing approval rules still apply to child tools. When you start several children that edit files at the same time, set access "workspace" and isolation "worktree" so each works in its own Git worktree on a new branch weave/task-<id>; the Project folder must be a Git repository with at least one commit. A worktree starts from the current HEAD, so uncommitted changes in the Project folder are not copied into it. The child\'s edits stay uncommitted in the worktree, and its result lists the changed files and a diff --stat. The default isolation "shared" edits the Project folder directly.',
+        'Start a one-shot child agent with its own session. Give it a self-contained prompt. Read-only is the default. Request workspace access explicitly when the child needs to edit the shared Project folder. Existing approval rules still apply to child tools. When you start several children that edit files at the same time, set access "workspace" and isolation "worktree" so each works in its own Git worktree on a new branch weave/task-<id>; the Project folder must be a Git repository with at least one commit. A worktree starts from the current HEAD, so uncommitted changes in the Project folder are not copied into it. The child\'s edits stay uncommitted in the worktree, and its result lists the changed files and a diff --stat. The default isolation "shared" edits the Project folder directly. Set agent to a custom Agent id from the Agent list to run the child as that Agent; its tools are the parent\'s current tools limited to that Agent\'s whitelist, and omitting it runs the default Agent.',
       parameters: z.toJSONSchema(agentTaskSpawnInputSchema, { io: 'input' }),
       inputSchema: agentTaskSpawnInputSchema,
       readOnly: false,
@@ -115,7 +118,11 @@ export function createAgentTaskTools({
           return observer.status(identity.sessionId, { taskIds: [taskId] });
         } catch (error: unknown) {
           // The pipeline hides thrown messages, so the model gets the reason as a result.
-          if (error instanceof AgentTaskError && error.code === 'agent-task-isolation-unavailable')
+          if (
+            error instanceof AgentTaskError &&
+            (error.code === 'agent-task-isolation-unavailable' ||
+              error.code === 'agent-task-agent-unavailable')
+          )
             return { error: { code: error.code, message: error.message } };
           throw error;
         }

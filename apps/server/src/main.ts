@@ -11,12 +11,15 @@ import {
   type ServerMemoryResource,
 } from './memory-composition.js';
 import { freezeExecutionInput } from './agent-execution-input.js';
+import { createAgentCatalog } from './agent-catalog.js';
+import { createSqliteAgentStore } from './agent-store.js';
 import { createReadMcpResourceTool } from '@weave/plugin-builtins';
 import { buildMcpPromptCommands } from './command-catalog.js';
 import { createMcpResourceBridge } from './mcp-resource-bridge.js';
 import { createFileContextCapture, createWorkspaceContextCapture } from './agent-file-context.js';
 import {
   createAgentExecutionService,
+  AgentExecutionError,
   createAgentTaskService,
   createAgentTaskObserver,
   createAgentTaskTools,
@@ -114,7 +117,9 @@ import {
   listServerCommands,
   listServerPlugins,
   registerServerPlugins,
+  taskAgentOf,
   type ServerAgentRunnerOptions,
+  type ServerAgentSource,
 } from './runtime.js';
 
 const portSchema = z.coerce.number().int().min(0).max(65535);
@@ -428,7 +433,20 @@ export async function startServer(
     runtime.serverHost.hostTools().register(taskChangesTools.discard);
     runtime.serverHost.hostTools().register(createReadMcpResourceTool(mcpResources.port));
     const userHookStore = createSqliteUserHookStore({ filename: databaseFile });
+    const agentStore = createSqliteAgentStore({ filename: databaseFile });
+    const agentCatalog = createAgentCatalog({ store: agentStore });
+    const agentSource: ServerAgentSource = {
+      async list(sessionId, toolAuthority) {
+        const folder = await agentTaskWorkspace.resolveRoot(sessionId, toolAuthority);
+        return (await agentCatalog.list(folder)).agents;
+      },
+      async resolve(sessionId, toolAuthority, id) {
+        const folder = await agentTaskWorkspace.resolveRoot(sessionId, toolAuthority);
+        return agentCatalog.resolve(folder, id);
+      },
+    };
     const runnerOptions = Object.freeze({
+      agents: agentSource,
       hostVersion: serverHostVersion,
       userHooks: { source: userHookStore },
       skillsDirectory: resolveSkillsDirectory({ ...options, databaseFile }),
@@ -539,10 +557,19 @@ export async function startServer(
       captureContexts: createWorkspaceContextCapture(projects, mcpResources.reader),
       resolveInput: async (sessionId, input) => {
         await submitPromptToHooks(runtime, sessionId, input);
-        return freezeExecutionInput(
+        const frozen = freezeExecutionInput(
           input,
           runtime.serverHost.providerRegistry.getDescriptor(input.provider),
         );
+        if (input.agent === undefined) return frozen;
+        // The accepted request names the exact definition (digest) this execution will run.
+        const agent = await agentSource.resolve(sessionId, undefined, input.agent.id);
+        if (agent === undefined)
+          throw new AgentExecutionError(
+            'execution-invalid-input',
+            `Agent "${input.agent.id}" 不存在`,
+          );
+        return { ...frozen, agent: agent.ref };
       },
       admit: async (sessionId) => {
         await sessionService.assertRunnable(sessionId);
@@ -558,6 +585,10 @@ export async function startServer(
     });
     agentTaskService = createAgentTaskService({
       sessionStore,
+      resolveAgent: async (id, context) => {
+        const agent = await agentSource.resolve(context.sessionId!, context.toolAuthority, id);
+        return agent === undefined ? undefined : taskAgentOf(agent);
+      },
       execution: getBoundTaskExecutionPort(agentExecutionService),
       host: createAgentTaskHost({
         sessionStore,
@@ -589,6 +620,8 @@ export async function startServer(
       rejectListening = reject;
     });
     const appOptions = {
+      agentStore,
+      agentCatalog,
       approvalBrokerService,
       panelService,
       agentExecutionService,

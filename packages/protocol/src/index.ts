@@ -120,3 +120,24 @@ export type {
 
 export * from './memory.js';
 export * from './retrieval.js';
+
+export {
+  agentAllowsTool,
+  agentDefinitionSchema,
+  agentIdSchema,
+  agentListSchema,
+  agentRefSchema,
+  agentSourceSchema,
+  agentSummarySchema,
+  agentToolPatternSchema,
+  defaultAgentId,
+  maxAgentPromptLength,
+} from './custom-agent.js';
+export type {
+  AgentDefinition,
+  AgentDefinitionInput,
+  AgentList,
+  AgentRef,
+  AgentSource,
+  AgentSummary,
+} from './custom-agent.js';

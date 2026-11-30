@@ -1,0 +1,164 @@
+{
+  "list": {
+    "agents": [
+      {
+        "id": "docs",
+        "displayName": "Docs",
+        "description": "",
+        "prompt": "Write docs.",
+        "tools": ["read_file"],
+        "source": "project",
+        "path": ".weave/agents/docs.md",
+        "digest": "6a0447c6ef1bfd761c9480ddb32f72667266dc4a6b113870ffcc65aed7db5a9c"
+      },
+      {
+        "id": "reviewer",
+        "displayName": "Reviewer",
+        "description": "Reads only",
+        "prompt": "Review carefully.",
+        "tools": ["read_file", "grep"],
+        "source": "user",
+        "digest": "4820af9c89abedf7d66c2936e8b22da48313df2107107ff3b08b84d8bcaf635e"
+      }
+    ],
+    "invalid": []
+  },
+  "sessionDetail": {
+    "id": "00000000-0000-4000-8000-000000000046",
+    "title": "未命名会话",
+    "lastSequence": 12,
+    "lastMessage": {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "Done."
+        }
+      ]
+    },
+    "agentId": "reviewer",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Agent question."
+          }
+        ],
+        "messageId": "00000000-0000-4000-8000-000000000047",
+        "sequence": 5,
+        "occurredAt": "2026-11-24T00:00:00.000Z",
+        "turnId": "00000000-0000-4000-8000-000000000048"
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Done."
+          }
+        ],
+        "messageId": "00000000-0000-4000-8000-000000000049",
+        "sequence": 9,
+        "occurredAt": "2026-11-24T00:00:00.000Z",
+        "turnId": "00000000-0000-4000-8000-000000000048"
+      }
+    ],
+    "turns": [
+      {
+        "turnId": "00000000-0000-4000-8000-000000000048",
+        "userMessageId": "00000000-0000-4000-8000-000000000047",
+        "request": {
+          "provider": "contract",
+          "model": "contract",
+          "useProviderDefaults": false,
+          "permissionMode": "ask",
+          "agent": {
+            "id": "reviewer",
+            "digest": "4820af9c89abedf7d66c2936e8b22da48313df2107107ff3b08b84d8bcaf635e"
+          }
+        },
+        "status": "completed",
+        "startedAt": "2026-11-24T00:00:00.000Z",
+        "completedAt": "2026-11-24T00:00:00.000Z",
+        "provider": "contract",
+        "model": "contract",
+        "context": {
+          "windowTokens": 128000,
+          "sentTokens": 5708,
+          "ratio": 0.04459375,
+          "trimmed": false,
+          "categories": {
+            "system": 900,
+            "tools": 4800,
+            "userMessages": 8,
+            "assistantText": 0,
+            "assistantReasoning": 0,
+            "toolCalls": 0,
+            "toolResults": 0,
+            "skeleton": 0
+          }
+        },
+        "modelSteps": [
+          {
+            "startedAt": "2026-11-24T00:00:00.000Z",
+            "completedAt": "2026-11-24T00:00:00.000Z",
+            "context": {
+              "windowTokens": 128000,
+              "sentTokens": 5708,
+              "ratio": 0.04459375,
+              "trimmed": false,
+              "categories": {
+                "system": 900,
+                "tools": 4800,
+                "userMessages": 8,
+                "assistantText": 0,
+                "assistantReasoning": 0,
+                "toolCalls": 0,
+                "toolResults": 0,
+                "skeleton": 0
+              }
+            }
+          }
+        ],
+        "toolResults": [],
+        "toolCalls": 0,
+        "failedToolCalls": 0
+      }
+    ],
+    "compactions": []
+  },
+  "snapshot": {
+    "executionId": "00000000-0000-4000-8000-000000000050",
+    "requestId": "00000000-0000-4000-8000-000000000051",
+    "sessionId": "00000000-0000-4000-8000-000000000046",
+    "turnId": "00000000-0000-4000-8000-000000000048",
+    "userMessageId": "00000000-0000-4000-8000-000000000047",
+    "input": {
+      "provider": "contract",
+      "model": "contract",
+      "permissionMode": "ask",
+      "agent": {
+        "id": "reviewer"
+      },
+      "userMessage": {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Agent question."
+          }
+        ]
+      }
+    },
+    "effectiveSettings": {
+      "useProviderDefaults": false
+    },
+    "createdAt": "2026-11-24T00:00:00.000Z",
+    "status": "completed",
+    "cursor": "00000000-0000-4000-8000-000000000017:00000000-0000-4000-8000-000000000050:0",
+    "events": [],
+    "durableThroughSequence": 12
+  }
+}

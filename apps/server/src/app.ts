@@ -36,6 +36,7 @@ import {
 import { registerWorkspaceRoutes, type WorkspaceAppOptions } from './workspace-api.js';
 import { createProjectFolderAuthority } from './project-folder-authority.js';
 import { registerSkillRoutes, type SkillAppOptions } from './skill-api.js';
+import { registerAgentRoutes, type AgentAppOptions } from './agent-api.js';
 import { registerFileUndoGuards } from './file-undo-guard.js';
 import { registerFileUndoRoutes } from './file-undo-api.js';
 import { registerFileRoutes, type FileAppOptions } from './file-api.js';
@@ -82,6 +83,7 @@ export interface AppOptions
     PluginMarketplaceAppOptions,
     ProviderAppOptions,
     SkillAppOptions,
+    AgentAppOptions,
     PanelAppOptions,
     StorageAppOptions,
     UserHookAppOptions,
@@ -191,6 +193,7 @@ export function createApp(runtime: Runtime, options?: AppOptions): Hono {
   registerExecutionHistoryRoutes(app, options ?? {});
   registerSessionSearchRoutes(app, options ?? {});
   registerSkillRoutes(app, options ?? {});
+  registerAgentRoutes(app, options ?? {});
   registerProviderRoutes(app, options ?? {});
   registerStorageRoutes(app, options ?? {});
   registerUserHookRoutes(app, options ?? {});

@@ -94,12 +94,14 @@ export const executionAcceptedPayloadSchema = z
         temperature: _temperature,
         maxTokens: _maxTokens,
         useProviderDefaults: _defaults,
+        agent,
         ...rest
       } = value;
       void _temperature;
       void _maxTokens;
       void _defaults;
-      return JSON.stringify(rest);
+      // The Server fills in the digest of the Agent definition when it accepts the run.
+      return JSON.stringify({ ...rest, agent: agent?.id });
     };
     return (
       invariant(input) === invariant(runInput) &&

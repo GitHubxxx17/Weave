@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import commandsFixture from '../../../test/fixtures/http-contract/commands.json';
 import approvalsFixture from '../../../test/fixtures/http-contract/approvals.json';
+import agentsFixture from '../../../test/fixtures/http-contract/agents.json';
 import executionFixture from '../../../test/fixtures/http-contract/execution.json';
 import gitFixture from '../../../test/fixtures/http-contract/git.json';
 import hooksFixture from '../../../test/fixtures/http-contract/hooks.json';
@@ -12,6 +13,7 @@ import tasksFixture from '../../../test/fixtures/http-contract/tasks.json';
 import workspaceFixture from '../../../test/fixtures/http-contract/workspace.json';
 import { createHook, deleteHook, listHooks, trialRunHook } from '../src/features/hooks/hook-api.js';
 import { fetchCommands } from '../src/features/commands/command-api.js';
+import { fetchAgents } from '../src/features/agents/agent-api.js';
 import {
   getAgentExecution,
   listAgentExecutions,
@@ -110,6 +112,32 @@ describe('Studio schemas parse the real Server responses', () => {
     const detail = await api.getSession(parentId);
     expect(detail.id).toBe(parentId);
     expect(detail.messages.length).toBeGreaterThan(0);
+  });
+
+  it('custom Agent list, Session selection and the Agent in an execution snapshot', async () => {
+    const agentSnapshot = agentsFixture.snapshot;
+    const projectId = workspaceFixture.projects.projects[0]!.id;
+    serve({
+      [`/agents?projectId=${projectId}`]: () => Response.json(agentsFixture.list),
+      [`/sessions/${agentsFixture.sessionDetail.id}`]: () =>
+        Response.json(agentsFixture.sessionDetail),
+      [`/sessions/${agentSnapshot.sessionId}/executions/${agentSnapshot.executionId}`]: () =>
+        Response.json(agentSnapshot),
+    });
+    const list = await fetchAgents(projectId);
+    expect(list.agents.map((agent) => [agent.id, agent.source])).toEqual([
+      ['docs', 'project'],
+      ['reviewer', 'user'],
+    ]);
+    const detail = await createWorkspaceApi().getSession(agentsFixture.sessionDetail.id);
+    expect(detail.agentId).toBe('reviewer');
+    // The Turn snapshot records which definition ran; the request input only names the Agent.
+    expect(detail.turns[0]?.request?.agent).toEqual({
+      id: 'reviewer',
+      digest: list.agents.find((agent) => agent.id === 'reviewer')!.digest,
+    });
+    const loaded = await getAgentExecution(agentSnapshot.sessionId, agentSnapshot.executionId);
+    expect(loaded.input.agent).toEqual({ id: 'reviewer' });
   });
 
   it('execution list, snapshot and event/status frames', async () => {

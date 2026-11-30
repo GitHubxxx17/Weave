@@ -26,6 +26,7 @@ export interface HttpContractFixtures {
   readonly git: Record<string, unknown>;
   readonly fork: Record<string, unknown>;
   readonly hooks: Record<string, unknown>;
+  readonly agents: Record<string, unknown>;
 }
 
 /** Durations vary with the wall clock; the contract only needs a stable number. */
@@ -510,7 +511,58 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
       invalid: await (await post('/settings/hooks', { event: 'nope' })).json(),
     };
 
-    return neutralizeContract({ ...captured, git, hooks }, directory);
+    // Custom Agents: one user definition, one project file and a run that uses it.
+    const created = await post('/settings/agents', {
+      id: 'reviewer',
+      displayName: 'Reviewer',
+      description: 'Reads only',
+      prompt: 'Review carefully.',
+      tools: ['read_file', 'grep'],
+    });
+    if (created.status !== 201) throw new Error(`agent ${created.status}`);
+    await mkdir(join(workspace, '.weave', 'agents'), { recursive: true });
+    await writeFile(
+      join(workspace, '.weave', 'agents', 'docs.md'),
+      '---\ndisplay-name: Docs\ntools: [read_file]\n---\nWrite docs.\n',
+    );
+    const agentSession = (await (await post(`/projects/${project.id}/sessions`, {})).json()) as {
+      id: string;
+    };
+    const selected = await fetch(`${base}/sessions/${agentSession.id}/agent`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agentId: 'reviewer' }),
+    });
+    if (selected.status !== 200) throw new Error(`select agent ${selected.status}`);
+    const agentLaunch = await post(`/sessions/${agentSession.id}/executions`, {
+      requestId: randomUUID(),
+      input: {
+        provider: 'contract',
+        model: 'contract',
+        permissionMode: 'ask',
+        agent: { id: 'reviewer' },
+        userMessage: { role: 'user', content: [{ type: 'text', text: 'Agent question.' }] },
+      },
+    });
+    if (agentLaunch.status !== 202) throw new Error(`agent launch ${agentLaunch.status}`);
+    const agentExecution = (await agentLaunch.json()) as { executionId: string };
+    await poll(
+      async () =>
+        (
+          (await getJson(
+            `/sessions/${agentSession.id}/executions/${agentExecution.executionId}`,
+          )) as { status: string }
+        ).status === 'completed',
+    );
+    const agents = {
+      list: await getJson(`/agents?projectId=${project.id}`),
+      sessionDetail: await getJson(`/sessions/${agentSession.id}`),
+      snapshot: await getJson(
+        `/sessions/${agentSession.id}/executions/${agentExecution.executionId}`,
+      ),
+    };
+
+    return neutralizeContract({ ...captured, git, hooks, agents }, directory);
   } finally {
     for (const release of gates) release();
     await server.stop();

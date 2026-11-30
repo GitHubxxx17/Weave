@@ -43,7 +43,12 @@ export type {
   AgentTaskSpawnReceipt,
 } from './agent-task-service.js';
 export { AgentTaskHostError, AgentTaskIsolationError } from './agent-task-host.js';
-export type { AgentTaskHost, AgentTaskLifetime, AgentTaskReservation } from './agent-task-host.js';
+export type {
+  AgentTaskHost,
+  AgentTaskLifetime,
+  AgentTaskReservation,
+  ResolvedTaskAgent,
+} from './agent-task-host.js';
 export { createAgentExecutionService } from './agent-execution-service.js';
 export {
   AgentExecutionError,

@@ -38,6 +38,7 @@ export function executionTurnView(snapshot: AgentExecutionSnapshot): {
       provider: snapshot.input.provider,
       model: snapshot.input.model,
       permissionMode: snapshot.input.permissionMode,
+      ...(snapshot.input.agent === undefined ? {} : { agent: snapshot.input.agent }),
       ...(snapshot.input.temperature === undefined
         ? {}
         : { temperature: snapshot.input.temperature }),
