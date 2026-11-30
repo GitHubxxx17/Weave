@@ -12,6 +12,7 @@ import {
   type AgentTaskReservation,
   type TaskProjectRelation,
 } from '@weave/runtime';
+import { bindAgentPrompt } from './agent-prompt-binding.js';
 import { retainAgentToolGeneration } from './runtime.js';
 import { ManagedGenerationOwnershipError } from './extension-authority-errors.js';
 import {
@@ -74,7 +75,7 @@ export function createAgentTaskHost(options: AgentTaskHostOptions): AgentTaskHos
   }
   return {
     projectRelation,
-    async reserve({ context, child, access, isolation, lifetime }) {
+    async reserve({ context, child, access, isolation, agent, lifetime }) {
       const retained = retainAgentToolGeneration(context);
       let binding: ProjectFolderBinding | undefined;
       let worktree: TaskWorktree | undefined;
@@ -143,6 +144,7 @@ export function createAgentTaskHost(options: AgentTaskHostOptions): AgentTaskHos
           binding: captured,
           identity: child,
           access,
+          ...(agent === undefined ? {} : { agent: agent.ref, allowTool: agent.allowTool }),
           ...(worktree === undefined ? {} : { worktreeRoot: worktree.workspaceRoot }),
           isLive: () =>
             !released &&
@@ -150,6 +152,7 @@ export function createAgentTaskHost(options: AgentTaskHostOptions): AgentTaskHos
             !lifetime.signal.aborted &&
             lifetime.getStopReason() === undefined,
         });
+        if (agent !== undefined) bindAgentPrompt(token, agent);
         projectFolders.signal(captured).addEventListener('abort', onFolderAbort, { once: true });
         lifetime.signal.addEventListener('abort', onTaskAbort, { once: true });
         assertCanStartSync();

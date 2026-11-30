@@ -1,4 +1,5 @@
 import type {
+  AgentRef,
   TaskAccess,
   TaskIsolation,
   TaskPreparationReason,
@@ -8,6 +9,15 @@ import type { AgentTaskAccepted } from '@weave/session';
 import type { TaskLaunchAuthority, TaskRunnerLease } from './agent-task-execution.js';
 import type { BoundTaskIdentity, TaskProjectRelation } from './agent-task-types.js';
 import type { ToolExecutionContext } from './tool-types.js';
+
+/** A custom Agent a task runs: its identity for the record, its prompt text and its tool whitelist. */
+export interface ResolvedTaskAgent {
+  readonly ref: AgentRef;
+  readonly displayName: string;
+  /** Appended after the default system prompt of the run. */
+  readonly prompt: string;
+  readonly allowTool: (name: string) => boolean;
+}
 
 export interface AgentTaskLifetime {
   readonly signal: AbortSignal;
@@ -41,6 +51,8 @@ export interface AgentTaskHost {
     readonly access: TaskAccess;
     /** Only "worktree" is ever passed; omitted means the shared Project folder. */
     readonly isolation?: Extract<TaskIsolation, 'worktree'>;
+    /** The custom Agent the task runs; its whitelist narrows the child's tools. */
+    readonly agent?: ResolvedTaskAgent;
     readonly lifetime: AgentTaskLifetime;
   }): Promise<AgentTaskReservation>;
   projectRelation(accepted: AgentTaskAccepted): Promise<TaskProjectRelation>;

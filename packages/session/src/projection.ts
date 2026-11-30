@@ -148,6 +148,8 @@ export interface SessionProjection {
   readonly title: string | undefined;
   /** Set on a Session created by forking another Session's history. */
   readonly forkedFrom?: { readonly sessionId: string; readonly turnId: string } | undefined;
+  /** Agent selected by the latest `agent.selected` fact; absent means the default Agent. */
+  readonly agentId?: string | undefined;
   readonly archivedAt: string | undefined;
   readonly deletedAt: string | undefined;
   readonly messages: readonly SessionMessage[];
@@ -200,6 +202,7 @@ export interface ProjectionState {
   sessionId: string;
   title: string | undefined;
   forkedFrom: { sessionId: string; turnId: string } | undefined;
+  agentId?: string | undefined;
   archivedAt: string | undefined;
   deletedAt: string | undefined;
   messages: SessionMessage[];
@@ -307,6 +310,8 @@ export function applyEvent(state: ProjectionState, event: SessionEvent): void {
     throw invalidOrder('session.created can only appear once as the first event');
   } else if (event.type === 'session.renamed') {
     state.title = event.payload.title;
+  } else if (event.type === 'agent.selected') {
+    state.agentId = event.payload.agentId === 'weave' ? undefined : event.payload.agentId;
   } else if (event.type === 'session.archived') {
     if (state.archivedAt !== undefined) {
       throw invalidOrder('A Session cannot be archived more than once without being restored');
@@ -605,6 +610,7 @@ export function snapshotProjection(state: ProjectionState): SessionProjection {
     sessionId: state.sessionId,
     title: state.title,
     ...(state.forkedFrom === undefined ? {} : { forkedFrom: { ...state.forkedFrom } }),
+    ...(state.agentId === undefined ? {} : { agentId: state.agentId }),
     archivedAt: state.archivedAt,
     deletedAt: state.deletedAt,
     ...(agentTasks === undefined ? {} : { agentTasks }),

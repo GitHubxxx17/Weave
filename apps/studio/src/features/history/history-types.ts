@@ -29,6 +29,7 @@ const entryShape = {
   durationMs: countSchema.optional(),
   provider: identifierSchema.optional(),
   model: identifierSchema.optional(),
+  agentId: identifierSchema.optional(),
   usage: z
     .strictObject({
       inputTokens: countSchema.optional(),

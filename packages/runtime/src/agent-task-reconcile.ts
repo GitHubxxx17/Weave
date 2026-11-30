@@ -95,6 +95,7 @@ function matchesParent(
       prompt: task.prompt,
       access: task.access,
       ...(task.isolation === undefined ? {} : { isolation: task.isolation }),
+      ...(task.settings.agent === undefined ? {} : { agent: task.settings.agent.id }),
     })
   )
     return false;

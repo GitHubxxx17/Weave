@@ -172,6 +172,29 @@ function composerProps(overrides: Partial<ComposerProps> = {}): ComposerProps {
     chooseProvider: noop,
     permissionMode: 'ask',
     setPermissionMode: vi.fn(),
+    agent: {
+      agents: [
+        {
+          id: 'reviewer',
+          displayName: '审查员',
+          description: '',
+          prompt: '',
+          tools: ['read_file'],
+          source: 'project',
+          path: '.weave/agents/reviewer.md',
+          digest: 'a'.repeat(64),
+          overridesUser: true,
+        },
+      ],
+      invalid: [],
+      selectedId: 'weave',
+      selected: undefined,
+      error: null,
+      select: vi.fn(),
+      rememberFor: vi.fn(),
+      reload: vi.fn(),
+    },
+    chooseAgent: vi.fn(),
     openMenu: null,
     setOpenMenu: vi.fn(),
     toggleMenu: noop,
@@ -237,6 +260,24 @@ describe('Composer', () => {
     render(<Composer {...props} />);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Provider 一' }));
     expect(props.chooseProvider).toHaveBeenCalledWith(props.providerSettings.providers[0]);
+  });
+
+  it('shows the Agent picker beside the permission mode and applies a choice', () => {
+    const toggleMenu = vi.fn();
+    const closed = render(<Composer {...composerProps({ toggleMenu })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Agent：Weave Agent' }));
+    expect(toggleMenu).toHaveBeenCalledWith('agent');
+    closed.unmount();
+    const props = composerProps({ openMenu: 'agent' });
+    render(<Composer {...props} />);
+    expect(screen.getByRole('menuitem', { name: /Weave Agent/ })).toBeTruthy();
+    const reviewer = screen.getByRole('menuitem', { name: /审查员/ });
+    expect(reviewer.textContent).toContain('1 个工具');
+    expect(reviewer.textContent).toContain('.weave/agents/reviewer.md');
+    expect(reviewer.textContent).toContain('覆盖同名用户 Agent');
+    fireEvent.click(reviewer);
+    expect(props.chooseAgent).toHaveBeenCalledWith('reviewer');
+    expect(props.setOpenMenu).toHaveBeenCalledWith(null);
   });
 
   it('keeps one add button and the permission mode as the only left-hand tools', () => {

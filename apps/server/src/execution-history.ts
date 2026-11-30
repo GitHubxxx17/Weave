@@ -47,6 +47,8 @@ export interface ExecutionHistoryEntry {
   readonly durationMs?: number;
   readonly provider?: string;
   readonly model?: string;
+  /** Custom Agent of the run; absent for the default Weave Agent. */
+  readonly agentId?: string;
   readonly usage?: {
     readonly inputTokens?: number;
     readonly outputTokens?: number;
@@ -357,6 +359,7 @@ function entryFields(input: {
     ...(durationMs === undefined ? {} : { durationMs }),
     ...(provider === undefined ? {} : { provider }),
     ...(model === undefined ? {} : { model }),
+    ...(turn?.request?.agent === undefined ? {} : { agentId: turn.request.agent.id }),
     ...(usage === undefined
       ? {}
       : {

@@ -14,6 +14,8 @@ import { Sparkles, TerminalSquare, RotateCcw, X } from 'lucide-react';
 import { type AgentExecutionSnapshot } from '../features/agent/agent-execution-types.js';
 import { useExecutionQueues } from '../features/agent/use-execution-queues.js';
 import { usePermissionMode } from './composer-preferences.js';
+import { useSessionAgent } from '../features/agents/use-session-agent.js';
+import { defaultAgentLabel } from '../features/agents/agent-types.js';
 import { useSessionSkills } from '../features/skills/use-session-skills.js';
 import { skillRef } from '../features/skills/skill-types.js';
 import { ConversationPane } from '../features/conversation/conversation-pane.js';
@@ -331,6 +333,12 @@ function StudioApp(): ReactElement {
           task.childSessionId === activeSessionId,
       )
     : undefined;
+  const sessionAgent = useSessionAgent({
+    projectId: activeProjectId,
+    sessionId: activeSessionId,
+    sessionAgentId: activeSession?.agentId,
+    sessionKnown: activeSession?.detailKnown === true,
+  });
   const composerDraft = useComposerDraft({
     sessionId: activeSessionId,
     projectId: activeProjectId,
@@ -353,6 +361,7 @@ function StudioApp(): ReactElement {
         modelLabel: '',
         reasoningLabel: undefined,
         permissionLabel: '',
+        agentLabel: defaultAgentLabel,
         context: undefined,
         compaction: undefined,
         runStatusLabel: '',
@@ -474,6 +483,8 @@ function StudioApp(): ReactElement {
     permissionMode,
     setPermissionMode,
     rememberPermissionMode,
+    agentId: sessionAgent.selectedId,
+    rememberAgent: sessionAgent.rememberFor,
     queueController,
     executions: sessionExecutions,
     lifecycle: { getActiveSessionContext, ensureSessionForMessage },
@@ -502,6 +513,7 @@ function StudioApp(): ReactElement {
       ?.label,
     permissionLabel:
       permissionOptions.find((option) => option.value === permissionMode)?.label ?? permissionMode,
+    agentLabel: sessionAgent.selected?.displayName ?? defaultAgentLabel,
     context: latestContext(turns),
     compaction: compactions.at(-1),
     runStatusLabel: statusLabels[status],
@@ -975,6 +987,27 @@ function StudioApp(): ReactElement {
     setOpenMenu(null);
   }
 
+  /** Uses an Agent for the active Session and applies its default model, when it names one. */
+  function chooseAgent(agentId: string): void {
+    sessionAgent.select(agentId);
+    const agent = sessionAgent.agents.find((candidate) => candidate.id === agentId);
+    if (agent?.provider === undefined) return;
+    const provider = providerSettings.providers.find((item) => item.id === agent.provider);
+    if (provider === undefined) {
+      setNotice(`Agent 指定的 Provider「${agent.provider}」不可用，继续使用当前模型。`);
+      return;
+    }
+    composerDraft.setSampling(undefined);
+    setSelectedProviderId(provider.id);
+    setSelectedModel(agent.model ?? provider.defaultModel ?? '');
+    if (reasoningEffortOptions.some((option) => option.value === agent.reasoningEffort))
+      setReasoningEffortFor(
+        provider.id,
+        agent.model ?? provider.defaultModel ?? '',
+        agent.reasoningEffort!,
+      );
+  }
+
   function showNotice(message: string): void {
     setNotice(message);
     setOpenMenu(null);
@@ -1159,6 +1192,8 @@ function StudioApp(): ReactElement {
           chooseProvider={chooseProvider}
           permissionMode={permissionMode}
           setPermissionMode={setPermissionMode}
+          agent={sessionAgent}
+          chooseAgent={chooseAgent}
           openMenu={openMenu}
           setOpenMenu={setOpenMenu}
           toggleMenu={toggleMenu}

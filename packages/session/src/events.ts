@@ -24,6 +24,7 @@ import {
   skillAppliedPayloadSchema,
 } from './skill-events.js';
 import {
+  agentIdSchema,
   contextBreakdownSchema,
   messageSchema,
   planSchema,
@@ -185,6 +186,13 @@ const promptSectionsAppliedPayloadSchema = z
   })
   .passthrough();
 
+/** The Agent the user selected for the Session from now on; `weave` is the default Agent. */
+const agentSelectedPayloadSchema = z
+  .object({
+    agentId: z.union([z.literal('weave'), agentIdSchema]),
+  })
+  .passthrough();
+
 const promptSectionContentPayloadSchema = z
   .object({
     sha256: sha256Schema,
@@ -272,6 +280,7 @@ export const sessionEventPayloadSchema = z.discriminatedUnion('type', [
     type: z.literal('workspace.file-snapshot'),
     payload: fileSnapshotPayloadSchema,
   }),
+  z.object({ type: z.literal('agent.selected'), payload: agentSelectedPayloadSchema }),
   z.object({
     type: z.literal('prompt.section-content'),
     payload: promptSectionContentPayloadSchema,
@@ -572,6 +581,14 @@ const persistedEventSchemas = [
     occurredAt: z.iso.datetime(),
     type: z.literal('workspace.file-snapshot'),
     payload: fileSnapshotPayloadSchema,
+  }),
+  z.object({
+    eventId: nonEmptyStringSchema,
+    sessionId: nonEmptyStringSchema,
+    sequence: positiveSequenceSchema,
+    occurredAt: z.iso.datetime(),
+    type: z.literal('agent.selected'),
+    payload: agentSelectedPayloadSchema,
   }),
   z.object({
     eventId: nonEmptyStringSchema,

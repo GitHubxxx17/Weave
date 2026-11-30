@@ -56,6 +56,7 @@ const copiedTypes = new Set<string>([
   'skill.applied',
   'prompt.section-content',
   'prompt.sections-applied',
+  'agent.selected',
   'context.compacted',
 ]);
 

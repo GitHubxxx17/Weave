@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agentRefSchema } from './custom-agent.js';
 
 const digestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const nameSchema = z
@@ -141,6 +142,8 @@ export const turnRequestMetadataSchema = z
     maxTokens: z.number().finite().nonnegative().optional(),
     reasoningEffort: z.string().min(1).optional(),
     permissionMode: z.enum(['ask', 'trust', 'yolo']),
+    /** Custom Agent applied to this run; absent means the default Weave Agent. */
+    agent: agentRefSchema.optional(),
   })
   .strict();
 export type TurnRequestMetadata = z.infer<typeof turnRequestMetadataSchema>;

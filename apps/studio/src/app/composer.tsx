@@ -44,6 +44,8 @@ import {
 import { FilePicker } from '../features/file-context/file-picker.js';
 import type { useFilePicker } from '../features/file-context/use-file-picker.js';
 import type { ProviderDescriptor } from '../features/providers/provider-types.js';
+import { AgentPicker } from '../features/agents/agent-picker.js';
+import type { SessionAgentState } from '../features/agents/use-session-agent.js';
 import { SkillPicker } from '../features/skills/skill-picker.js';
 import { sameSkill } from '../features/skills/skill-types.js';
 import type { useSessionSkills } from '../features/skills/use-session-skills.js';
@@ -111,6 +113,8 @@ export type ComposerProps = {
   readonly chooseProvider: (provider: ProviderDescriptor) => void;
   readonly permissionMode: PermissionMode;
   readonly setPermissionMode: (mode: PermissionMode) => void;
+  readonly agent: SessionAgentState;
+  readonly chooseAgent: (agentId: string) => void;
   // Menus and actions
   readonly openMenu: OpenMenu;
   readonly setOpenMenu: (menu: OpenMenu) => void;
@@ -168,6 +172,8 @@ export function Composer({
   chooseProvider,
   permissionMode,
   setPermissionMode,
+  agent,
+  chooseAgent,
   openMenu,
   setOpenMenu,
   toggleMenu,
@@ -565,6 +571,17 @@ export function Composer({
                   </div>
                 ) : null}
               </div>
+              <AgentPicker
+                agents={agent.agents}
+                selectedId={agent.selectedId}
+                open={openMenu === 'agent'}
+                disabled={isChildSession}
+                onToggle={() => toggleMenu('agent')}
+                onSelect={(agentId) => {
+                  chooseAgent(agentId);
+                  setOpenMenu(null);
+                }}
+              />
               <input
                 className="sr-only"
                 ref={imageInputRef}

@@ -687,6 +687,7 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
               model: validRequest.model,
               useProviderDefaults: false,
               permissionMode,
+              ...(validRequest.agent === undefined ? {} : { agent: validRequest.agent }),
               ...(effectiveTemperature === undefined ? {} : { temperature: effectiveTemperature }),
               ...(effectiveMaxTokens === undefined ? {} : { maxTokens: effectiveMaxTokens }),
               ...(validRequest.reasoningEffort === undefined
@@ -741,6 +742,7 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
                     'useProviderDefaults',
                     'reasoningEffort',
                     'permissionMode',
+                    'agent',
                   ] as const
                 ).every((field) => isDeepStrictEqual(effective?.[field], validRequest[field])) ||
                 storedEvents.some(
@@ -786,6 +788,7 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
                     provider: validRequest.provider,
                     model: validRequest.model,
                     permissionMode: validRequest.permissionMode ?? 'ask',
+                    ...(validRequest.agent === undefined ? {} : { agent: validRequest.agent }),
                     useProviderDefaults: false,
                     ...(effectiveTemperature === undefined
                       ? {}
@@ -872,6 +875,7 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
               : await options.instructions({
                   sessionId: validRequest.sessionId,
                   permissionMode,
+                  ...(validRequest.agent === undefined ? {} : { agent: validRequest.agent }),
                   turnId,
                   ...(toolAuthority === undefined
                     ? {}
