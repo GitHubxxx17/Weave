@@ -267,7 +267,16 @@ export async function acquireManagedStoreLease(
     if (ownerIdentity === undefined && mayInitialize) {
       ownerIdentity = await readStorePathIdentity(ownerDatabaseFile, 'file');
       if (ownerIdentity === undefined) {
-        checkOwnerSidecars(ownerDatabaseFile, false);
+        try {
+          checkOwnerSidecars(ownerDatabaseFile, false);
+        } catch (error: unknown) {
+          // A racing first owner may create the owner database and its rollback journal between
+          // the look above and this check. Only a journal that still has no owner is invalid.
+          ownerIdentity = await readStorePathIdentity(ownerDatabaseFile, 'file');
+          if (ownerIdentity === undefined) throw error;
+        }
+      }
+      if (ownerIdentity === undefined) {
         ownerIdentity = await reserveOwnerFile(ownerDatabaseFile);
         created = ownerIdentity !== undefined;
       }
