@@ -292,6 +292,8 @@ describe('Agent tool authority', () => {
     fixtures.register(tool('agent_status', true));
     fixtures.register(tool('agent_wait', true));
     fixtures.register(tool('agent_cancel', false));
+    fixtures.register(tool('agent_apply_task_changes', false));
+    fixtures.register(tool('agent_discard_task_changes', false));
     let parentContext: ToolExecutionContext | undefined;
     let readOnly: AgentToolAuthority | undefined;
     let workspace: AgentToolAuthority | undefined;

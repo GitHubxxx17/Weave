@@ -293,8 +293,10 @@ to read-only access; explicit workspace access shares the Project folder and its
 existing approval policy by default. Access is distinct from ask/trust/yolo approval mode.
 With `isolation: "worktree"` (see the [worktree design](../superpowers/specs/2026-11-30-task-worktree-isolation-design.md))
 the child works in its own Git worktree under the data directory; the Project
-binding stays the authority and only the resolved workspace root moves. No OS
-isolation is implied. Studio observes tasks and
+binding stays the authority and only the resolved workspace root moves. A
+finished worktree task's changes are applied to the Project folder (conflicts
+write nothing) or discarded, by the parent Agent's tools or by the user in
+Studio; applying never commits. No OS isolation is implied. Studio observes tasks and
 approvals over HTTP/SSE; it cannot create Runtime authority.
 
 Cross-Session writes have no joint transaction: preallocated IDs, exact readback
