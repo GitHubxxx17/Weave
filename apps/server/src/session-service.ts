@@ -59,6 +59,12 @@ export interface SessionSummary {
   readonly deletedAt: string | undefined;
   readonly lastSequence: number;
   readonly lastMessage: Message | undefined;
+  /** Set on a Session created by dispatching an Agent task; absent on root Sessions. */
+  readonly taskOrigin?: {
+    readonly taskId: string;
+    readonly rootSessionId: string;
+    readonly parentSessionId: string;
+  };
 }
 
 /** A Session summary with its complete projected messages. */
@@ -69,11 +75,6 @@ export interface SessionDetail extends SessionSummary {
   readonly turns: readonly SessionTurnSummary[];
   /** Model-summary compactions in event order; the last one is in effect. */
   readonly compactions: readonly SessionCompactionSummary[];
-  readonly taskOrigin?: {
-    readonly taskId: string;
-    readonly rootSessionId: string;
-    readonly parentSessionId: string;
-  };
 }
 
 /** A `context.compacted` fact as Studio shows it: divider, summary text and token counts. */
@@ -171,6 +172,7 @@ function lastMessageFor(projection: SessionProjection): Message | undefined {
 }
 
 function summaryFor(sessionId: string, projection: SessionProjection): SessionSummary {
+  const origin = projection.agentTasks?.origin;
   return {
     id: sessionId,
     title: titleFor(projection),
@@ -178,14 +180,6 @@ function summaryFor(sessionId: string, projection: SessionProjection): SessionSu
     deletedAt: projection.deletedAt,
     lastSequence: projection.lastSequence,
     lastMessage: lastMessageFor(projection),
-  };
-}
-
-function detailFor(sessionId: string, projection: SessionProjection): SessionDetail {
-  const origin = projection.agentTasks?.origin;
-  return {
-    ...summaryFor(sessionId, projection),
-    ...(projection.forkedFrom === undefined ? {} : { forkedFrom: projection.forkedFrom }),
     ...(origin === undefined
       ? {}
       : {
@@ -195,6 +189,13 @@ function detailFor(sessionId: string, projection: SessionProjection): SessionDet
             parentSessionId: origin.parentSessionId,
           },
         }),
+  };
+}
+
+function detailFor(sessionId: string, projection: SessionProjection): SessionDetail {
+  return {
+    ...summaryFor(sessionId, projection),
+    ...(projection.forkedFrom === undefined ? {} : { forkedFrom: projection.forkedFrom }),
     messages: projection.messages.map((item) => ({
       ...item.message,
       messageId: item.messageId,
