@@ -529,6 +529,17 @@ describe('plugin event owner boundaries', () => {
     return { store, written };
   }
 
+  it('does not expose the fork import to plugins, even when the host Store has it', () => {
+    const { store } = recording();
+    const forkable: SessionEventStore = {
+      ...store,
+      importForkedEvents: async () => [],
+    };
+    const view = createPluginSessionStore(forkable, createPluginEventRegistry(), 'notes');
+    expect('importForkedEvents' in view).toBe(false);
+    expect(Object.keys(view).sort()).toEqual(['append', 'close', 'read']);
+  });
+
   it('requires a valid owner instead of offering an unbound writer', () => {
     const { store } = recording();
     const registry = createPluginEventRegistry();

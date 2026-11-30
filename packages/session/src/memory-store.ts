@@ -19,9 +19,12 @@ import {
   type SearchDocument,
 } from './search-index.js';
 import {
+  forkImportTargetError,
+  prepareForkedEvents,
   readSessionEventsOptionsSchema,
   sessionIdSchema,
   SessionStoreError,
+  type ForkedSessionEvent,
   type SessionEventStore,
 } from './store.js';
 
@@ -154,6 +157,30 @@ export function createInMemorySessionEventStore(): SessionEventStore {
 
       eventsBySession.set(sessionIdInput, [...existingEvents, ...nextEvents]);
       return nextEvents.map(cloneEvent);
+    },
+
+    async importForkedEvents(
+      sessionIdInput: string,
+      eventsInput: readonly ForkedSessionEvent[],
+    ): Promise<readonly SessionEvent[]> {
+      requireOpen(closed);
+      if (!sessionIdSchema.safeParse(sessionIdInput).success) {
+        throw new SessionStoreError('session-store-invalid-input', invalidInputMessage);
+      }
+      const prepared = prepareForkedEvents(eventsInput, new Date());
+      if ((eventsBySession.get(sessionIdInput) ?? []).length > 0) throw forkImportTargetError();
+      const imported = prepared.map(({ event, occurredAt }, index) =>
+        sessionEventSchema.parse({
+          type: event.type,
+          payload: event.payload,
+          eventId: randomUUID(),
+          sessionId: sessionIdInput,
+          sequence: index + 1,
+          occurredAt,
+        }),
+      );
+      eventsBySession.set(sessionIdInput, imported);
+      return imported.map(cloneEvent);
     },
 
     async read(

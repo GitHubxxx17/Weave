@@ -36,7 +36,7 @@ export type {
 export type { SessionAgentTask, SessionAgentTasks } from './agent-task-projection.js';
 
 export { readSessionEventsOptionsSchema, sessionIdSchema, SessionStoreError } from './store.js';
-export type { SessionEventStore, SessionStoreErrorCode } from './store.js';
+export type { ForkedSessionEvent, SessionEventStore, SessionStoreErrorCode } from './store.js';
 
 export { createInMemorySessionEventStore } from './memory-store.js';
 

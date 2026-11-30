@@ -1,5 +1,6 @@
 import type { TurnRequestMetadata } from '@weave/protocol';
 import type { NewSessionEvent, SessionEvent } from './events.js';
+import type { ForkedSessionEvent } from './store.js';
 import { projectAgentExecutionQueue } from './execution-events.js';
 import { projectMessageFileContexts } from './file-context-projection.js';
 import { projectSession } from './projection.js';
@@ -34,7 +35,7 @@ export interface SessionForkOptions {
 
 export interface SessionForkPlan {
   /** The complete first batch of the new Session, starting with `session.created`. */
-  readonly events: readonly NewSessionEvent[];
+  readonly events: readonly ForkedSessionEvent[];
   /** Model, reasoning effort and permission mode of the forked Turn, reused for the new first Turn. */
   readonly request: TurnRequestMetadata;
   readonly copiedTurns: number;
@@ -145,7 +146,10 @@ export function planSessionFork(
 
   // Pass 2: emit in log order. Sequence numbers are renumbered by the store, so
   // facts that point at a sequence (compaction cover) are remapped here.
-  const output: NewSessionEvent[] = [
+  // `session.created` has no time: the new Session starts now. Every copied fact keeps the
+  // time it originally had; a fact re-emitted next to a later one is lifted to that time so
+  // the batch never goes back in time.
+  const output: ForkedSessionEvent[] = [
     {
       type: 'session.created',
       payload: {
@@ -154,6 +158,12 @@ export function planSessionFork(
       },
     },
   ];
+  let sourceTime = '';
+  let lastStamp = '';
+  const emit = (event: NewSessionEvent, at: string = sourceTime): void => {
+    if (at > lastStamp) lastStamp = at;
+    output.push({ ...event, occurredAt: lastStamp } as ForkedSessionEvent);
+  };
   const newSequenceOfMessage = new Map<number, number>();
   const emittedAccepted = new Set<string>();
   const emitAccepted = (executionId: string): void => {
@@ -161,24 +171,28 @@ export function planSessionFork(
     const accepted = acceptedPayloads.get(executionId);
     if (accepted === undefined) return;
     emittedAccepted.add(executionId);
-    output.push({
-      type: 'execution.accepted',
-      payload: structuredClone(accepted.payload),
-    } as NewSessionEvent);
+    emit(
+      {
+        type: 'execution.accepted',
+        payload: structuredClone(accepted.payload),
+      } as NewSessionEvent,
+      accepted.occurredAt,
+    );
   };
   let copiedTurns = 0;
   for (const event of prefix) {
+    sourceTime = event.occurredAt;
     if (event.type === 'execution.accepted') continue;
     if (event.type === 'execution.claimed') {
       if (!included.has(event.payload.executionId)) continue;
       emitAccepted(event.payload.executionId);
-      output.push({ type: 'execution.claimed', payload: structuredClone(event.payload) });
+      emit({ type: 'execution.claimed', payload: structuredClone(event.payload) });
       continue;
     }
     if (event.type === 'execution.finished') {
       if (!included.has(event.payload.executionId)) continue;
       emitAccepted(event.payload.executionId);
-      output.push({
+      emit({
         type: 'execution.finished',
         payload: structuredClone(event.payload),
       } as NewSessionEvent);
@@ -188,7 +202,7 @@ export function planSessionFork(
     if (event.type === 'message.created') {
       const owner = executionOfMessage.get(event.payload.messageId);
       if (owner !== undefined) emitAccepted(owner);
-      output.push({ type: 'message.created', payload: structuredClone(event.payload) });
+      emit({ type: 'message.created', payload: structuredClone(event.payload) });
       newSequenceOfMessage.set(event.sequence, output.length);
       continue;
     }
@@ -199,20 +213,20 @@ export function planSessionFork(
           'session-fork-history-invalid',
           'A compaction covers a message that is not copied',
         );
-      output.push({
+      emit({
         type: 'context.compacted',
         payload: { ...structuredClone(event.payload), coveredThroughSequence: covered },
       });
       continue;
     }
-    output.push({ type: event.type, payload: structuredClone(event.payload) } as NewSessionEvent);
+    emit({ type: event.type, payload: structuredClone(event.payload) } as NewSessionEvent);
     if (event.type === 'turn.started') copiedTurns += 1;
     if (event.type === 'turn.completed') {
       // A finish lost to a crash would leave the copied execution active forever.
       const executionId = executionOfTurn.get(event.payload.turnId);
       if (executionId !== undefined && !finished.has(executionId)) {
         emitAccepted(executionId);
-        output.push({
+        emit({
           type: 'execution.finished',
           payload: {
             executionId,
