@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { connectMcp, McpClientError, type McpConnection } from '@weave/mcp-client';
+import { connectMcp, connectMcpHttp, McpClientError, type McpConnection } from '@weave/mcp-client';
 import { createMcpPlugin } from '@weave/plugin-builtins';
 import {
   McpAuthorityError,
@@ -17,6 +17,7 @@ import {
   normalizeMcpServerConfig,
   recheckMcpLaunchPaths,
   resolveMcpEnvironment,
+  resolveMcpHeaders,
   type McpServerConfig,
 } from './mcp-environment.js';
 import { extensionPublicationIssue, type ExtensionCoordinator } from './extension-coordinator.js';
@@ -79,6 +80,7 @@ export interface McpExtensionSourceOptions {
   readonly store: McpAuthorityStore;
   readonly readHostVariable?: (name: string) => string | undefined;
   readonly connect?: typeof connectMcp;
+  readonly connectHttp?: typeof connectMcpHttp;
   readonly reservedPluginIds?: () => Promise<readonly string[]>;
   /** Applies the validated log exactly once inside the paired authority update. */
   readonly installAuthoritySync?: (applyValidatedLog: () => void) => void;
@@ -158,9 +160,15 @@ function redactJson(
 }
 
 /** Launch is allowed only while the files on disk still hash to the trusted digest. */
-async function assertContentUnchanged(record: McpAuthorityRecord): Promise<void> {
+async function assertContentUnchanged(
+  record: McpAuthorityRecord,
+  readHostVariable?: (name: string) => string | undefined,
+): Promise<void> {
   if (record.policyVersion !== 2) throw new McpAuthorityError('mcp-content-changed');
-  const contentDigest = await computeMcpContentDigest(record.config);
+  const contentDigest = await computeMcpContentDigest(
+    record.config,
+    readHostVariable === undefined ? {} : { readHostVariable },
+  );
   if (mcpConfigDigestV2(record.config, contentDigest) !== record.configDigest)
     throw new McpAuthorityError('mcp-content-changed');
 }
@@ -202,6 +210,7 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
   const failed = new Map<string, Issue>();
   const cleanupErrors: Issue[] = [];
   const connect = options.connect ?? connectMcp;
+  const connectHttp = options.connectHttp ?? connectMcpHttp;
 
   function ensureOpen(): void {
     if (closed) throw new McpAuthorityError('mcp-closed');
@@ -390,20 +399,13 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
               ensureOpen();
               if (abort.signal.aborted) throw new McpClientError('mcp-cancelled');
               await recheckMcpLaunchPaths(record.config);
-              await assertContentUnchanged(record);
+              await assertContentUnchanged(record, options.readHostVariable);
               ensureOpen();
-              const resolved = resolveMcpEnvironment(record.config, {
-                ...(options.readHostVariable === undefined
+              const hostOptions =
+                options.readHostVariable === undefined
                   ? {}
-                  : { readHostVariable: options.readHostVariable }),
-              });
-              entry.redactValues = resolved.redactValues;
-              ledger.set(entry.instanceId, entry);
-              entry.connection = await connect({
-                command: record.config.command,
-                args: record.config.args,
-                cwd: record.config.cwd,
-                env: resolved.env,
+                  : { readHostVariable: options.readHostVariable };
+              const callbacks = {
                 signal: abort.signal,
                 ...(record.config.callTimeoutMs === undefined
                   ? {}
@@ -416,15 +418,40 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
                   if (!entry.closing)
                     entry.issue = { code: 'mcp-closed', message: 'The MCP connection is closed.' };
                 },
-              });
+              };
+              let location: { readonly cwd: string } | { readonly host: string };
+              let redactValues: readonly string[];
+              if (record.config.transport === 'http') {
+                const resolved = resolveMcpHeaders(record.config, hostOptions);
+                entry.redactValues = redactValues = resolved.redactValues;
+                location = { host: new URL(record.config.url).host };
+                ledger.set(entry.instanceId, entry);
+                entry.connection = await connectHttp({
+                  url: record.config.url,
+                  headers: resolved.headers,
+                  ...callbacks,
+                });
+              } else {
+                const resolved = resolveMcpEnvironment(record.config, hostOptions);
+                entry.redactValues = redactValues = resolved.redactValues;
+                location = { cwd: record.config.cwd };
+                ledger.set(entry.instanceId, entry);
+                entry.connection = await connect({
+                  command: record.config.command,
+                  args: record.config.args,
+                  cwd: record.config.cwd,
+                  env: resolved.env,
+                  ...callbacks,
+                });
+              }
               owned.push(entry);
               ensureOpen();
               const plugin = createMcpPlugin({
                 serverId: record.config.id,
                 label: record.config.label,
-                cwd: record.config.cwd,
+                ...location,
                 connection: entry.connection,
-                redactValues: resolved.redactValues,
+                redactValues,
               });
               items.push({
                 pluginId: plugin.manifest.id,
@@ -478,7 +505,7 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
                 if (entry.closed || entry.closing) continue; // final sync readiness attributes EOF
                 try {
                   await recheckMcpLaunchPaths(entry.record.config);
-                  await assertContentUnchanged(entry.record);
+                  await assertContentUnchanged(entry.record, options.readHostVariable);
                 } catch (error) {
                   const issue = safeIssue(error);
                   const reported = issue === contentChangedIssue ? issue : unavailable;
@@ -703,7 +730,12 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
             ((await options.reservedPluginIds?.()) ?? []).includes(pluginId(config.id))
           )
             throw conflict();
-          const contentDigest = await computeMcpContentDigest(config);
+          const contentDigest = await computeMcpContentDigest(
+            config,
+            options.readHostVariable === undefined
+              ? {}
+              : { readHostVariable: options.readHostVariable },
+          );
           return { kind: id === undefined ? 'create' : 'update', config, contentDigest };
         });
       }
@@ -723,7 +755,7 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
             await recheckMcpLaunchPaths(record.config);
             // Trust binds to the content the user reviewed; changed files need a fresh review.
             if (record.policyVersion !== 2) throw conflict();
-            await assertContentUnchanged(record);
+            await assertContentUnchanged(record, options.readHostVariable);
             return { kind: 'trust', serverId: id, configDigest };
           }),
         enable: (id, expected, configDigest) =>

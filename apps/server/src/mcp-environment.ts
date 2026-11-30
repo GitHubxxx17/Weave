@@ -4,9 +4,14 @@ import { access, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { computeDirectoryDigest, PluginHostError } from '@weave/plugin-host';
 import { z } from 'zod';
+import {
+  isAllowedMcpHeaderName,
+  isAllowedMcpHeaderValue,
+  parseMcpHttpUrl,
+} from '@weave/mcp-client';
 import { McpAuthorityError } from './mcp-errors.js';
 
-export interface McpServerConfig {
+export interface McpStdioServerConfig {
   readonly schemaVersion: 1;
   readonly id: string;
   readonly label: string;
@@ -20,6 +25,25 @@ export interface McpServerConfig {
   /** Per-call timeout in milliseconds (1 s to 10 min). Absent means 120 s and is not part of the digest. */
   readonly callTimeoutMs?: number | undefined;
 }
+
+/**
+ * Remote Streamable HTTP service. Header values are never stored: each header names a host
+ * environment variable (the same mechanism as stdio `env`) that is read when the service is
+ * trusted-checked and connected.
+ */
+export interface McpHttpServerConfig {
+  readonly schemaVersion: 1;
+  readonly id: string;
+  readonly label: string;
+  readonly transport: 'http';
+  /** Canonical absolute URL: `https://`, or `http://` for loopback hosts only. */
+  readonly url: string;
+  /** Lower-case header name to host environment variable reference. */
+  readonly headers: Readonly<Record<string, { readonly fromHostEnv: string }>>;
+  readonly callTimeoutMs?: number | undefined;
+}
+
+export type McpServerConfig = McpStdioServerConfig | McpHttpServerConfig;
 
 /** Bounds of `callTimeoutMs`; the upper bound is the tool pipeline limit in runtime.ts. */
 export const minMcpCallTimeoutMs = 1_000;
@@ -66,11 +90,52 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) as string;
 }
 
+const headersSchema = z.unknown().transform((input, context): McpHttpServerConfig['headers'] => {
+  try {
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new Error();
+    const entries = Object.entries(Object.getOwnPropertyDescriptors(input));
+    if (entries.length > 16 || Object.getOwnPropertySymbols(input).length > 0) throw new Error();
+    const result: Record<string, { readonly fromHostEnv: string }> = {};
+    for (const [name, descriptor] of entries) {
+      if (!descriptor.enumerable || !('value' in descriptor) || !isAllowedMcpHeaderName(name))
+        throw new Error();
+      const lower = name.toLowerCase();
+      if (Object.hasOwn(result, lower)) throw new Error();
+      const reference = referenceSchema.parse(descriptor.value);
+      Object.defineProperty(result, lower, {
+        value: { fromHostEnv: reference.fromHostEnv },
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return result;
+  } catch {
+    context.addIssue({ code: 'custom', message: invalidMessage });
+    return z.NEVER;
+  }
+});
+const httpConfigSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  id: mcpServerIdSchema,
+  label: z.string().min(1).max(80),
+  transport: z.literal('http'),
+  url: z
+    .string()
+    .refine(
+      (value) => parseMcpHttpUrl(value) !== undefined,
+      'MCP URL must be an https:// address, or http:// for a loopback host',
+    )
+    .transform((value) => parseMcpHttpUrl(value)!.href),
+  headers: headersSchema,
+  callTimeoutMs: z.number().int().min(minMcpCallTimeoutMs).max(maxMcpCallTimeoutMs).optional(),
+});
+
 /** The platform parameter is for deterministic host-policy tests, never user input. */
 export function createMcpServerConfigSchema(
   platform: NodeJS.Platform = process.platform,
 ): z.ZodType<McpServerConfig> {
-  const environment = z.unknown().transform((input, context): McpServerConfig['env'] => {
+  const environment = z.unknown().transform((input, context): McpStdioServerConfig['env'] => {
     try {
       if (input === null || typeof input !== 'object' || Array.isArray(input)) throw new Error();
       const descriptors = Object.getOwnPropertyDescriptors(input);
@@ -109,44 +174,45 @@ export function createMcpServerConfigSchema(
     }
   });
   const hostPath = platform === 'win32' ? path.win32 : path.posix;
+  const stdio = z.strictObject({
+    schemaVersion: z.literal(1),
+    id: mcpServerIdSchema,
+    label: z.string().min(1).max(80),
+    transport: z.literal('stdio'),
+    command: z
+      .string()
+      .min(1)
+      .refine(
+        (value) =>
+          !value.includes('\0') &&
+          hostPath.isAbsolute(value) &&
+          (platform !== 'win32' || !/\.(?:cmd|bat)$/i.test(value)),
+      ),
+    args: z
+      .array(
+        z
+          .string()
+          .refine((value) => !value.includes('\0') && Buffer.byteLength(value, 'utf8') <= 4096),
+      )
+      .max(64),
+    cwd: z
+      .string()
+      .min(1)
+      .refine((value) => !value.includes('\0') && hostPath.isAbsolute(value)),
+    env: environment,
+    contentPaths: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .refine((value) => !value.includes('\0') && hostPath.isAbsolute(value)),
+      )
+      .max(maxMcpContentPaths)
+      .optional(),
+    callTimeoutMs: z.number().int().min(minMcpCallTimeoutMs).max(maxMcpCallTimeoutMs).optional(),
+  });
   return z
-    .strictObject({
-      schemaVersion: z.literal(1),
-      id: mcpServerIdSchema,
-      label: z.string().min(1).max(80),
-      transport: z.literal('stdio'),
-      command: z
-        .string()
-        .min(1)
-        .refine(
-          (value) =>
-            !value.includes('\0') &&
-            hostPath.isAbsolute(value) &&
-            (platform !== 'win32' || !/\.(?:cmd|bat)$/i.test(value)),
-        ),
-      args: z
-        .array(
-          z
-            .string()
-            .refine((value) => !value.includes('\0') && Buffer.byteLength(value, 'utf8') <= 4096),
-        )
-        .max(64),
-      cwd: z
-        .string()
-        .min(1)
-        .refine((value) => !value.includes('\0') && hostPath.isAbsolute(value)),
-      env: environment,
-      contentPaths: z
-        .array(
-          z
-            .string()
-            .min(1)
-            .refine((value) => !value.includes('\0') && hostPath.isAbsolute(value)),
-        )
-        .max(maxMcpContentPaths)
-        .optional(),
-      callTimeoutMs: z.number().int().min(minMcpCallTimeoutMs).max(maxMcpCallTimeoutMs).optional(),
-    })
+    .discriminatedUnion('transport', [stdio, httpConfigSchema])
     .refine((value) => Buffer.byteLength(canonicalJson(value), 'utf8') <= 64 * 1024);
 }
 
@@ -160,7 +226,7 @@ function parseConfig(input: unknown): McpServerConfig {
   }
 }
 
-async function checkedPaths(config: McpServerConfig): Promise<{
+async function checkedPaths(config: McpStdioServerConfig): Promise<{
   readonly command: string;
   readonly cwd: string;
   readonly contentPaths?: readonly string[];
@@ -184,6 +250,7 @@ async function checkedPaths(config: McpServerConfig): Promise<{
 
 export async function normalizeMcpServerConfig(input: unknown): Promise<McpServerConfig> {
   const config = parseConfig(input);
+  if (config.transport === 'http') return freezeMcpValue(config);
   try {
     const paths = await checkedPaths(config);
     return freezeMcpValue(parseConfig({ ...config, ...paths }));
@@ -198,6 +265,8 @@ export async function normalizeMcpServerConfig(input: unknown): Promise<McpServe
  */
 export function mcpConfigDigest(config: McpServerConfig): string {
   const parsed = parseConfig(config);
+  // Remote services only exist under policy 2; policy 1 events can never describe them.
+  if (parsed.transport !== 'stdio') throw new McpAuthorityError('mcp-invalid', invalidMessage);
   const { schemaVersion, id, transport, command, args, cwd, env } = parsed;
   return createHash('sha256')
     .update(
@@ -210,6 +279,25 @@ export function mcpConfigDigest(config: McpServerConfig): string {
 /** Policy 2 digest: launch configuration plus the content digest of the program and bound paths. */
 export function mcpConfigDigestV2(config: McpServerConfig, contentDigest: string): string {
   const parsed = parseConfig(config);
+  if (parsed.transport === 'http') {
+    // The content digest already binds the resolved header values (as hashes).
+    const { schemaVersion, id, transport, url, headers } = parsed;
+    return createHash('sha256')
+      .update(
+        canonicalJson({
+          schemaVersion,
+          id,
+          transport,
+          url,
+          headers,
+          contentDigest: mcpConfigDigestSchema.parse(contentDigest),
+          ...(parsed.callTimeoutMs === undefined ? {} : { callTimeoutMs: parsed.callTimeoutMs }),
+          policyVersion: 2,
+        }),
+        'utf8',
+      )
+      .digest('hex');
+  }
   const { schemaVersion, id, transport, command, args, cwd, env } = parsed;
   return createHash('sha256')
     .update(
@@ -274,8 +362,25 @@ async function hashFile(file: string): Promise<string> {
  * Paths are resolved with `realpath` first. A directory over the limits or an unreadable path
  * raises `mcp-content-too-large` or `mcp-content-unreadable`.
  */
-export async function computeMcpContentDigest(config: McpServerConfig): Promise<string> {
+export async function computeMcpContentDigest(
+  config: McpServerConfig,
+  options: { readonly readHostVariable?: (name: string) => string | undefined } = {},
+): Promise<string> {
   const parsed = parseConfig(config);
+  if (parsed.transport === 'http') {
+    // Remote services have no files. Bind the sha256 of each resolved header value so a
+    // rotated or replaced credential invalidates trust without storing the credential.
+    const read = options.readHostVariable ?? ((name: string) => process.env[name]);
+    const headers: Record<string, string> = {};
+    for (const [name, reference] of Object.entries(parsed.headers)) {
+      const value = read(reference.fromHostEnv);
+      headers[name] =
+        typeof value === 'string' ? createHash('sha256').update(value, 'utf8').digest('hex') : '';
+    }
+    return createHash('sha256')
+      .update(canonicalJson({ kind: 'http', url: parsed.url, headers }), 'utf8')
+      .digest('hex');
+  }
   try {
     const command = await hashFile(await realpath(parsed.command));
     const bound = [];
@@ -301,6 +406,7 @@ export async function computeMcpContentDigest(config: McpServerConfig): Promise<
 
 export async function recheckMcpLaunchPaths(config: McpServerConfig): Promise<void> {
   const parsed = parseConfig(config);
+  if (parsed.transport === 'http') return;
   try {
     const paths = await checkedPaths(parsed);
     if (paths.command !== parsed.command || paths.cwd !== parsed.cwd) throw new Error();
@@ -321,6 +427,8 @@ export function resolveMcpEnvironment(
   options: { readonly readHostVariable?: (name: string) => string | undefined } = {},
 ): ResolvedMcpEnvironment {
   const parsed = parseConfig(config);
+  if (parsed.transport !== 'stdio')
+    throw new McpAuthorityError('mcp-invalid', 'MCP environment references could not be resolved');
   try {
     const read = options.readHostVariable ?? ((name: string) => process.env[name]);
     const values = new Map<string, string>();
@@ -345,5 +453,40 @@ export function resolveMcpEnvironment(
     });
   } catch {
     throw new McpAuthorityError('mcp-invalid', 'MCP environment references could not be resolved');
+  }
+}
+
+export interface ResolvedMcpHeaders {
+  readonly headers: Readonly<Record<string, string>>;
+  readonly redactValues: readonly string[];
+}
+
+/** Reads each header value from the host environment. Values are secrets and never persisted. */
+export function resolveMcpHeaders(
+  config: McpServerConfig,
+  options: { readonly readHostVariable?: (name: string) => string | undefined } = {},
+): ResolvedMcpHeaders {
+  const parsed = parseConfig(config);
+  if (parsed.transport !== 'http')
+    throw new McpAuthorityError('mcp-invalid', 'MCP header references could not be resolved');
+  try {
+    const read = options.readHostVariable ?? ((name: string) => process.env[name]);
+    const headers: Record<string, string> = {};
+    for (const [name, reference] of Object.entries(parsed.headers)) {
+      const value = read(reference.fromHostEnv);
+      if (typeof value !== 'string' || !isAllowedMcpHeaderValue(value)) throw new Error();
+      Object.defineProperty(headers, name, {
+        value,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return freezeMcpValue({
+      headers,
+      redactValues: [...new Set(Object.values(headers))].filter((value) => value.length > 0),
+    });
+  } catch {
+    throw new McpAuthorityError('mcp-invalid', 'MCP header references could not be resolved');
   }
 }

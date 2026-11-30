@@ -117,6 +117,26 @@ afterEach(() => {
 });
 
 describe('MCP management panel', () => {
+  it('labels a remote service with its host and lists address and header references', async () => {
+    setup([
+      server({
+        config: {
+          schemaVersion: 1,
+          id: 'remote',
+          label: 'Remote service',
+          transport: 'http',
+          url: 'https://mcp.example.com:8443/mcp',
+          headers: { authorization: { fromHostEnv: 'REMOTE_TOKEN' } },
+        },
+      }),
+    ]);
+    await screen.findByText('MCP · 远程 · mcp.example.com:8443');
+    const row = within(openRow('Remote service'));
+    expect(row.getByText('https://mcp.example.com:8443/mcp')).toBeTruthy();
+    expect(row.getByText(/REMOTE_TOKEN/)).toBeTruthy();
+    expect(row.queryByText('启动程序')).toBeNull();
+  });
+
   it.each([
     ['编辑配置', '保存配置'],
     ['移除', '确认移除'],

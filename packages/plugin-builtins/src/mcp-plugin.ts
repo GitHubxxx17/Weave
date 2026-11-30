@@ -12,7 +12,10 @@ import { redactMcpText } from './mcp-result.js';
 export interface McpPluginOptions {
   readonly serverId: string;
   readonly label: string;
-  readonly cwd: string;
+  /** Working directory of a local (stdio) service. */
+  readonly cwd?: string;
+  /** Host name of a remote (Streamable HTTP) service. */
+  readonly host?: string;
   readonly connection: McpConnection;
   readonly redactValues?: readonly string[];
 }

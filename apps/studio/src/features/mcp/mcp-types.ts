@@ -89,13 +89,46 @@ const envSchema = mcpJsonObjectSchema.transform(
     }
   },
 );
-export const mcpServerConfigSchema = z
+const serverIdSchema = z
+  .string()
+  .max(24)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+const headerNameSchema = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
+const headersSchema = mcpJsonObjectSchema.transform(
+  (input, context): Readonly<Record<string, { readonly fromHostEnv: string }>> => {
+    try {
+      if (Object.keys(input).length > 16) throw new Error();
+      const result: Record<string, { readonly fromHostEnv: string }> = {};
+      for (const [name, value] of Object.entries(input)) {
+        headerNameSchema.parse(name);
+        const reference = z.strictObject({ fromHostEnv: nameSchema }).parse(value);
+        Object.defineProperty(result, name, { value: reference, enumerable: true });
+      }
+      return freezeMcpJson(result);
+    } catch {
+      context.addIssue({ code: 'custom', message: 'Invalid header references' });
+      return z.NEVER;
+    }
+  },
+);
+const httpServerConfigSchema = z.strictObject({
+  schemaVersion: z.literal(1),
+  id: serverIdSchema,
+  label: z.string().min(1).max(80),
+  transport: z.literal('http'),
+  url: z.string().min(1).max(2048),
+  headers: headersSchema,
+  callTimeoutMs: z
+    .number()
+    .int()
+    .min(1000)
+    .max(10 * 60 * 1000)
+    .optional(),
+});
+const stdioServerConfigSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
-    id: z
-      .string()
-      .max(24)
-      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    id: serverIdSchema,
     label: z.string().min(1).max(80),
     transport: z.literal('stdio'),
     command: launchTextSchema.min(1),
@@ -113,9 +146,13 @@ export const mcpServerConfigSchema = z
       .max(10 * 60 * 1000)
       .optional(),
   })
-  .refine((value) => new TextEncoder().encode(JSON.stringify(value)).length <= 64 * 1024)
+  .refine((value) => new TextEncoder().encode(JSON.stringify(value)).length <= 64 * 1024);
+export const mcpServerConfigSchema = z
+  .discriminatedUnion('transport', [stdioServerConfigSchema, httpServerConfigSchema])
   .readonly();
 export type McpServerConfig = z.infer<typeof mcpServerConfigSchema>;
+export type McpStdioServerConfig = Extract<McpServerConfig, { readonly transport: 'stdio' }>;
+export type McpHttpServerConfig = Extract<McpServerConfig, { readonly transport: 'http' }>;
 export const mcpGenerationBindingSchema = z
   .object({
     generation: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),

@@ -46,3 +46,15 @@ export interface ConnectMcpOptions {
   /** Per-call timeout in milliseconds, 1 s to 10 min. Defaults to 120 s. */
   readonly callTimeoutMs?: number;
 }
+
+/** Resolved Streamable HTTP parameters; the host must authorize these before calling. */
+export interface ConnectMcpHttpOptions {
+  readonly url: string;
+  /** Resolved header values. They are secrets and are never logged or copied into errors. */
+  readonly headers: Readonly<Record<string, string>>;
+  readonly signal: AbortSignal;
+  readonly onStale?: () => void;
+  readonly onClosed?: () => void;
+  /** Per-call timeout in milliseconds, 1 s to 10 min. Defaults to 120 s. */
+  readonly callTimeoutMs?: number;
+}
