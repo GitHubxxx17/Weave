@@ -9,6 +9,7 @@ import {
   type KernelPlugin,
   type WeavePlugin,
 } from '@weave/plugin';
+import { reviewCommand } from '@weave/plugin-builtins';
 import { createApp } from '../src/app.js';
 import { commandListResponseSchema, pluginListResponseSchema } from '../src/plugin-catalog.js';
 import {
@@ -127,6 +128,7 @@ describe('GET /plugins', () => {
         ['provider-registry', 'builtin'],
         ['event-registry', 'builtin'],
         ['host-services', 'builtin'],
+        ['builtin-commands', 'builtin'],
         ['server-echo', 'registered'],
         ['server-tool-host', 'builtin'],
         ['note-kernel', 'kernel'],
@@ -284,10 +286,11 @@ describe('GET /commands', () => {
 
     try {
       await createServerAgentRunner(runtime, {
-        kernelPlugins: [noteKernelPlugin, commandPlugin('review-kit', ['review', 'explain'])],
+        kernelPlugins: [noteKernelPlugin, commandPlugin('review-kit', ['inspect', 'explain'])],
       });
 
       expect(await getCommands(runtime)).toEqual([
+        { ...reviewCommand, pluginId: 'builtin-commands' },
         {
           name: 'summarize',
           title: '总结要点',
@@ -296,9 +299,9 @@ describe('GET /commands', () => {
           pluginId: 'note-kernel',
         },
         {
-          name: 'review',
-          title: 'Command review',
-          prompt: 'Do review: $ARGUMENTS',
+          name: 'inspect',
+          title: 'Command inspect',
+          prompt: 'Do inspect: $ARGUMENTS',
           pluginId: 'review-kit',
         },
         {
@@ -322,8 +325,8 @@ describe('GET /commands', () => {
       await expect(
         createServerAgentRunner(runtime, {
           kernelPlugins: [
-            commandPlugin('first-kit', ['review']),
-            commandPlugin('second-kit', ['review']),
+            commandPlugin('first-kit', ['inspect']),
+            commandPlugin('second-kit', ['inspect']),
           ],
         }),
       ).rejects.toMatchObject({
@@ -332,6 +335,46 @@ describe('GET /commands', () => {
         message: expect.stringContaining('first-kit'),
       });
       expect(listServerCommands(runtime)).toEqual([]);
+    } finally {
+      await disposeServerPlugins(runtime);
+      await runtime.stop();
+    }
+  });
+
+  it('keeps /review for Weave: a plugin that contributes the same name is refused', async () => {
+    const runtime = createServerRuntime();
+    await runtime.start();
+
+    try {
+      await expect(
+        createServerAgentRunner(runtime, { kernelPlugins: [commandPlugin('mine', ['review'])] }),
+      ).rejects.toMatchObject({
+        code: 'plugin-registration-conflict',
+        pluginId: 'mine',
+        message: expect.stringContaining('builtin-commands'),
+      });
+    } finally {
+      await disposeServerPlugins(runtime);
+      await runtime.stop();
+    }
+  });
+
+  it('serves /review as a read-only prompt that names the Git tools and the four aspects', async () => {
+    const runtime = createServerRuntime();
+    await runtime.start();
+
+    try {
+      await createServerAgentRunner(runtime);
+      const [review] = await getCommands(runtime);
+
+      expect(review).toMatchObject({ name: 'review', pluginId: 'builtin-commands' });
+      expect(review!.prompt).toContain('git_status');
+      expect(review!.prompt).toContain('git_diff');
+      expect(review!.prompt).toContain('不要修改任何文件');
+      for (const aspect of ['正确性', '安全', '可维护性', '测试']) {
+        expect(review!.prompt).toContain(aspect);
+      }
+      expect(review!.prompt).toContain('$ARGUMENTS');
     } finally {
       await disposeServerPlugins(runtime);
       await runtime.stop();

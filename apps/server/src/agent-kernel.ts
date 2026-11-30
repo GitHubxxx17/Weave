@@ -30,6 +30,7 @@ import {
   type PromptSection,
 } from '@weave/plugin';
 import {
+  builtinCommandsPlugin,
   createEventRegistryPlugin,
   createProviderRegistryPlugin,
   createToolRegistryPlugin,
@@ -274,13 +275,17 @@ export async function assembleAgentKernel(
       });
     },
   });
-  const builtinIds = new Set([...owners, serverToolHost].map((plugin) => plugin.manifest.id));
+  const builtinIds = new Set(
+    [...owners, serverToolHost, builtinCommandsPlugin].map((plugin) => plugin.manifest.id),
+  );
   const registeredIds = new Set(assembly.registeredPlugins.map((plugin) => plugin.manifest.id));
 
   try {
     for (const plugin of owners) {
       await kernel.register(plugin);
     }
+    // Registered before any other plugin so `/review` always belongs to Weave.
+    await kernel.register(builtinCommandsPlugin);
     for (const plugin of assembly.registeredPlugins) {
       await kernel.register(plugin);
     }

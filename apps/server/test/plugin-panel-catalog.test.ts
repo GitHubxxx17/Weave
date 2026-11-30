@@ -27,11 +27,11 @@ const definition = {
       id: 'prepare',
       type: 'form',
       fields: [{ id: 'target', type: 'text', label: 'Target', required: true }],
-      submit: { type: 'prepare-command', command: 'review', label: 'Prepare' },
+      submit: { type: 'prepare-command', command: 'inspect', label: 'Prepare' },
     },
   ],
 } as const;
-function owner(events = ['quality/report'], commands = ['review']): PluginInfo {
+function owner(events = ['quality/report'], commands = ['inspect']): PluginInfo {
   return {
     manifest: {
       id: 'quality',
@@ -39,7 +39,7 @@ function owner(events = ['quality/report'], commands = ['review']): PluginInfo {
       version: '1.0.0',
       apiVersion: '1.0.0',
       capabilities: ['panel', 'event', 'command'],
-      contributes: { panels: ['report'], events: ['quality/report'], commands: ['review'] },
+      contributes: { panels: ['report'], events: ['quality/report'], commands: ['inspect'] },
     },
     contributed: {
       tools: [],
@@ -56,7 +56,7 @@ function owner(events = ['quality/report'], commands = ['review']): PluginInfo {
 }
 const attributed = { ...definition, pluginId: 'quality' } satisfies AttributedPanel;
 const command = {
-  name: 'review',
+  name: 'inspect',
   title: 'Review',
   prompt: 'Review $ARGUMENTS',
   pluginId: 'quality',
@@ -155,7 +155,7 @@ describe('immutable panel candidate binding', () => {
             if (defineEvent)
               env.defineEvent('report', { schema: z.object({ schemaVersion: z.literal(1) }) });
             env.contribute(commandsExtensionPoint, (api) =>
-              api.addCommand({ name: 'review', title: 'Review', prompt: 'Review $ARGUMENTS' }),
+              api.addCommand({ name: 'inspect', title: 'Review', prompt: 'Review $ARGUMENTS' }),
             );
             env.contribute(panelsExtensionPoint, (api) => api.addPanel(definition));
           },

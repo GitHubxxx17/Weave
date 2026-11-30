@@ -92,6 +92,7 @@ describe('Server plugin ownership boundary', () => {
     );
     try {
       expect(assembled.commands).toEqual([
+        expect.objectContaining({ name: 'review', pluginId: 'builtin-commands' }),
         { name: 'report', title: 'first', prompt: 'Report for first', pluginId: 'first' },
       ]);
       expect(assembled.plugins.find((plugin) => plugin.id === 'second')?.provides.commands).toEqual(
