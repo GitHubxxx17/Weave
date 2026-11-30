@@ -8,6 +8,7 @@ import {
 } from 'react';
 
 import { fetchCommands } from './command-api.js';
+import { useMcpPrompt, type McpPromptController } from './use-mcp-prompt.js';
 import { usableCommands, type CommandActions } from './command-actions.js';
 import type { PickerCommand, SlashCommand } from './command-types.js';
 import {
@@ -46,6 +47,8 @@ export interface CommandPicker {
   close(): void;
   /** Handles a key while the picker is open; returns whether it took the key. */
   handleKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): boolean;
+  /** The parameter form of an MCP prompt command, and what drives it. */
+  readonly mcpPrompt: McpPromptController;
   /** The text to send for a draft: a known `/command arguments` is expanded. */
   expand(draft: string): string;
   /**
@@ -117,7 +120,15 @@ export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
   }, [caretRequest, inputRef]);
 
   // Only what Studio can run is offered; `actionNames` stands for `actions`.
-  const usable = useMemo(() => usableCommands(commands, actions), [commands, actionNames]);
+  const usable = useMemo(
+    () => usableCommands(commands, actions, { mcpPrompts: true }),
+    [commands, actionNames],
+  );
+  const mcpPrompt = useMcpPrompt({
+    setDraft,
+    inputRef,
+    ...(options.onNotice === undefined ? {} : { onNotice: options.onNotice }),
+  });
   const items = useMemo(
     () => (query === undefined ? [] : matchCommands(pickerCommands(usable), query)),
     [usable, query],
@@ -131,6 +142,13 @@ export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
       options.onSelect?.();
       setDraft('');
       actions[command.name]?.('');
+      return;
+    }
+    if (command.source === 'mcp') {
+      setDismissedDraft('');
+      options.onSelect?.();
+      setDraft('');
+      mcpPrompt.start(command);
       return;
     }
     const { text, caret } = insertCommand(command);
@@ -183,6 +201,7 @@ export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
     setActiveIndex,
     select,
     handleKeyDown,
+    mcpPrompt,
     expand: (text) => expandSlashCommand(text, usable),
     runCommand(text) {
       const invocation = resolveInvocation(text, usable);
@@ -192,6 +211,13 @@ export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
             .map((candidate) => `/${candidate.qualifiedName}`)
             .join('、')}`,
         );
+        return true;
+      }
+      if (invocation.type === 'mcp') {
+        setDismissedDraft('');
+        options.onSelect?.();
+        setDraft('');
+        mcpPrompt.start(invocation.command);
         return true;
       }
       if (invocation.type !== 'action') return false;

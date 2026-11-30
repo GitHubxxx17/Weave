@@ -2,6 +2,7 @@ import { ExplicitLocalAuthorityError } from '@weave/plugin-host';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { McpAuthorityError } from './mcp-errors.js';
+import { McpPromptError, type McpPromptApi } from './mcp-source.js';
 import { mcpServerConfigSchema } from './mcp-environment.js';
 import {
   mcpIssueSchema,
@@ -14,6 +15,8 @@ import { managementWriteGuard } from './plugin-write-guard.js';
 
 export interface McpAppOptions {
   readonly mcpManager?: ServerMcpManager | undefined;
+  /** Reads MCP prompts for the slash-command picker; absent when MCP is not composed. */
+  readonly mcpPrompts?: McpPromptApi | undefined;
   readonly studioOrigin?: string | undefined;
   readonly trustedHost?: string | undefined;
 }
@@ -28,6 +31,21 @@ const sequenceBody = z.strictObject({ expectedSequence: sequenceSchema });
 const configBody = sequenceBody.extend({ config: mcpServerConfigSchema });
 const digestBody = sequenceBody.extend({ configDigest: z.string().regex(/^[0-9a-f]{64}$/) });
 const immediateBody = sequenceBody.extend({ immediate: z.boolean().optional() });
+const promptBody = z.strictObject({
+  serverId: idSchema,
+  name: z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^[^\s:/\\]+$/),
+  arguments: z
+    .record(
+      z.string().min(1).max(128),
+      z.string().refine((value) => new TextEncoder().encode(value).length <= 8192),
+    )
+    .refine((value) => Object.keys(value).length <= 16)
+    .optional(),
+});
 const issues = {
   'mcp-invalid': { status: 400, message: 'The MCP management request is invalid.' },
   'mcp-not-found': { status: 404, message: 'The MCP server was not found.' },
@@ -161,6 +179,43 @@ export function registerMcpRoutes(app: Hono, options: McpAppOptions): void {
       }),
     );
   }
+  app.post('/mcp/prompts/get', async (context) => {
+    try {
+      const prompts = options.mcpPrompts;
+      if (prompts === undefined || options.mcpManager === undefined)
+        return context.json(
+          errorResponseSchema.parse({
+            error: { code: 'mcp-management-disabled', message: 'MCP management is not enabled.' },
+          }),
+          404,
+        );
+      const body = await readBody(context, promptBody);
+      const outcome = await prompts.get(
+        body.serverId,
+        body.name,
+        body.arguments ?? {},
+        context.req.raw.signal,
+      );
+      return context.json({
+        serverId: body.serverId,
+        name: body.name,
+        serverLabel: outcome.serverLabel,
+        ...(outcome.description === undefined ? {} : { description: outcome.description }),
+        messages: outcome.messages,
+      });
+    } catch (error: unknown) {
+      if (error instanceof McpPromptError)
+        return context.json(
+          errorResponseSchema.parse({ error: { code: error.code, message: error.message } }),
+          error.code === 'mcp-prompt-invalid-arguments'
+            ? 400
+            : error.code === 'mcp-prompt-failed'
+              ? 502
+              : 404,
+        );
+      return respondError(context, error);
+    }
+  });
   app.post('/mcp/reload', (context) =>
     mutate(context, async (current) => {
       const body = await readBody(context, sequenceBody);

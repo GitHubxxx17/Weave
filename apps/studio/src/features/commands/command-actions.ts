@@ -23,10 +23,12 @@ export function isRunnableAction(command: SlashCommand, actions: CommandActions)
 export function usableCommands(
   commands: readonly SlashCommand[],
   actions: CommandActions,
+  options: { readonly mcpPrompts?: boolean } = {},
 ): readonly SlashCommand[] {
   return commands.filter(
     (command) =>
       (command.kind === 'prompt' && command.prompt !== undefined) ||
+      (options.mcpPrompts === true && command.source === 'mcp' && command.mcp !== undefined) ||
       isRunnableAction(command, actions),
   );
 }

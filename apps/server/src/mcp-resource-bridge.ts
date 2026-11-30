@@ -1,6 +1,11 @@
 import type { McpResourcePort } from '@weave/plugin-builtins';
 import { AgentExecutionError, type McpResourceReader } from '@weave/runtime';
-import { McpResourceError, type McpResourceReadout } from './mcp-source.js';
+import {
+  McpPromptError,
+  McpResourceError,
+  type McpPromptApi,
+  type McpResourceReadout,
+} from './mcp-source.js';
 
 type ReadResource = (
   serverId: string,
@@ -15,6 +20,10 @@ type ReadResource = (
 export interface McpResourceBridge {
   /** Called once by the MCP source with its reader. */
   bind(read: ReadResource): void;
+  /** Called once by the MCP source with its prompt reader. */
+  bindPrompts(api: McpPromptApi): void;
+  /** Prompts of connected services and `prompts/get`; empty and unavailable until bound. */
+  readonly prompts: McpPromptApi;
   /** Port for the `read_mcp_resource` tool. */
   readonly port: McpResourcePort;
   /** Reader for composer contexts captured at execution acceptance. */
@@ -23,6 +32,7 @@ export interface McpResourceBridge {
 
 export function createMcpResourceBridge(): McpResourceBridge {
   let read: ReadResource | undefined;
+  let promptApi: McpPromptApi | undefined;
   const call: ReadResource = (serverId, uri, signal) => {
     if (read === undefined) return Promise.reject(new McpResourceError('mcp-resource-unavailable'));
     return read(serverId, uri, signal);
@@ -30,6 +40,16 @@ export function createMcpResourceBridge(): McpResourceBridge {
   return {
     bind(next) {
       read = next;
+    },
+    bindPrompts(api) {
+      promptApi = api;
+    },
+    prompts: {
+      list: () => promptApi?.list() ?? [],
+      get: (serverId, name, args, signal) =>
+        promptApi === undefined
+          ? Promise.reject(new McpPromptError('mcp-prompt-unavailable'))
+          : promptApi.get(serverId, name, args, signal),
     },
     port: {
       async read(serverId, uri, options) {

@@ -101,6 +101,8 @@ export type CommandInvocation =
   | { readonly type: 'none' }
   | { readonly type: 'action'; readonly command: SlashCommand; readonly args: string }
   | { readonly type: 'prompt'; readonly command: SlashCommand; readonly args: string }
+  /** An MCP prompt: Studio asks for its arguments and puts the returned text into the draft. */
+  | { readonly type: 'mcp'; readonly command: SlashCommand; readonly args: string }
   /** Several plugins have a command of this name and the draft does not say which. */
   | {
       readonly type: 'ambiguous';
@@ -125,7 +127,7 @@ export function resolveInvocation(
   const token = match[1] ?? '';
   const args = (match[2] ?? '').trim();
   const found = (command: SlashCommand): CommandInvocation => ({
-    type: command.kind === 'action' ? 'action' : 'prompt',
+    type: command.kind === 'action' ? 'action' : command.source === 'mcp' ? 'mcp' : 'prompt',
     command,
     args,
   });

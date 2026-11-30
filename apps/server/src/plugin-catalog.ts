@@ -108,12 +108,37 @@ export const commandListItemSchema = z
     kind: z.enum(['prompt', 'action']),
     pluginId: z.string().optional(),
     prompt: z.string().optional(),
-    /** A plugin command whose name is reserved by a built-in: only the qualified name reaches it. */
+    /** A plugin or MCP command whose name is reserved by a built-in: only the qualified name reaches it. */
     shadowed: z.literal(true).optional(),
+    /** Where an MCP prompt command is run: its service, prompt name and declared arguments. */
+    mcp: z
+      .object({
+        serverId: z.string(),
+        promptName: z.string(),
+        arguments: z.array(
+          z.object({
+            name: z.string(),
+            description: z.string().optional(),
+            required: z.literal(true).optional(),
+          }),
+        ),
+      })
+      .optional(),
   })
-  .refine((item) => (item.kind === 'prompt') === (item.prompt !== undefined), {
-    message: 'A prompt command carries a prompt and an action command does not',
-  })
+  .refine(
+    (item) => (item.kind === 'prompt' && item.source !== 'mcp') === (item.prompt !== undefined),
+    {
+      message: 'A prompt command carries a prompt, except an MCP prompt; an action carries none',
+    },
+  )
+  .refine(
+    (item) =>
+      (item.source === 'mcp') === (item.mcp !== undefined) &&
+      (item.source !== 'mcp' || item.kind === 'prompt'),
+    {
+      message: 'Only MCP commands name their service and prompt',
+    },
+  )
   .refine((item) => (item.source === 'plugin') === (item.pluginId !== undefined), {
     message: 'Only plugin commands name their plugin',
   });

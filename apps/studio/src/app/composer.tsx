@@ -31,6 +31,7 @@ import {
   commandOptionKey,
   commandPickerListId,
 } from '../features/commands/command-picker-list.js';
+import { McpPromptFormView } from '../features/commands/mcp-prompt-form.js';
 import type { useCommandPicker } from '../features/commands/use-command-picker.js';
 import { McpResourceMenuItem } from '../features/mcp/mcp-resource-picker.js';
 import type { useComposerDraft } from '../features/composer/use-composer-draft.js';
@@ -228,6 +229,9 @@ export function Composer({
               onHover={commandPicker.setActiveIndex}
             />
           ) : null}
+          {commandPicker.mcpPrompt === undefined ? null : (
+            <McpPromptFormView controller={commandPicker.mcpPrompt} />
+          )}
           <label className="sr-only" htmlFor="message-input">
             发送消息
           </label>

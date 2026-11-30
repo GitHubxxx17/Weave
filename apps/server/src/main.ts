@@ -12,6 +12,7 @@ import {
 } from './memory-composition.js';
 import { freezeExecutionInput } from './agent-execution-input.js';
 import { createReadMcpResourceTool } from '@weave/plugin-builtins';
+import { buildMcpPromptCommands } from './command-catalog.js';
 import { createMcpResourceBridge } from './mcp-resource-bridge.js';
 import { createFileContextCapture, createWorkspaceContextCapture } from './agent-file-context.js';
 import {
@@ -471,6 +472,7 @@ export async function startServer(
         readHostVariable: (name) => (options.environment ?? process.env)[name],
         ...(options.mcpConnect === undefined ? {} : { connect: options.mcpConnect }),
         onResourceReader: mcpResources.bind,
+        onPromptApi: mcpResources.bindPrompts,
       },
       ...(pluginsDirectory === false || localTrust === undefined
         ? {}
@@ -600,7 +602,14 @@ export async function startServer(
       pluginMarketplaceManager,
       hookConfirmations,
       generationSnapshot: coordinator.generationSnapshot,
-      commandCatalog: () => listServerCommands(runtime),
+      commandCatalog: () => {
+        const base = listServerCommands(runtime);
+        const reserved = new Set(
+          base.filter((item) => item.source === 'builtin').map((item) => item.name),
+        );
+        return [...base, ...buildMcpPromptCommands(mcpResources.prompts.list(), reserved)];
+      },
+      mcpPrompts: mcpResources.prompts,
       ...(pluginHost === undefined ? {} : { pluginManager: pluginHost }),
       ...(installer === undefined
         ? {}

@@ -47,6 +47,7 @@ interface ServerExtensionOptions {
     readonly store: McpAuthorityStore;
     readonly readHostVariable?: (name: string) => string | undefined;
     readonly connect?: typeof connectMcp;
+    readonly onPromptApi?: NonNullable<McpExtensionSourceOptions['onPromptApi']>;
     readonly onResourceReader?: NonNullable<McpExtensionSourceOptions['onResourceReader']>;
   };
   readonly managed?: ManagedPluginCompositionOptions;

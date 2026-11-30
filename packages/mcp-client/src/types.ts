@@ -41,6 +41,14 @@ export interface McpConnection {
   ): Promise<readonly McpResourceContent[]>;
   /** Re-lists resources, for example after a list-changed notification. */
   refreshResources?(options: { readonly signal: AbortSignal }): Promise<void>;
+  /** Prompt templates listed by the service; empty when it offers none. */
+  readonly prompts?: readonly McpPromptSnapshot[];
+  /** Runs `prompts/get`; the result keeps text and reports other content by type only. */
+  getPrompt?(
+    name: string,
+    args: Readonly<Record<string, string>>,
+    options: { readonly signal: AbortSignal },
+  ): Promise<McpPromptResult>;
   close(): Promise<void>;
 }
 
@@ -55,6 +63,8 @@ export interface ConnectMcpOptions {
   readonly onClosed?: () => void;
   /** Called after the resource list was refreshed because the service reported a change. */
   readonly onResourcesChanged?: () => void;
+  /** Called after the prompt list was refreshed because the service reported a change. */
+  readonly onPromptsChanged?: () => void;
   /** Per-call timeout in milliseconds, 1 s to 10 min. Defaults to 120 s. */
   readonly callTimeoutMs?: number;
 }
@@ -69,6 +79,8 @@ export interface ConnectMcpHttpOptions {
   readonly onClosed?: () => void;
   /** Called after the resource list was refreshed because the service reported a change. */
   readonly onResourcesChanged?: () => void;
+  /** Called after the prompt list was refreshed because the service reported a change. */
+  readonly onPromptsChanged?: () => void;
   /** Per-call timeout in milliseconds, 1 s to 10 min. Defaults to 120 s. */
   readonly callTimeoutMs?: number;
 }
@@ -102,3 +114,27 @@ export type McpResourceContent =
       readonly mimeType?: string;
       readonly byteLength: number;
     };
+
+export interface McpPromptArgumentSnapshot {
+  readonly name: string;
+  readonly description?: string;
+  readonly required?: true;
+}
+
+export interface McpPromptSnapshot {
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly arguments: readonly McpPromptArgumentSnapshot[];
+}
+
+export interface McpPromptResult {
+  readonly description?: string;
+  readonly messages: readonly {
+    readonly role: 'user' | 'assistant';
+    readonly parts: readonly (
+      | { readonly type: 'text'; readonly text: string }
+      | { readonly type: 'other'; readonly kind: string }
+    )[];
+  }[];
+}

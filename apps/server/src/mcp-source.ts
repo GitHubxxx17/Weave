@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { connectMcp, connectMcpHttp, McpClientError, type McpConnection } from '@weave/mcp-client';
-import type { McpResourceContent } from '@weave/mcp-client';
+import type { McpPromptResult, McpResourceContent } from '@weave/mcp-client';
 import { createMcpPlugin } from '@weave/plugin-builtins';
 import {
   McpAuthorityError,
@@ -57,6 +57,56 @@ export class McpResourceError extends Error {
   }
 }
 
+export class McpPromptError extends Error {
+  constructor(
+    readonly code:
+      | 'mcp-prompt-unavailable'
+      | 'mcp-prompt-not-listed'
+      | 'mcp-prompt-invalid-arguments'
+      | 'mcp-prompt-failed',
+  ) {
+    super(
+      code === 'mcp-prompt-unavailable'
+        ? 'The MCP service is not trusted and connected.'
+        : code === 'mcp-prompt-not-listed'
+          ? 'The prompt is not listed by the MCP service.'
+          : code === 'mcp-prompt-invalid-arguments'
+            ? 'The prompt arguments do not match the declared arguments.'
+            : 'The MCP prompt could not be read.',
+    );
+    this.name = 'McpPromptError';
+  }
+}
+
+export interface McpPromptEntry {
+  readonly serverId: string;
+  readonly serverLabel: string;
+  readonly name: string;
+  readonly title?: string;
+  readonly description?: string;
+  readonly arguments: readonly {
+    readonly name: string;
+    readonly description?: string;
+    readonly required?: true;
+  }[];
+}
+
+export interface McpPromptOutcome {
+  readonly serverLabel: string;
+  readonly description?: string;
+  readonly messages: McpPromptResult['messages'];
+}
+
+export interface McpPromptApi {
+  list(): readonly McpPromptEntry[];
+  get(
+    serverId: string,
+    name: string,
+    args: Readonly<Record<string, string>>,
+    signal: AbortSignal,
+  ): Promise<McpPromptOutcome>;
+}
+
 export interface McpResourceReadout {
   readonly serverLabel: string;
   readonly name?: string;
@@ -107,6 +157,8 @@ export interface McpExtensionSourceOptions {
   readonly readHostVariable?: (name: string) => string | undefined;
   readonly connect?: typeof connectMcp;
   readonly connectHttp?: typeof connectMcpHttp;
+  /** Receives the prompt reader once, when the source is created. */
+  readonly onPromptApi?: (api: McpPromptApi) => void;
   /** Receives the resource reader once, when the source is created. */
   readonly onResourceReader?: (
     read: (serverId: string, uri: string, signal: AbortSignal) => Promise<McpResourceReadout>,
@@ -385,27 +437,30 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
     return closePromise;
   }
 
-  async function readResource(
-    serverId: string,
-    uri: string,
-    signal: AbortSignal,
-  ): Promise<McpResourceReadout> {
-    ensureOpen();
-    const live = [...ledger.values()]
+  /** The newest connection of a trusted, enabled, connected service whose digest is current. */
+  function liveEntry(serverId: string, has: (connection: McpConnection) => boolean) {
+    const current = log.records.find((record) => record.config.id === serverId)?.configDigest;
+    return [...ledger.values()]
       .filter(
         (entry) =>
           entry.record.config.id === serverId &&
           eligible(entry.record) &&
           !entry.closed &&
           !entry.closing &&
-          entry.connection?.readResource !== undefined,
+          entry.connection !== undefined &&
+          has(entry.connection) &&
+          entry.record.configDigest === current,
       )
-      .sort((a, b) => Number(b.instanceId.slice(4)) - Number(a.instanceId.slice(4)));
-    const entry = live.find(
-      (candidate) =>
-        log.records.find((record) => record.config.id === serverId)?.configDigest ===
-        candidate.record.configDigest,
-    );
+      .sort((a, b) => Number(b.instanceId.slice(4)) - Number(a.instanceId.slice(4)))[0];
+  }
+
+  async function readResource(
+    serverId: string,
+    uri: string,
+    signal: AbortSignal,
+  ): Promise<McpResourceReadout> {
+    ensureOpen();
+    const entry = liveEntry(serverId, (connection) => connection.readResource !== undefined);
     const connection = entry?.connection;
     if (entry === undefined || connection?.readResource === undefined)
       throw new McpResourceError('mcp-resource-unavailable');
@@ -431,7 +486,79 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
     };
   }
 
+  /** Prompts of every trusted, enabled and connected service, in service-id order. */
+  function listPrompts(): readonly McpPromptEntry[] {
+    if (closed) return [];
+    const ids = [...new Set([...ledger.values()].map((entry) => entry.record.config.id))].sort();
+    return ids.flatMap((serverId) => {
+      const entry = liveEntry(serverId, (connection) => connection.getPrompt !== undefined);
+      return (entry?.connection?.prompts ?? []).map((prompt) => ({
+        serverId,
+        serverLabel: redactText(entry!.record.config.label, entry!.redactValues),
+        name: prompt.name,
+        ...(prompt.title === undefined
+          ? {}
+          : { title: redactText(prompt.title, entry!.redactValues) }),
+        ...(prompt.description === undefined
+          ? {}
+          : { description: redactText(prompt.description, entry!.redactValues) }),
+        arguments: prompt.arguments.map((argument) => ({
+          name: argument.name,
+          ...(argument.description === undefined
+            ? {}
+            : { description: redactText(argument.description, entry!.redactValues) }),
+          ...(argument.required === true ? { required: true as const } : {}),
+        })),
+      }));
+    });
+  }
+
+  async function getPrompt(
+    serverId: string,
+    name: string,
+    args: Readonly<Record<string, string>>,
+    signal: AbortSignal,
+  ): Promise<McpPromptOutcome> {
+    ensureOpen();
+    const entry = liveEntry(serverId, (connection) => connection.getPrompt !== undefined);
+    const connection = entry?.connection;
+    if (entry === undefined || connection?.getPrompt === undefined)
+      throw new McpPromptError('mcp-prompt-unavailable');
+    const listed = connection.prompts?.find((prompt) => prompt.name === name);
+    if (listed === undefined) throw new McpPromptError('mcp-prompt-not-listed');
+    const declared = new Set(listed.arguments.map((argument) => argument.name));
+    if (
+      Object.keys(args).some((key) => !declared.has(key)) ||
+      listed.arguments.some((argument) => argument.required === true && !(argument.name in args))
+    )
+      throw new McpPromptError('mcp-prompt-invalid-arguments');
+    let result;
+    try {
+      result = await connection.getPrompt(name, args, { signal });
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof McpClientError && error.code === 'mcp-cancelled') throw error;
+      throw new McpPromptError('mcp-prompt-failed');
+    }
+    const secrets = entry.redactValues;
+    return {
+      serverLabel: redactText(entry.record.config.label, secrets),
+      ...(result.description === undefined
+        ? {}
+        : { description: redactText(result.description, secrets) }),
+      messages: result.messages.map((message) => ({
+        role: message.role,
+        parts: message.parts.map((part) =>
+          part.type === 'text'
+            ? { type: 'text' as const, text: redactText(part.text, secrets) }
+            : part,
+        ),
+      })),
+    };
+  }
+
   options.onResourceReader?.(readResource);
+  options.onPromptApi?.({ list: listPrompts, get: getPrompt });
 
   const register: ExtensionSourceFactory = (observe) => {
     if (registered) throw new Error('MCP source is already registered');
