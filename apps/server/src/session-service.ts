@@ -127,6 +127,8 @@ export interface SessionServiceOptions {
   readonly withMemoryMembershipMutation?: WithMemoryMembershipMutation;
   /** Serializes lifecycle mutation with durable execution admission. */
   readonly withSessionIdle?: <T>(sessionId: string, operation: () => Promise<T>) => Promise<T>;
+  /** Runs after a Session was deleted; failures are ignored because the delete already happened. */
+  readonly onDeleted?: ((sessionId: string) => Promise<void>) | undefined;
 }
 
 const defaultSessionTitle = '未命名会话';
@@ -413,18 +415,23 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
     },
 
     async delete(sessionId: string): Promise<SessionDetail> {
-      return withSessionIdle(sessionId, async () => {
+      let deletedNow = false;
+      const detail = await withSessionIdle(sessionId, async () => {
         const projection = await readProjection(sessionId);
         if (projection.deletedAt !== undefined) {
           return detailFor(sessionId, projection);
         }
-        return withMemoryMembershipMutation(sessionId, () =>
+        const deleted = await withMemoryMembershipMutation(sessionId, () =>
           appendLifecycleEvent(sessionId, projection, {
             type: 'session.deleted',
             payload: {},
           }),
         );
+        deletedNow = true;
+        return deleted;
       });
+      if (deletedNow) await options.onDeleted?.(sessionId).catch(() => undefined);
+      return detail;
     },
 
     async assertRunnable(sessionId: string): Promise<void> {

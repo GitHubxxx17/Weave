@@ -30,6 +30,21 @@ async function createContext(overrides?: Partial<SessionServiceOptions>): Promis
 }
 
 describe('Session Service', () => {
+  it('notifies once after a Session is deleted and ignores a failing hook', async () => {
+    const deleted: string[] = [];
+    const { service, projectStore } = await createContext({
+      onDeleted: async (sessionId) => {
+        deleted.push(sessionId);
+        throw new Error('cleanup failed');
+      },
+    });
+    const project = await projectStore.createProject({ name: 'Weave', folderName: 'weave' });
+    const session = await service.create(project.id);
+    await service.delete(session.id);
+    await service.delete(session.id);
+    expect(deleted).toEqual([session.id]);
+  });
+
   it('returns per-Turn usage, model, timing, and the Turn of each reply', async () => {
     const { service, projectStore, sessionStore } = await createContext();
     const project = await projectStore.createProject({ name: 'Weave', folderName: 'weave' });

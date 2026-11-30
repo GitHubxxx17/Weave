@@ -24,10 +24,11 @@ import {
   type AgentTaskObserver,
 } from '@weave/runtime';
 import { createAgentTaskHost } from './agent-task-composition.js';
+import { cleanTaskWorktrees, createTaskWorktreeManager } from './task-worktrees.js';
 import { createPanelService } from './plugin-panel-service.js';
 import type { PanelService } from './plugin-panel-types.js';
 import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
 import { ExplicitLocalAuthorityError } from '@weave/plugin-host';
 import {
@@ -290,6 +291,9 @@ export async function startServer(
     projectStore = projects;
     projectFolderAuthority = createProjectFolderAuthority(projects);
     const resolveWorkspaceRoot = createWorkspaceRootResolver(projects);
+    const taskWorktrees = createTaskWorktreeManager({
+      directory: join(dirname(databaseFile), 'worktrees'),
+    });
     const agentTaskWorkspace = createAgentTaskWorkspaceBindings(
       projectFolderAuthority,
       resolveWorkspaceRoot,
@@ -355,6 +359,7 @@ export async function startServer(
       projectionCache,
       withMemoryMembershipMutation: memory.scopes.withMemoryMembershipMutation,
       withSessionIdle,
+      onDeleted: (sessionId) => taskWorktrees.removeForRootSession(sessionId),
     });
     const contextCompactor = createContextCompactor({
       llmRegistry: runtime.serverHost.providerRegistry,
@@ -384,6 +389,15 @@ export async function startServer(
       observer: {
         status: (...args) => agentTaskObserver!.status(...args),
         wait: (...args) => agentTaskObserver!.wait(...args),
+      },
+      worktrees: {
+        async summarize(rootSessionId, taskId) {
+          const worktree = (await taskWorktrees.list()).find(
+            ({ meta }) => meta.taskId === taskId && meta.rootSessionId === rootSessionId,
+          );
+          if (worktree === undefined) return undefined;
+          return taskWorktrees.changes(worktree);
+        },
       },
     });
     for (const tool of Object.values(taskTools)) runtime.serverHost.hostTools().register(tool);
@@ -519,6 +533,7 @@ export async function startServer(
         projectFolders: projectFolderAuthority,
         workspace: agentTaskWorkspace,
         withMemoryMembershipMutation: memory.scopes.withMemoryMembershipMutation,
+        worktrees: taskWorktrees,
       }),
     });
     agentTaskObserver = createAgentTaskObserver({
@@ -533,6 +548,7 @@ export async function startServer(
     await agentTaskService.recover([...knownSessionIds], (sessionIds) =>
       agentExecutionService!.recover(sessionIds),
     );
+    await cleanTaskWorktrees(taskWorktrees, sessionStore).catch(() => undefined);
 
     let resolveListening!: () => void;
     let rejectListening!: (error: unknown) => void;

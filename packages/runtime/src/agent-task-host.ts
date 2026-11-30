@@ -1,4 +1,9 @@
-import type { TaskAccess, TaskPreparationReason, TaskStopReason } from '@weave/protocol';
+import type {
+  TaskAccess,
+  TaskIsolation,
+  TaskPreparationReason,
+  TaskStopReason,
+} from '@weave/protocol';
 import type { AgentTaskAccepted } from '@weave/session';
 import type { TaskLaunchAuthority, TaskRunnerLease } from './agent-task-execution.js';
 import type { BoundTaskIdentity, TaskProjectRelation } from './agent-task-types.js';
@@ -24,6 +29,8 @@ export interface AgentTaskReservation {
   closeStarts(reason: TaskStopReason): void;
   /** Idempotent release of the Project and Generation pin. */
   release(): void;
+  /** Best effort: removes resources made for a task that was never accepted. */
+  abandon?(): Promise<void>;
 }
 
 export interface AgentTaskHost {
@@ -32,6 +39,8 @@ export interface AgentTaskHost {
     readonly context: ToolExecutionContext;
     readonly child: BoundTaskIdentity;
     readonly access: TaskAccess;
+    /** Only "worktree" is ever passed; omitted means the shared Project folder. */
+    readonly isolation?: Extract<TaskIsolation, 'worktree'>;
     readonly lifetime: AgentTaskLifetime;
   }): Promise<AgentTaskReservation>;
   projectRelation(accepted: AgentTaskAccepted): Promise<TaskProjectRelation>;
@@ -44,5 +53,13 @@ export class AgentTaskHostError extends Error {
   ) {
     super('The task host could not continue materialization', options);
     this.name = 'AgentTaskHostError';
+  }
+}
+
+/** The host cannot give a task the isolation it asked for. The message is safe to show to the model. */
+export class AgentTaskIsolationError extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'AgentTaskIsolationError';
   }
 }

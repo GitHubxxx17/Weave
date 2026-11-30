@@ -53,15 +53,17 @@ function toolCall(id: string, name: string, input: object): StreamEvent[] {
   ];
 }
 
-async function fixture(withFolder = true, tryForeignBinding = false) {
+async function fixture(withFolder = true, tryForeignBinding = false, useWorktree = false) {
   const temp = await mkdtemp(join(tmpdir(), 'weave-task-workspace-'));
   cleanup.push(() => rm(temp, { recursive: true, force: true }));
   const a = join(temp, 'a');
   const b = join(temp, 'b');
-  await Promise.all([mkdir(a), mkdir(b)]);
+  const wt = join(temp, 'wt');
+  await Promise.all([mkdir(a), mkdir(b), mkdir(wt)]);
   await Promise.all([
     writeFile(join(a, 'AGENTS.md'), 'Pinned instructions'),
     writeFile(join(b, 'AGENTS.md'), 'Other instructions'),
+    writeFile(join(wt, 'AGENTS.md'), 'Worktree instructions'),
   ]);
   const projects = createInMemoryProjectStore();
   cleanup.push(() => projects.close());
@@ -136,6 +138,7 @@ async function fixture(withFolder = true, tryForeignBinding = false) {
         binding,
         identity: child,
         access: 'workspace',
+        ...(useWorktree ? { worktreeRoot: wt } : {}),
       });
       return 'accepted';
     },
@@ -215,6 +218,7 @@ async function fixture(withFolder = true, tryForeignBinding = false) {
   return {
     a,
     b,
+    wt,
     app,
     project,
     binding,
@@ -373,4 +377,35 @@ it('resolves the canonical root only while the exact child authority is active',
 it('rejects a same-Project binding captured for a Session other than the spawning parent', async () => {
   const f = await fixture(true, true);
   expect(f.foreignBindingError).toMatchObject({ code: 'task-project-authority-invalid' });
+});
+
+it('runs a worktree child in the worktree while the Project binding stays the authority', async () => {
+  const f = await fixture(true, false, true);
+  f.broker.subscribe(({ type, request }) => {
+    if (type === 'approval.created') queueMicrotask(() => f.broker.approve(request.approvalId));
+  });
+  await f.runChild(async () => {
+    expect(await f.agentTaskWorkspace.resolveRoot(child.sessionId, f.toolAuthority)).toBe(f.wt);
+    expect(
+      (
+        await f.agentTaskWorkspace.resolveWorkspace({
+          sessionId: child.sessionId,
+          toolAuthority: f.toolAuthority,
+        })
+      )?.root,
+    ).toBe(f.wt);
+  });
+  expect(await readFile(join(f.wt, 'new/file'), 'utf8')).toBe('written');
+  await expect(readFile(join(f.a, 'new/file'))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(f.seenInstructions[0]).toContain('Worktree instructions');
+});
+
+it('still rejects a worktree child after the Project folder changed', async () => {
+  const f = await fixture(true, false, true);
+  await f.runChild(async () => {
+    await f.setFolder(f.b);
+    await expect(
+      f.agentTaskWorkspace.resolveRoot(child.sessionId, f.toolAuthority),
+    ).rejects.toMatchObject({ code: 'task-project-folder-changed' });
+  });
 });

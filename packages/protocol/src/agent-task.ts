@@ -51,11 +51,19 @@ export const taskPromptSchema = z
   .refine((value) => encoder.encode(value).length <= 16_384)
   .refine((value) => validTaskText(value, true), 'Unsupported task prompt character');
 export const taskAccessSchema = z.enum(['read-only', 'workspace']);
-export const agentTaskSpawnInputSchema = z.strictObject({
-  title: taskTitleSchema,
-  prompt: taskPromptSchema,
-  access: taskAccessSchema.default('read-only'),
-});
+export const taskIsolationSchema = z.enum(['shared', 'worktree']);
+export const agentTaskSpawnInputSchema = z
+  .strictObject({
+    title: taskTitleSchema,
+    prompt: taskPromptSchema,
+    access: taskAccessSchema.default('read-only'),
+    // Optional without a default so that tasks accepted before this field existed keep their request digest.
+    isolation: taskIsolationSchema.optional(),
+  })
+  .refine(({ isolation, access }) => isolation !== 'worktree' || access === 'workspace', {
+    message: 'isolation "worktree" requires access "workspace"',
+    path: ['isolation'],
+  });
 export const agentTaskStatusInputSchema = z.union([
   z.strictObject({ taskIds: targetIdsSchema }),
   z.strictObject({
@@ -71,6 +79,7 @@ export const agentTaskWaitInputSchema = z.strictObject({
 export const agentTaskCancelInputSchema = z.strictObject({ taskIds: targetIdsSchema });
 
 export type TaskAccess = z.infer<typeof taskAccessSchema>;
+export type TaskIsolation = z.infer<typeof taskIsolationSchema>;
 export type AgentTaskSpawnInput = z.infer<typeof agentTaskSpawnInputSchema>;
 export type AgentTaskStatusInput = z.infer<typeof agentTaskStatusInputSchema>;
 export type AgentTaskWaitInput = z.infer<typeof agentTaskWaitInputSchema>;

@@ -74,6 +74,7 @@ export const agentTaskAcceptedPayloadSchema = z
     title: taskTitleSchema,
     prompt: taskPromptSchema,
     access: taskAccessSchema,
+    isolation: z.literal('worktree').optional(),
     settings: turnRequestMetadataSchema.extend({
       provider: taskIdentifierSchema,
       model: taskIdentifierSchema,

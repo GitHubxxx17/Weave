@@ -290,8 +290,11 @@ through its existing Session queue. Server binds private run authority and the
 Project's monotonic folderRevision; Runner and Pipeline enforce the same exact
 tool subset, including after LLM middleware and after approval. Children default
 to read-only access; explicit workspace access shares the Project folder and its
-existing approval policy. Access is distinct from ask/trust/yolo approval mode.
-No automatic worktree or OS isolation is implied. Studio observes tasks and
+existing approval policy by default. Access is distinct from ask/trust/yolo approval mode.
+With `isolation: "worktree"` (see the [worktree design](../superpowers/specs/2026-11-30-task-worktree-isolation-design.md))
+the child works in its own Git worktree under the data directory; the Project
+binding stays the authority and only the resolved workspace root moves. No OS
+isolation is implied. Studio observes tasks and
 approvals over HTTP/SSE; it cannot create Runtime authority.
 
 Cross-Session writes have no joint transaction: preallocated IDs, exact readback
