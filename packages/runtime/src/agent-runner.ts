@@ -41,9 +41,16 @@ import {
 import {
   buildModelContext,
   usableContextTokens,
+  type BuildContextResult,
   type ContextBudget,
 } from './context/build-context.js';
+import {
+  applyCompaction,
+  createContextCompactor,
+  defaultCompactThresholdRatio,
+} from './context/compaction.js';
 import { estimateMessageTokens, estimateToolsTokens } from './context/token-estimate.js';
+import { resolveContextWindowTokens, resolveLlmProvider } from './context/llm-resolve.js';
 import { parsePlanFromToolCall } from './update-plan-tool.js';
 import { memoryErrorMessages } from './memory-errors.js';
 import {
@@ -55,8 +62,6 @@ import {
 const defaultMaxSteps = 50;
 const maxChildModelSteps = 50;
 
-/** Context window used when a Provider descriptor does not declare one. */
-const defaultContextWindowTokens = 128_000;
 /** Tokens reserved for model output when a request sets no `maxTokens`. */
 const defaultReserveOutputTokens = 4096;
 /** Safety margin kept free below the window, as a fraction of the window. */
@@ -278,39 +283,6 @@ function backoffDelay(attempt: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function resolveLlmProvider(
-  options: AgentRunnerOptions,
-  provider: string,
-): { readonly client: LlmClient; readonly descriptor: LlmProviderDescriptor | undefined } {
-  const registry = options.llmRegistry;
-  if (registry !== undefined) {
-    const client = registry.get(provider);
-    if (client === undefined) {
-      throw new AgentRunError(
-        'agent-provider-unavailable',
-        `LLM provider "${provider}" is not configured`,
-      );
-    }
-    return { client, descriptor: registry.getDescriptor(provider) };
-  }
-  if (options.llm !== undefined) {
-    return { client: options.llm, descriptor: undefined };
-  }
-  throw new AgentRunError('agent-provider-unavailable', 'No LLM provider is configured');
-}
-
-/** Resolves the context window for one Provider, descriptor first then default. */
-function resolveContextWindowTokens(
-  options: AgentRunnerOptions,
-  descriptor: LlmProviderDescriptor | undefined,
-): number {
-  const configured = descriptor?.contextWindowTokens;
-  if (configured !== undefined && Number.isFinite(configured) && configured > 0) {
-    return configured;
-  }
-  return options.context?.defaultWindowTokens ?? defaultContextWindowTokens;
-}
-
 /** Builds the send-window budget for one model step from options and request. */
 function resolveContextBudget(
   options: AgentRunnerOptions,
@@ -497,6 +469,7 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
     throw new RangeError('maxSteps must be a positive integer');
   }
 
+  const compactor = createContextCompactor(options);
   const sessionQueues = new Map<string, Promise<void>>();
 
   const enqueueSessionExecution = (
@@ -858,13 +831,21 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
           const loadModelHistory = async () => {
             const events = await options.sessionStore.read(validRequest.sessionId);
             const session = projectSession(events);
+            // The latest model summary stands in for the history it covers;
+            // the covered events stay in the log for `recall`.
+            const rendered = renderSessionModelHistory(
+              session.messages,
+              projectMessageFileContexts(events),
+              projectMessageWorkspaceContexts(events),
+            );
+            const entries = rendered.map((message, index) => ({
+              message,
+              messageId: session.messages[index]!.messageId,
+              sequence: session.messages[index]!.sequence,
+            }));
             return {
               session,
-              messages: renderSessionModelHistory(
-                session.messages,
-                projectMessageFileContexts(events),
-                projectMessageWorkspaceContexts(events),
-              ),
+              messages: applyCompaction(entries, session.compactions.at(-1)),
             };
           };
           let loadedHistory = await loadModelHistory();
@@ -911,6 +892,41 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
               ? []
               : [{ role: 'system', content: [{ type: 'text', text: instructionText }] }];
 
+          let summaryFailedInRun = false;
+          /**
+           * Summarizes older history with the Session's model. Returns true when a
+           * new summary was recorded and the history was reloaded. A failure is
+           * recorded and reported, and later steps of this run do not retry it.
+           */
+          const runCompaction = async (trigger: 'auto' | 'overflow'): Promise<boolean> => {
+            if (options.context?.autoCompact === false || summaryFailedInRun) return false;
+            const outcome = await compactor.compact({
+              sessionId: validRequest.sessionId,
+              provider: validRequest.provider,
+              model: validRequest.model,
+              trigger,
+              turnId: turnId as string,
+              hasCurrentTurn: true,
+              ...(validRequest.reasoningEffort === undefined
+                ? {}
+                : { reasoningEffort: validRequest.reasoningEffort }),
+              signal,
+              onStart: () => emit({ type: 'context-compacting', trigger }),
+            });
+            if (outcome.status === 'compacted') {
+              emit({ type: 'context-compacted', compaction: outcome.compaction });
+              loadedHistory = await loadModelHistory();
+              projectedSession = loadedHistory.session;
+              messages = loadedHistory.messages;
+              return true;
+            }
+            if (outcome.status === 'failed') {
+              summaryFailedInRun = true;
+              emit({ type: 'context-compact-failed', trigger, reason: outcome.reason });
+            }
+            return false;
+          };
+
           while (true) {
             if (modelSteps >= runMaxSteps) {
               // Completed tool results stay in the Session; the user can ask the
@@ -952,168 +968,204 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
             let finishReason: FinishReason | undefined;
             let toolCalls = new Map<string, ToolCallState>();
             const budget = resolveContextBudget(options, descriptor, effectiveMaxTokens);
-            const resultsByTurn = new Map(
-              projectedSession.turns.map((turn) => [
-                turn.turnId,
-                new Map(turn.toolResults.map((result) => [result.toolCallId, result.status])),
-              ]),
-            );
-            const toolResultStatuses = new Map<Message, 'completed' | 'failed'>();
-            for (const { message, turnId } of projectedSession.messages) {
-              if (message.role !== 'tool' || turnId === undefined) continue;
-              const status = resultsByTurn.get(turnId)?.get(message.toolCallId);
-              if (status !== undefined) toolResultStatuses.set(message, status);
-            }
-            const built = buildModelContext({
-              system: systemMessages,
-              history: messages,
-              tools,
-              budget,
-              toolResultStatuses,
-              maxToolResultTokens:
-                options.context?.maxToolResultTokens ?? defaultAgentMaxToolResultTokens,
-            });
-            activeStepContext = built.breakdown;
-            emit({
-              type: 'context',
-              breakdown: built.breakdown,
-              provider: validRequest.provider,
-              model: validRequest.model,
-            });
-            if (built.overflow) {
-              throw new AgentRunError(
-                'agent-context-overflow',
-                'The conversation exceeds the selected model context window',
+            const buildStep = (): BuildContextResult => {
+              const resultsByTurn = new Map(
+                projectedSession.turns.map((turn) => [
+                  turn.turnId,
+                  new Map(turn.toolResults.map((result) => [result.toolCallId, result.status])),
+                ]),
               );
-            }
-            const llmRequest: LlmRequest = {
-              provider: validRequest.provider,
-              model: validRequest.model,
-              messages: [...systemMessages, ...built.messages],
-              ...(tools === undefined ? {} : { tools }),
-              ...(effectiveTemperature === undefined ? {} : { temperature: effectiveTemperature }),
-              ...(effectiveMaxTokens === undefined ? {} : { maxTokens: effectiveMaxTokens }),
-              ...(validRequest.reasoningEffort === undefined
-                ? {}
-                : { reasoningEffort: validRequest.reasoningEffort }),
+              const toolResultStatuses = new Map<Message, 'completed' | 'failed'>();
+              for (const { message, turnId } of projectedSession.messages) {
+                if (message.role !== 'tool' || turnId === undefined) continue;
+                const status = resultsByTurn.get(turnId)?.get(message.toolCallId);
+                if (status !== undefined) toolResultStatuses.set(message, status);
+              }
+              return buildModelContext({
+                system: systemMessages,
+                history: messages,
+                tools,
+                budget,
+                toolResultStatuses,
+                maxToolResultTokens:
+                  options.context?.maxToolResultTokens ?? defaultAgentMaxToolResultTokens,
+              });
             };
-
-            // Retry a model step only while nothing has reached the consumer or
-            // been persisted; once a delta is emitted a retry would duplicate it.
-            for (let attempt = 0; ; attempt += 1) {
-              assistantText = '';
-              assistantReasoning = '';
-              finishSeen = false;
-              finishReason = undefined;
-              toolCalls = new Map<string, ToolCallState>();
-              activeStepUsage = undefined;
-              let emittedDelta = false;
-
-              signal.throwIfAborted();
-              try {
-                // Each attempt starts with fresh model-facing definitions. Middleware
-                // can propose a narrower request without editing the captured view.
-                const attemptRequest =
-                  toolAuthority === undefined ? llmRequest : structuredClone(llmRequest);
-                if (toolAuthority !== undefined && options.llmMiddleware === undefined) {
-                  validateAgentProviderTools(toolAuthority, attemptRequest.tools);
+            // One summary attempt per step on the estimate, one more after a
+            // provider overflow; either way the model request is built again.
+            let autoCompactChecked = false;
+            let overflowCompacted = false;
+            buildAndStream: for (;;) {
+              let built = buildStep();
+              if (!autoCompactChecked) {
+                autoCompactChecked = true;
+                const threshold =
+                  usableContextTokens(budget) *
+                  (options.context?.compactThresholdRatio ?? defaultCompactThresholdRatio);
+                if (
+                  (built.overflow || built.breakdown.sentTokens > threshold) &&
+                  (await runCompaction('auto'))
+                ) {
+                  built = buildStep();
                 }
-                const stream =
-                  options.llmMiddleware === undefined
-                    ? llm.stream(attemptRequest, { signal })
-                    : middlewareStream(
-                        options.llmMiddleware,
-                        llm,
-                        attemptRequest,
-                        signal,
-                        budget,
-                        toolAuthority,
+              }
+              activeStepContext = built.breakdown;
+              emit({
+                type: 'context',
+                breakdown: built.breakdown,
+                provider: validRequest.provider,
+                model: validRequest.model,
+              });
+              if (built.overflow) {
+                throw new AgentRunError(
+                  'agent-context-overflow',
+                  'The conversation exceeds the selected model context window',
+                );
+              }
+              const llmRequest: LlmRequest = {
+                provider: validRequest.provider,
+                model: validRequest.model,
+                messages: [...systemMessages, ...built.messages],
+                ...(tools === undefined ? {} : { tools }),
+                ...(effectiveTemperature === undefined
+                  ? {}
+                  : { temperature: effectiveTemperature }),
+                ...(effectiveMaxTokens === undefined ? {} : { maxTokens: effectiveMaxTokens }),
+                ...(validRequest.reasoningEffort === undefined
+                  ? {}
+                  : { reasoningEffort: validRequest.reasoningEffort }),
+              };
+
+              // Retry a model step only while nothing has reached the consumer or
+              // been persisted; once a delta is emitted a retry would duplicate it.
+              for (let attempt = 0; ; attempt += 1) {
+                assistantText = '';
+                assistantReasoning = '';
+                finishSeen = false;
+                finishReason = undefined;
+                toolCalls = new Map<string, ToolCallState>();
+                activeStepUsage = undefined;
+                let emittedDelta = false;
+
+                signal.throwIfAborted();
+                try {
+                  // Each attempt starts with fresh model-facing definitions. Middleware
+                  // can propose a narrower request without editing the captured view.
+                  const attemptRequest =
+                    toolAuthority === undefined ? llmRequest : structuredClone(llmRequest);
+                  if (toolAuthority !== undefined && options.llmMiddleware === undefined) {
+                    validateAgentProviderTools(toolAuthority, attemptRequest.tools);
+                  }
+                  const stream =
+                    options.llmMiddleware === undefined
+                      ? llm.stream(attemptRequest, { signal })
+                      : middlewareStream(
+                          options.llmMiddleware,
+                          llm,
+                          attemptRequest,
+                          signal,
+                          budget,
+                          toolAuthority,
+                        );
+                  for await (const event of stream) {
+                    if (finishSeen) {
+                      throw new AgentRunError(
+                        'agent-stream-protocol',
+                        'Agent stream emitted events after finish',
                       );
-                for await (const event of stream) {
-                  if (finishSeen) {
+                    }
+                    if (event.type === 'text-delta') {
+                      assistantText += event.text;
+                      emittedDelta = true;
+                      emit(event);
+                    } else if (event.type === 'reasoning-delta') {
+                      assistantReasoning += event.text;
+                      emittedDelta = true;
+                      emit(event);
+                    } else if (event.type === 'tool-call-start') {
+                      if (
+                        options.toolPipeline === undefined ||
+                        options.toolRegistry === undefined
+                      ) {
+                        throw new AgentRunError(
+                          'agent-tool-call-unsupported',
+                          'Agent tool calls are not supported',
+                        );
+                      }
+                      if (toolCalls.has(event.id)) {
+                        throw new AgentRunError(
+                          'agent-tool-call-invalid',
+                          `Tool call "${event.id}" was started more than once`,
+                        );
+                      }
+                      toolCalls.set(event.id, {
+                        id: event.id,
+                        name: event.name,
+                        arguments: '',
+                      });
+                    } else if (event.type === 'tool-call-delta') {
+                      if (
+                        options.toolPipeline === undefined ||
+                        options.toolRegistry === undefined
+                      ) {
+                        throw new AgentRunError(
+                          'agent-tool-call-unsupported',
+                          'Agent tool calls are not supported',
+                        );
+                      }
+                      const toolCall = toolCalls.get(event.id);
+                      if (toolCall === undefined) {
+                        throw new AgentRunError(
+                          'agent-tool-call-invalid',
+                          `Tool call "${event.id}" received a delta before start`,
+                        );
+                      }
+                      toolCall.arguments += event.argumentsDelta;
+                    } else if (event.type === 'finish') {
+                      finishSeen = true;
+                      finishReason = event.reason;
+                      if (event.usage !== undefined) {
+                        activeStepUsage = event.usage;
+                        emit({
+                          type: 'usage',
+                          usage: event.usage,
+                          provider: validRequest.provider,
+                          model: validRequest.model,
+                        });
+                      }
+                    }
+                  }
+                  if (!finishSeen) {
+                    throw new AgentRunError('agent-stream-protocol', 'Agent stream did not finish');
+                  }
+                  break;
+                } catch (streamError: unknown) {
+                  if (
+                    !emittedDelta &&
+                    !signal.aborted &&
+                    attempt < maxModelRetries &&
+                    isRetryableLlmError(streamError)
+                  ) {
+                    await backoffDelay(attempt, signal);
+                    continue;
+                  }
+                  if (hasLlmErrorCode(streamError, 'context-overflow')) {
+                    if (!emittedDelta && !signal.aborted && !overflowCompacted) {
+                      overflowCompacted = true;
+                      if (await runCompaction('overflow')) {
+                        continue buildAndStream;
+                      }
+                    }
                     throw new AgentRunError(
-                      'agent-stream-protocol',
-                      'Agent stream emitted events after finish',
+                      'agent-context-overflow',
+                      'The selected model rejected the request as too large for its context window',
+                      { cause: streamError },
                     );
                   }
-                  if (event.type === 'text-delta') {
-                    assistantText += event.text;
-                    emittedDelta = true;
-                    emit(event);
-                  } else if (event.type === 'reasoning-delta') {
-                    assistantReasoning += event.text;
-                    emittedDelta = true;
-                    emit(event);
-                  } else if (event.type === 'tool-call-start') {
-                    if (options.toolPipeline === undefined || options.toolRegistry === undefined) {
-                      throw new AgentRunError(
-                        'agent-tool-call-unsupported',
-                        'Agent tool calls are not supported',
-                      );
-                    }
-                    if (toolCalls.has(event.id)) {
-                      throw new AgentRunError(
-                        'agent-tool-call-invalid',
-                        `Tool call "${event.id}" was started more than once`,
-                      );
-                    }
-                    toolCalls.set(event.id, {
-                      id: event.id,
-                      name: event.name,
-                      arguments: '',
-                    });
-                  } else if (event.type === 'tool-call-delta') {
-                    if (options.toolPipeline === undefined || options.toolRegistry === undefined) {
-                      throw new AgentRunError(
-                        'agent-tool-call-unsupported',
-                        'Agent tool calls are not supported',
-                      );
-                    }
-                    const toolCall = toolCalls.get(event.id);
-                    if (toolCall === undefined) {
-                      throw new AgentRunError(
-                        'agent-tool-call-invalid',
-                        `Tool call "${event.id}" received a delta before start`,
-                      );
-                    }
-                    toolCall.arguments += event.argumentsDelta;
-                  } else if (event.type === 'finish') {
-                    finishSeen = true;
-                    finishReason = event.reason;
-                    if (event.usage !== undefined) {
-                      activeStepUsage = event.usage;
-                      emit({
-                        type: 'usage',
-                        usage: event.usage,
-                        provider: validRequest.provider,
-                        model: validRequest.model,
-                      });
-                    }
-                  }
+                  throw streamError;
                 }
-                if (!finishSeen) {
-                  throw new AgentRunError('agent-stream-protocol', 'Agent stream did not finish');
-                }
-                break;
-              } catch (streamError: unknown) {
-                if (
-                  !emittedDelta &&
-                  !signal.aborted &&
-                  attempt < maxModelRetries &&
-                  isRetryableLlmError(streamError)
-                ) {
-                  await backoffDelay(attempt, signal);
-                  continue;
-                }
-                if (hasLlmErrorCode(streamError, 'context-overflow')) {
-                  throw new AgentRunError(
-                    'agent-context-overflow',
-                    'The selected model rejected the request as too large for its context window',
-                    { cause: streamError },
-                  );
-                }
-                throw streamError;
               }
+              break;
             }
 
             const completeToolCalls: ToolCall[] = [...toolCalls.values()].map((toolCall) => ({

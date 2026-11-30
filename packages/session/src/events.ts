@@ -6,6 +6,10 @@ import {
 } from './execution-events.js';
 import { taskFactSchemas } from './agent-task-events.js';
 import {
+  contextCompactedPayloadSchema,
+  contextCompactionFailedPayloadSchema,
+} from './context-compaction-events.js';
+import {
   fileWriteIntentPayloadSchema,
   fileWritePayloadSchema,
   fileUndoStartedPayloadSchema,
@@ -268,6 +272,11 @@ export const sessionEventPayloadSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('prompt.sections-applied'),
     payload: promptSectionsAppliedPayloadSchema,
+  }),
+  z.object({ type: z.literal('context.compacted'), payload: contextCompactedPayloadSchema }),
+  z.object({
+    type: z.literal('context.compaction-failed'),
+    payload: contextCompactionFailedPayloadSchema,
   }),
 ]);
 
@@ -572,6 +581,22 @@ const persistedEventSchemas = [
     occurredAt: z.iso.datetime(),
     type: z.literal('prompt.sections-applied'),
     payload: promptSectionsAppliedPayloadSchema,
+  }),
+  z.object({
+    eventId: nonEmptyStringSchema,
+    sessionId: nonEmptyStringSchema,
+    sequence: positiveSequenceSchema,
+    occurredAt: z.iso.datetime(),
+    type: z.literal('context.compacted'),
+    payload: contextCompactedPayloadSchema,
+  }),
+  z.object({
+    eventId: nonEmptyStringSchema,
+    sessionId: nonEmptyStringSchema,
+    sequence: positiveSequenceSchema,
+    occurredAt: z.iso.datetime(),
+    type: z.literal('context.compaction-failed'),
+    payload: contextCompactionFailedPayloadSchema,
   }),
 ] as const;
 

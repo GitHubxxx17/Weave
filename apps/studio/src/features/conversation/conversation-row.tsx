@@ -5,6 +5,7 @@ import { FileAttachmentSummaries } from '../file-context/file-attachments.js';
 import { TurnFileReview } from '../file-undo/turn-file-review.js';
 import type { TurnFileReviewStore } from '../file-undo/turn-file-review-store.js';
 import { SkillHistory } from '../skills/skill-history.js';
+import { CompactingStatus, CompactionDivider } from './compaction-divider.js';
 import { MarkdownMessage } from './markdown-message.js';
 import { MessageFooter } from './message-footer.js';
 import { ToolStep } from './tool-step.js';
@@ -101,6 +102,10 @@ export const ConversationRow = memo(function ConversationRow({
   );
   return (
     <div className="timeline-content">
+      {row.compactedBefore === undefined ? null : (
+        <CompactionDivider compaction={row.compactedBefore} />
+      )}
+      {streaming && row.compacting === true ? <CompactingStatus /> : null}
       <div className="message-meta">
         {row.role === 'assistant' ? (
           <span className="message-avatar" aria-hidden="true">

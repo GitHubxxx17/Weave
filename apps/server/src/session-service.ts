@@ -52,12 +52,17 @@ export interface SessionSummary {
 export interface SessionDetail extends SessionSummary {
   readonly messages: readonly SessionMessage[];
   readonly turns: readonly SessionTurnSummary[];
+  /** Model-summary compactions in event order; the last one is in effect. */
+  readonly compactions: readonly SessionCompactionSummary[];
   readonly taskOrigin?: {
     readonly taskId: string;
     readonly rootSessionId: string;
     readonly parentSessionId: string;
   };
 }
+
+/** A `context.compacted` fact as Studio shows it: divider, summary text and token counts. */
+export type SessionCompactionSummary = SessionProjection['compactions'][number];
 
 /** A durable message with the metadata needed by Studio timelines. */
 export type SessionMessage = ProjectedSessionMessage['message'] & {
@@ -179,6 +184,7 @@ function detailFor(sessionId: string, projection: SessionProjection): SessionDet
       ...(item.fileAttachments === undefined ? {} : { fileAttachments: item.fileAttachments }),
     })),
     turns: projection.turns.map(turnSummaryFor),
+    compactions: projection.compactions,
   };
 }
 

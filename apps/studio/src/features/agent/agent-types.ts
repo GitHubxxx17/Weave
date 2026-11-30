@@ -100,7 +100,39 @@ export type AgentRuntimeEvent =
       readonly provider: string;
       readonly model: string;
     }
-  | { readonly type: 'plan'; readonly plan: AgentPlan };
+  | { readonly type: 'plan'; readonly plan: AgentPlan }
+  | { readonly type: 'context-compacting'; readonly trigger: CompactionTrigger }
+  | {
+      readonly type: 'context-compacted';
+      readonly compaction: {
+        readonly compactionId: string;
+        readonly trigger: CompactionTrigger;
+        readonly coveredThroughMessageId: string;
+        readonly coveredThroughSequence: number;
+        readonly provider: string;
+        readonly model: string;
+        readonly tokensBefore: number;
+        readonly tokensAfter: number;
+        readonly usage?:
+          | {
+              readonly inputTokens?: number | undefined;
+              readonly outputTokens?: number | undefined;
+              readonly totalTokens?: number | undefined;
+              readonly cacheReadTokens?: number | undefined;
+              readonly cacheWriteTokens?: number | undefined;
+              readonly reasoningTokens?: number | undefined;
+            }
+          | undefined;
+      };
+    }
+  | {
+      readonly type: 'context-compact-failed';
+      readonly trigger: CompactionTrigger;
+      readonly reason: string;
+    };
+
+export type CompactionTrigger = 'auto' | 'overflow' | 'manual';
+const compactionTriggerSchema = z.enum(['auto', 'overflow', 'manual']);
 
 /** Validates the browser-facing request before serializing it for fetch. */
 export const agentRunRequestSchema: z.ZodType<AgentRunRequestInput> = z
@@ -158,6 +190,35 @@ export const agentRuntimeEventSchema: z.ZodType<AgentRuntimeEvent> = z.discrimin
     model: nonEmptyStringSchema,
   }),
   z.object({ type: z.literal('plan'), plan: planSchema }),
+  z.object({ type: z.literal('context-compacting'), trigger: compactionTriggerSchema }),
+  z.object({
+    type: z.literal('context-compacted'),
+    compaction: z.object({
+      compactionId: nonEmptyStringSchema,
+      trigger: compactionTriggerSchema,
+      coveredThroughMessageId: nonEmptyStringSchema,
+      coveredThroughSequence: z.number().int().nonnegative(),
+      provider: nonEmptyStringSchema,
+      model: nonEmptyStringSchema,
+      tokensBefore: z.number().int().nonnegative(),
+      tokensAfter: z.number().int().nonnegative(),
+      usage: z
+        .object({
+          inputTokens: z.number().int().nonnegative().optional(),
+          outputTokens: z.number().int().nonnegative().optional(),
+          totalTokens: z.number().int().nonnegative().optional(),
+          cacheReadTokens: z.number().int().nonnegative().optional(),
+          cacheWriteTokens: z.number().int().nonnegative().optional(),
+          reasoningTokens: z.number().int().nonnegative().optional(),
+        })
+        .optional(),
+    }),
+  }),
+  z.object({
+    type: z.literal('context-compact-failed'),
+    trigger: compactionTriggerSchema,
+    reason: nonEmptyStringSchema,
+  }),
 ]);
 
 /** Shape of an error event emitted after the SSE stream has started. */

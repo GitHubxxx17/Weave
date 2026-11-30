@@ -38,6 +38,47 @@ function compositionBar(breakdown: ContextBreakdown): ReactElement {
   );
 }
 
+const compactionTriggerLabel = {
+  auto: '自动',
+  overflow: '溢出后',
+  manual: '手动',
+} as const;
+
+/** The latest model-summary compaction: when it ran and how much history shrank. */
+function compactionSection(props: PanelContext): ReactElement | null {
+  const latest = props.compactions?.at(-1);
+  if (latest === undefined) return null;
+  return (
+    <section className="overview-block" aria-label="上下文压缩">
+      <div className="overview-block-heading">
+        <h3>上下文压缩</h3>
+        <span className="activity-state">共 {props.compactions?.length ?? 0} 次</span>
+      </div>
+      <dl className="usage-stats">
+        <div>
+          <dt>最近一次</dt>
+          <dd>{props.formatTime(latest.occurredAt)}</dd>
+        </div>
+        <div>
+          <dt>方式</dt>
+          <dd>{compactionTriggerLabel[latest.trigger]}</dd>
+        </div>
+        <div>
+          <dt>压缩前</dt>
+          <dd>{formatTokens(latest.tokensBefore)}</dd>
+        </div>
+        <div>
+          <dt>压缩后</dt>
+          <dd>{formatTokens(latest.tokensAfter)}</dd>
+        </div>
+      </dl>
+      <p className="activity-hint">
+        对话历史估算（不含系统提示词与工具定义）；更早的原文仍保留在会话中。
+      </p>
+    </section>
+  );
+}
+
 /**
  * Shows how the current send window is composed, in the spirit of the Kiro and
  * Codex context meters. It reads the deterministic breakdown Weave computes
@@ -72,6 +113,7 @@ export function ContextPanel(props: PanelContext): ReactElement {
           </div>
           <p className="activity-hint">发送第一条消息后，会在这里显示本次请求的上下文构成。</p>
         </section>
+        {compactionSection(props)}
       </div>
     );
   }
@@ -127,6 +169,8 @@ export function ContextPanel(props: PanelContext): ReactElement {
           </p>
         ) : null}
       </section>
+
+      {compactionSection(props)}
 
       <section className="overview-block" aria-label="发送构成">
         <div className="overview-block-heading">

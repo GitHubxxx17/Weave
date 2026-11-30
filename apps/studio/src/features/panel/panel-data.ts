@@ -2,6 +2,7 @@ import type {
   AgentPlan,
   ContextBreakdown,
   ContextCategories,
+  SessionCompaction,
   TurnSummary,
   TurnUsage,
 } from '../workspace/workspace-types.js';
@@ -37,6 +38,8 @@ export interface PanelContext {
   readonly projectId: string | undefined;
   readonly modelLabel: string;
   readonly turns: readonly TurnSummary[];
+  /** Model-summary compactions of the active Session, oldest first. */
+  readonly compactions?: readonly SessionCompaction[] | undefined;
   readonly messages: readonly OverviewMessage[];
   readonly errorMessage: string | null;
   readonly formatTime: (occurredAt: string) => string;

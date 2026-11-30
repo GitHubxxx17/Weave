@@ -70,6 +70,7 @@ export function UsagePanel(props: PanelContext): ReactElement {
   const totals = sumUsage(props.turns.map((turn) => turn.usage));
   const composition = usageComposition(totals);
   const hitRate = cacheHitRate(totals);
+  const compactionUsage = sumUsage((props.compactions ?? []).map((item) => item.usage));
   const stepCount = props.turns.reduce((sum, turn) => sum + turn.modelSteps.length, 0);
   const toolCount = props.turns.reduce((sum, turn) => sum + turn.toolCalls, 0);
   const points = trendPoints(props.turns, granularity);
@@ -102,6 +103,19 @@ export function UsagePanel(props: PanelContext): ReactElement {
           </div>
         </dl>
       </section>
+
+      {compactionUsage === undefined ? null : (
+        <section className="overview-block" aria-label="压缩用量">
+          <div className="overview-block-heading">
+            <h3>压缩用量</h3>
+            <span className="activity-state">{props.compactions?.length ?? 0} 次摘要</span>
+          </div>
+          <p className="activity-hint">
+            上下文压缩调用模型生成摘要，输入 {formatTokens(compactionUsage.inputTokens ?? 0)}、输出{' '}
+            {formatTokens(compactionUsage.outputTokens ?? 0)} tokens；单独统计，未计入上方各轮用量。
+          </p>
+        </section>
+      )}
 
       <section className="overview-block" aria-label="用量构成">
         <div className="overview-block-heading">

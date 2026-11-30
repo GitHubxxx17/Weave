@@ -287,6 +287,28 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
     const approvalsStream = await fetch(`${base}/approvals/stream`);
     const approvalFrames = await readFrames(approvalsStream, 1);
     const tasks = await getJson(`/sessions/${parent.id}/tasks`);
+    // A model summary of the first message, so the fixture covers `compactions`.
+    const firstMessage = (await store.read(parent.id)).find(
+      (event) => event.type === 'message.created',
+    );
+    if (firstMessage?.type !== 'message.created') throw new Error('Missing first message');
+    await store.append(parent.id, [
+      {
+        type: 'context.compacted',
+        payload: {
+          compactionId: 'compaction-contract',
+          trigger: 'auto',
+          summary: '用户要求委派一次审查。',
+          coveredThroughMessageId: firstMessage.payload.messageId,
+          coveredThroughSequence: firstMessage.sequence,
+          provider: 'contract',
+          model: 'contract',
+          tokensBefore: 6000,
+          tokensAfter: 800,
+          usage: { inputTokens: 500, outputTokens: 30 },
+        },
+      },
+    ]);
 
     // Second Session: one active (blocked at the provider) and two queued entries.
     const second = (await (await post(`/projects/${project.id}/sessions`, {})).json()) as {
