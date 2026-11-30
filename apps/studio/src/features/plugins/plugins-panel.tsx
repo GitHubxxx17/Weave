@@ -185,6 +185,7 @@ function PluginItem({
   const revoke = trusted && ['changed', 'loaded', 'disabled', 'failed'].includes(plugin.state);
   const enable = trusted && plugin.state === 'disabled' && local?.digest === local.trusted?.digest;
   const pendingHooks = plugin.pendingHooks ?? [];
+  const shadowedCommands = plugin.shadowedCommands ?? [];
   const confirmHooks =
     manageable &&
     pendingHooks.length > 0 &&
@@ -298,6 +299,13 @@ function PluginItem({
               已有回合仍可使用先前加载的版本；上方状态表示当前发现的插件。默认决定从下一回合起生效。
             </p>
           ) : null}
+          {shadowedCommands.length === 0 ? null : (
+            <p className="plugin-note" role="note">
+              命令 {shadowedCommands.map((name) => `/${name}`).join('、')}{' '}
+              与内置命令重名，只能用限定名调用：
+              {shadowedCommands.map((name) => `/${plugin.id}:${name}`).join('、')}
+            </p>
+          )}
           {pendingHooks.length === 0 ? null : (
             <section className="plugin-contributions" aria-label="待确认的钩子">
               <h5>该插件订阅了未声明的高风险钩子：{pendingHooks.join('、')}</h5>

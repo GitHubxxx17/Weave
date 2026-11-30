@@ -96,6 +96,8 @@ export const pluginListItemSchema = z
     permissions: nameListSchema.optional(),
     /** High-risk hooks subscribed without declaration; inactive until the user confirms. */
     pendingHooks: nameListSchema.optional(),
+    /** Commands whose names a built-in command reserves; only `/<id>:<name>` reaches them. */
+    shadowedCommands: nameListSchema.optional(),
     error: pluginIssueSchema.optional(),
     local: localPluginMetadataSchema.optional(),
     /** Actual contributions, independent of the desired and retained manifests. */

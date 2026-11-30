@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   commandArgumentsPlaceholder,
+  commandNamePattern,
   pluginCommandSchema,
+  qualifyCommandName,
   type PluginCommand,
 } from '../src/commands.js';
 import { createPluginKernel, definePlugin, type KernelPlugin } from '../src/kernel.js';
@@ -196,5 +198,15 @@ describe('weave.commands extension point', () => {
         kernel.extensions.collect(commandsExtensionPoint, { addCommand: () => undefined }),
       ),
     ).toMatchObject({ code: 'plugin-invalid-definition' });
+  });
+});
+
+describe('qualifyCommandName', () => {
+  it('joins the plugin id and the command name with a colon', () => {
+    expect(qualifyCommandName('review-kit', 'inspect')).toBe('review-kit:inspect');
+  });
+
+  it('cannot be mistaken for a bare name, which never holds a colon', () => {
+    expect(commandNamePattern.test(qualifyCommandName('review-kit', 'inspect'))).toBe(false);
   });
 });

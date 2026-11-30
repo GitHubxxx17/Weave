@@ -84,7 +84,12 @@ describe('Server generation assembly', () => {
       expect(getServerGeneration(runtime)).toBe(candidate);
       expect(runtime.serverHost.toolRegistry.get('next')).toBeDefined();
       expect(runtime.serverHost.providerRegistry.get('next')).toBeDefined();
-      expect(listServerCommands(runtime).map(({ name }) => name)).toEqual(['review', 'next']);
+      expect(listServerCommands(runtime).map(({ name }) => name)).toEqual([
+        'compact',
+        'status',
+        'review',
+        'next',
+      ]);
       expect(listServerPlugins(runtime).some(({ id }) => id === 'next')).toBe(true);
 
       let retired = false;
@@ -116,7 +121,12 @@ describe('Server generation assembly', () => {
       expect(runtime.serverHost.providerRegistry.get('second')).toBeUndefined();
       expect(runtime.serverHost.hostProviderRegistry.get('first')).toBeUndefined();
       expect(runtime.serverHost.toolRegistry.get('second')).toBeUndefined();
-      expect(listServerCommands(runtime).map((c) => c.name)).toEqual(['review', 'first']);
+      expect(listServerCommands(runtime).map((c) => c.name)).toEqual([
+        'compact',
+        'status',
+        'review',
+        'first',
+      ]);
       expect(listServerPlugins(runtime).some((p) => p.id === 'second')).toBe(false);
       await replaceServerGeneration(runtime, candidate);
       expect(getServerGeneration(runtime)).toBe(candidate);
@@ -127,7 +137,12 @@ describe('Server generation assembly', () => {
       expect(runtime.serverHost.toolRegistry.get('second')).toBeDefined();
       expect(runtime.serverHost.providerRegistry.get('first')).toBeUndefined();
       expect(runtime.serverHost.providerRegistry.get('second')).toBeDefined();
-      expect(listServerCommands(runtime).map((c) => c.name)).toEqual(['review', 'second']);
+      expect(listServerCommands(runtime).map((c) => c.name)).toEqual([
+        'compact',
+        'status',
+        'review',
+        'second',
+      ]);
     } finally {
       await disposeServerPlugins(runtime);
       await runtime.stop();

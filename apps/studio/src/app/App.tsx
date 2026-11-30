@@ -367,7 +367,8 @@ function StudioApp(): ReactElement {
     setDraft: setMessageInput,
     inputRef: messageInputRef,
     onSelect: composerDraft.resetLiteral,
-    onBuiltin: builtinCommands.run,
+    actions: builtinCommands.actions,
+    onNotice: setNotice,
   });
   const pluginPanels = usePluginPanels(pluginStore, composerDraft.invalidatePanel);
   const sessionSkills = useSessionSkills(

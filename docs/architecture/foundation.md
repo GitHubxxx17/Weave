@@ -880,6 +880,16 @@ the working tree with `git_status` and `git_diff` and review correctness,
 security, maintainability and tests. Design:
 `docs/superpowers/specs/2026-11-30-review-command-design.md`.
 
+`GET /commands` is the one list of slash commands. Each entry has `source`
+(`builtin`, `plugin`, reserved `mcp`), `kind` (`prompt`, or `action` that Studio
+runs itself: `/compact`, `/status`) and a `qualifiedName`
+(`<pluginId>:<name>` for plugins). Built-in names are reserved: a plugin command
+with such a name or a name another plugin uses still loads and is reachable by
+its qualified name; a bare name resolves to the built-in first, then to the only
+plugin command of that name, and several plugins sharing it ask the user to
+choose. Plugin assembly no longer fails on a repeated command name. Design:
+`docs/superpowers/specs/2026-11-30-unify-slash-commands-design.md`.
+
 `ToolApprovalRequirement.summarize(input, context)` may be asynchronous and
 receives the execution context, so protected tools can validate their input and
 build the summary from the filesystem before the Approval exists; an error

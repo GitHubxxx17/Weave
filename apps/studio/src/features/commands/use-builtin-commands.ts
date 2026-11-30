@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { createMemoryClient } from '../memory/client.js';
 import type { MemoryAccessLevel } from '../memory/types.js';
 import { formatTokens } from '../conversation/turn-stats.js';
-import type { BuiltinCommand } from './builtin-commands.js';
+import type { CommandActions } from './command-actions.js';
 import { CommandApiError } from './command-api.js';
 import { compactSession } from './compact-api.js';
 import { buildStatusRows, type StatusCardInput, type StatusRow } from './status-card.js';
@@ -25,7 +25,8 @@ export interface BuiltinCommandsOptions {
 }
 
 export interface BuiltinCommands {
-  run(command: BuiltinCommand, args: string): void;
+  /** The functions the built-in actions run; the Server lists which actions exist. */
+  readonly actions: CommandActions;
   /** The status card of one Session, or undefined when none is open. */
   statusFor(sessionId: string): readonly StatusRow[] | undefined;
   closeStatus(): void;
@@ -51,7 +52,7 @@ async function readMemoryAccess(projectId: string): Promise<string> {
 }
 
 /**
- * Studio-handled slash commands. `/compact` asks the Server to summarize older
+ * Studio-handled slash command actions. `/compact` asks the Server to summarize older
  * history; `/status` shows a local card. Neither is sent to the model.
  */
 export function useBuiltinCommands(options: BuiltinCommandsOptions): BuiltinCommands {
@@ -119,9 +120,9 @@ export function useBuiltinCommands(options: BuiltinCommandsOptions): BuiltinComm
   }
 
   return {
-    run(command) {
-      if (command.name === 'compact') void compact();
-      else if (command.name === 'status') void showStatus();
+    actions: {
+      compact: () => void compact(),
+      status: () => void showStatus(),
     },
     statusFor: (sessionId) => (status?.sessionId === sessionId ? status.rows : undefined),
     closeStatus: () => {

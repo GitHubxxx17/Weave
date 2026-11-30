@@ -63,9 +63,9 @@ describe('Server plugin ownership boundary', () => {
     }
   });
 
-  it('lists only the accepted command owner after another contributor catches a duplicate', async () => {
+  it('lists each owner of a command name two plugins share', async () => {
     const store = createInMemorySessionEventStore();
-    const contributor = (id: string, catchDuplicate: boolean) =>
+    const contributor = (id: string) =>
       definePlugin({
         manifest: {
           id,
@@ -78,25 +78,18 @@ describe('Server plugin ownership boundary', () => {
         },
         setup(env) {
           env.contribute(commandsExtensionPoint, (api) => {
-            try {
-              api.addCommand({ name: 'report', title: id, prompt: `Report for ${id}` });
-            } catch (error: unknown) {
-              if (!catchDuplicate) throw error;
-            }
+            api.addCommand({ name: 'report', title: id, prompt: `Report for ${id}` });
           });
         },
       });
-    const assembled = await assemble(
-      [contributor('first', false), contributor('second', true)],
-      store,
-    );
+    const assembled = await assemble([contributor('first'), contributor('second')], store);
     try {
-      expect(assembled.commands).toEqual([
-        expect.objectContaining({ name: 'review', pluginId: 'builtin-commands' }),
-        { name: 'report', title: 'first', prompt: 'Report for first', pluginId: 'first' },
+      expect(assembled.commands.filter((command) => command.name === 'report')).toEqual([
+        expect.objectContaining({ qualifiedName: 'first:report', prompt: 'Report for first' }),
+        expect.objectContaining({ qualifiedName: 'second:report', prompt: 'Report for second' }),
       ]);
       expect(assembled.plugins.find((plugin) => plugin.id === 'second')?.provides.commands).toEqual(
-        [],
+        ['report'],
       );
     } finally {
       await assembled.kernel.dispose();
