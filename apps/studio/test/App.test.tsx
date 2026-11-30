@@ -718,14 +718,31 @@ describe('Content search in the sidebar', () => {
 
   it('opens the session of a hit, reveals the message and flashes it', async () => {
     serveSearch([hit(sessionIds.foundation, 'Foundation 设计')]);
-    await renderApp();
-    await typeQuery('历史');
-    const group = await screen.findByLabelText('内容匹配');
-    fireEvent.click(within(group).getByRole('button', { name: /打开会话 Foundation 设计/ }));
-    await waitFor(() => {
-      const row = document.querySelector('[data-message-id].search-hit-flash');
-      expect(row?.textContent).toContain('历史项目回答');
+    // The flash is removed again after its animation, so record the class change itself.
+    const flashed: Element[] = [];
+    const add = DOMTokenList.prototype.add;
+    const spy = vi.spyOn(DOMTokenList.prototype, 'add').mockImplementation(function (
+      this: DOMTokenList,
+      ...tokens: string[]
+    ) {
+      if (tokens.includes('search-hit-flash')) {
+        const owner = [...document.querySelectorAll('[data-message-id]')].find(
+          (row) => row.classList === this,
+        );
+        if (owner !== undefined) flashed.push(owner);
+      }
+      add.apply(this, tokens);
     });
+    try {
+      await renderApp();
+      await typeQuery('历史');
+      const group = await screen.findByLabelText('内容匹配');
+      fireEvent.click(within(group).getByRole('button', { name: /打开会话 Foundation 设计/ }));
+      await waitFor(() => expect(flashed).toHaveLength(1), { timeout: 8000 });
+      expect(flashed[0]!.textContent).toContain('历史项目回答');
+    } finally {
+      spy.mockRestore();
+    }
     expect(fetchMock).toHaveBeenCalledWith(
       `/sessions/${sessionIds.foundation}`,
       expect.objectContaining({ method: 'GET' }),
