@@ -42,6 +42,44 @@ describe('live turn projector', () => {
     expect(after.turnById).toBe(before.turnById);
     expect(p.getProjection()).toBe(after);
   });
+  it('splits the reply around a message inserted into the Turn', () => {
+    const p = createLiveTurnProjector(owner, initial);
+    p.append({ type: 'tool-call', toolCall: { id: 'x', name: 'read', arguments: '{}' } });
+    p.append({ type: 'text-delta', text: 'before' });
+    p.append({
+      type: 'message-inserted',
+      executionId: 'i',
+      userMessageId: 'ui',
+      text: 'also this',
+      imageCount: 0,
+    });
+    p.append({ type: 'tool-call', toolCall: { id: 'y', name: 'read', arguments: '{}' } });
+    p.append({ type: 'text-delta', text: 'after' });
+    // A replayed event never duplicates the row.
+    p.append({
+      type: 'message-inserted',
+      executionId: 'i',
+      userMessageId: 'ui',
+      text: 'also this',
+      imageCount: 0,
+    });
+    const view = p.getProjection();
+    expect(view.rowIds).toEqual(['u', 't', 'ui', 't:ui']);
+    expect(view.rowsById.get('ui')).toMatchObject({
+      role: 'user',
+      text: 'also this',
+      delivery: 'insert',
+      turnId: 't',
+    });
+    expect(view.rowsById.get('t')).toMatchObject({ text: 'before' });
+    expect(view.rowsById.get('t')?.tools.map((tool) => tool.toolCallId)).toEqual(['x']);
+    expect(view.rowsById.get('t:ui')).toMatchObject({ text: 'after' });
+    expect(view.rowsById.get('t:ui')?.tools.map((tool) => tool.toolCallId)).toEqual(['y']);
+    expect(view.latestAssistantId).toBe('t:ui');
+    expect(view.lastReplyIdByTurn.get('t')).toBe('t:ui');
+    expect(view.userByTurn.get('t')?.id).toBe('u');
+    expect(view.toolOwnerByKey.get(JSON.stringify(['s', 't', 'y']))).toBe('t:ui');
+  });
   it('reduces 1000 interleaved deltas, tools and usage in arrival order without replay', () => {
     const events: AgentRuntimeEvent[] = [];
     for (let i = 0; i < 1000; i++) {

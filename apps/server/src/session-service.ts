@@ -72,6 +72,8 @@ export type SessionMessage = ProjectedSessionMessage['message'] & {
   /** Exact Turn association, including linked user messages in new logs. */
   readonly turnId?: string;
   readonly fileAttachments?: readonly FileAttachmentSummary[];
+  /** `insert`: joined an already running Turn at a step boundary. */
+  readonly delivery?: 'insert';
 };
 
 /** Per-Turn timing, attribution, and token usage summed over its model steps. */
@@ -184,6 +186,7 @@ function detailFor(sessionId: string, projection: SessionProjection): SessionDet
       occurredAt: item.occurredAt,
       ...(item.turnId === undefined ? {} : { turnId: item.turnId }),
       ...(item.fileAttachments === undefined ? {} : { fileAttachments: item.fileAttachments }),
+      ...(item.delivery === undefined ? {} : { delivery: item.delivery }),
     })),
     turns: projection.turns.map(turnSummaryFor),
     compactions: projection.compactions,

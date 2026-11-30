@@ -285,7 +285,15 @@ describe('Composer', () => {
       screen
         .getAllByRole('menuitem')
         .map((item) => item.getAttribute('aria-label') ?? item.textContent),
-    ).toEqual(['添加图片', '添加项目文件', '当前文件', 'Git 变更', '项目目录', '选择技能']);
+    ).toEqual([
+      '添加图片',
+      '添加项目文件',
+      '当前文件',
+      'Git 变更',
+      '项目目录',
+      expect.stringContaining('添加 MCP 资源'),
+      '选择技能',
+    ]);
     expect(menu.textContent).toContain('也可粘贴');
     expect(menu.textContent).toContain('输入 @');
 

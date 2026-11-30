@@ -447,6 +447,7 @@ function StudioApp(): ReactElement {
     submitMessage,
     handleSubmit,
     handleMessageKeyDown,
+    insertMessage,
     copyQueuedMessage,
     applyQueuedCopy,
   } = useMessageSubmission({
@@ -1148,6 +1149,7 @@ function StudioApp(): ReactElement {
           setIsActivityPanelOpen={setIsActivityPanelOpen}
           handleSubmit={handleSubmit}
           handleMessageKeyDown={handleMessageKeyDown}
+          insertMessage={insertMessage}
           cancelRun={cancelRun}
           copyQueuedMessage={copyQueuedMessage}
         />

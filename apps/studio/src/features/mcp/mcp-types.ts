@@ -171,6 +171,24 @@ export const mcpToolMetadataSchema = z
   })
   .readonly();
 export type McpToolMetadata = z.infer<typeof mcpToolMetadataSchema>;
+export const mcpResourceMetadataSchema = z
+  .object({
+    uri: z.string(),
+    name: z.string(),
+    description: z.string().optional(),
+    mimeType: z.string().optional(),
+    size: z.number().int().nonnegative().optional(),
+  })
+  .readonly();
+export type McpResourceMetadata = z.infer<typeof mcpResourceMetadataSchema>;
+export const mcpResourceTemplateMetadataSchema = z
+  .object({
+    uriTemplate: z.string(),
+    name: z.string(),
+    description: z.string().optional(),
+    mimeType: z.string().optional(),
+  })
+  .readonly();
 export const mcpServerRecordSchema = z
   .object({
     config: mcpServerConfigSchema,
@@ -191,6 +209,8 @@ export const mcpServerRecordSchema = z
     active: mcpGenerationBindingSchema.optional(),
     drainingGenerations: z.array(mcpGenerationBindingSchema).max(32).readonly(),
     tools: z.array(mcpToolMetadataSchema).max(64).readonly(),
+    resources: z.array(mcpResourceMetadataSchema).max(256).readonly().optional(),
+    resourceTemplates: z.array(mcpResourceTemplateMetadataSchema).max(64).readonly().optional(),
     issue: mcpIssueSchema.optional(),
   })
   .readonly();

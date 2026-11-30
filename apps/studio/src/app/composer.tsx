@@ -6,6 +6,7 @@ import {
   FolderOpen,
   GitBranch,
   ImagePlus,
+  ListEnd,
   Plus,
   SendHorizontal,
   Sparkles,
@@ -31,6 +32,7 @@ import {
   commandPickerListId,
 } from '../features/commands/command-picker-list.js';
 import type { useCommandPicker } from '../features/commands/use-command-picker.js';
+import { McpResourceMenuItem } from '../features/mcp/mcp-resource-picker.js';
 import type { useComposerDraft } from '../features/composer/use-composer-draft.js';
 import { ConnectedContextMeter } from '../features/conversation/connected-conversation-panels.js';
 import type { createConversationStore } from '../features/conversation/conversation-store.js';
@@ -117,6 +119,8 @@ export type ComposerProps = {
   readonly handleMessageKeyDown: (event: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
   readonly cancelRun: () => void;
   readonly copyQueuedMessage: (executionId: string) => Promise<void>;
+  /** Sends the draft into the running turn at its next step boundary. */
+  readonly insertMessage: () => void;
 };
 
 /** The message form: queue, approvals, text box, attachments, tools and send. */
@@ -169,6 +173,7 @@ export function Composer({
   setIsActivityPanelOpen,
   handleSubmit,
   handleMessageKeyDown,
+  insertMessage,
   cancelRun,
   copyQueuedMessage,
 }: ComposerProps): ReactElement {
@@ -481,6 +486,14 @@ export function Composer({
                           <Check className="menu-check" aria-hidden="true" />
                         ) : null}
                       </button>
+                      <McpResourceMenuItem
+                        contexts={composerDraft.draft.contexts}
+                        disabled={activeProjectId === ''}
+                        onAdd={(context) => {
+                          composerDraft.addContext(composerDraft.owner, context);
+                          setOpenMenu(null);
+                        }}
+                      />
                     </div>
                     <div className="menu-divider" role="separator" />
                     <button
@@ -669,6 +682,30 @@ export function Composer({
                   title="停止本轮及派生任务"
                 >
                   <Square aria-hidden="true" />
+                </button>
+              ) : null}
+              {status === 'streaming' ? (
+                <button
+                  className="send-button send-button-insert"
+                  type="button"
+                  onClick={insertMessage}
+                  disabled={
+                    admitting[activeSessionId] ||
+                    sessionSkills.draft.selected.length > 0 ||
+                    (messageInput.trim() === '' &&
+                      pendingImages.length === 0 &&
+                      composerDraft.draft.files.length === 0)
+                  }
+                  aria-label="插入当前一轮"
+                  aria-keyshortcuts="Alt+Enter"
+                  title={
+                    sessionSkills.draft.selected.length > 0
+                      ? '插入暂不支持技能，请移除技能或选择加入队列'
+                      : '插入：当前步骤结束后交给 Agent；排队：这一轮结束后再发（⌥Enter 插入，Enter 排队）'
+                  }
+                >
+                  <ListEnd aria-hidden="true" />
+                  <span>插入</span>
                 </button>
               ) : null}
               <button

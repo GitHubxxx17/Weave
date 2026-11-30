@@ -30,6 +30,7 @@ const view = (sessionId = 's', sequence = 4): AgentExecutionQueueSnapshot => ({
     createdAt: '2026-11-23T00:00:00.000Z',
     status: 'queued',
     cursor: `epoch:${executionId}:0`,
+    delivery: 'queue',
     preview: executionId,
     provider: 'p',
     model: 'm',

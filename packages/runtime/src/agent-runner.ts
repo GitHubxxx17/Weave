@@ -1400,6 +1400,15 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
               }
             }
 
+            // Step boundary: the reply and its tools are done and no model call
+            // is in flight, so the host may add one queued message to this Turn.
+            // Skip it when the next iteration would only end at the step limit.
+            if (validRequest.stepBoundary !== undefined && modelSteps < runMaxSteps) {
+              signal.throwIfAborted();
+              const inserted = await validRequest.stepBoundary(signal);
+              if (inserted !== undefined) emit({ type: 'message-inserted', ...inserted });
+            }
+
             loadedHistory = await loadModelHistory();
             projectedSession = loadedHistory.session;
             messages = loadedHistory.messages;

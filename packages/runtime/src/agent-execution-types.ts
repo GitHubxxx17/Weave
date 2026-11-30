@@ -42,6 +42,11 @@ export const agentExecutionLaunchSchema = z
   .object({
     requestId: z.string().min(1).max(240),
     input: agentExecutionInputSchema,
+    /**
+     * `insert`: while another execution runs, hand this message to it at its
+     * next step boundary. Otherwise the message waits in the queue as usual.
+     */
+    delivery: z.enum(['queue', 'insert']).optional(),
   })
   .strict();
 export type AgentExecutionLaunch = z.infer<typeof agentExecutionLaunchSchema>;
@@ -106,6 +111,8 @@ const queueRevisionSchema = z.number().int().nonnegative().safe();
 const boundedLabelSchema = z.string().refine((value) => Array.from(value).length <= 240);
 export const agentExecutionQueueEntrySchema = agentExecutionSummarySchema
   .extend({
+    /** `insert`: waiting for the running execution's next step boundary; otherwise `queue`. */
+    delivery: z.enum(['queue', 'insert']),
     preview: boundedLabelSchema,
     provider: boundedLabelSchema,
     model: boundedLabelSchema,
@@ -247,6 +254,7 @@ export type AgentExecutionErrorCode =
   | 'execution-file-capture-failed'
   | 'execution-context-unavailable'
   | 'execution-context-git-unavailable'
+  | 'execution-context-mcp-unavailable'
   | 'execution-context-capture-failed'
   | 'execution-invalid-input';
 export class AgentExecutionError extends Error {

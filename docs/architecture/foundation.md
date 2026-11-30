@@ -330,6 +330,16 @@ server restart interrupts all unfinished entries without replaying tools. Studio
 separates admission from observation and reconciles exact Turns while the next
 execution is already live. Tool Pipeline and plugin authority remain unchanged.
 
+A queued message may instead be marked `insert`
+([design](../superpowers/specs/2026-11-30-insert-into-running-turn-design.md)).
+At a step boundary of the execution it was queued behind, after the reply and its
+tool calls have finished and before the next model call, the Runner asks the
+service to move the earliest such message into the running Turn. The user
+message and an `execution.finished` fact (`reason: inserted`, `insertedInto`)
+are one append, so a message is either still queued or delivered. If that
+execution ends first the message stays an ordinary queued item. Insert messages
+cannot request skills.
+
 The Studio history page reads `GET /executions`, a read-only, cursor-paged timeline of
 accepted executions across Projects (see the
 [history page design](../superpowers/specs/2026-11-30-studio-history-page-design.md)).
@@ -1088,6 +1098,10 @@ address must be `https://` (loopback hosts may use `http://`), redirects are not
 followed, and header values come from host environment references whose hashes
 are bound into the trust digest; see the
 [Streamable HTTP design](../superpowers/specs/2026-11-30-mcp-streamable-http-design.md).
+MCP resources are listed per connected service and can be attached to a message as a
+frozen, untrusted `mcp-resource` context or read by the Agent through
+`read_mcp_resource` under the same high-risk approval as MCP tools; see the
+[MCP resources design](../superpowers/specs/2026-11-30-mcp-resources-design.md).
 All MCP tools use the
 shared Pipeline with explicit high-risk approval metadata. Stages 5.1a–5.3 are
 merged; the verified Studio implementation is delivered through

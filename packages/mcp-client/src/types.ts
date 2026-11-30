@@ -31,6 +31,16 @@ export interface McpConnection {
     input: Readonly<Record<string, unknown>>,
     options: { readonly signal: AbortSignal },
   ): Promise<McpCallResult>;
+  /** Resources listed by the service; empty when it does not offer any. */
+  readonly resources?: readonly McpResourceSnapshot[];
+  readonly resourceTemplates?: readonly McpResourceTemplateSnapshot[];
+  /** Reads one resource; binary content is reported by size only. */
+  readResource?(
+    uri: string,
+    options: { readonly signal: AbortSignal },
+  ): Promise<readonly McpResourceContent[]>;
+  /** Re-lists resources, for example after a list-changed notification. */
+  refreshResources?(options: { readonly signal: AbortSignal }): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -43,6 +53,8 @@ export interface ConnectMcpOptions {
   readonly signal: AbortSignal;
   readonly onStale?: () => void;
   readonly onClosed?: () => void;
+  /** Called after the resource list was refreshed because the service reported a change. */
+  readonly onResourcesChanged?: () => void;
   /** Per-call timeout in milliseconds, 1 s to 10 min. Defaults to 120 s. */
   readonly callTimeoutMs?: number;
 }
@@ -55,6 +67,38 @@ export interface ConnectMcpHttpOptions {
   readonly signal: AbortSignal;
   readonly onStale?: () => void;
   readonly onClosed?: () => void;
+  /** Called after the resource list was refreshed because the service reported a change. */
+  readonly onResourcesChanged?: () => void;
   /** Per-call timeout in milliseconds, 1 s to 10 min. Defaults to 120 s. */
   readonly callTimeoutMs?: number;
 }
+
+export interface McpResourceSnapshot {
+  readonly uri: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly mimeType?: string;
+  readonly size?: number;
+}
+
+export interface McpResourceTemplateSnapshot {
+  readonly uriTemplate: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly mimeType?: string;
+}
+
+/** One content item of `resources/read`; binary payloads keep only their size. */
+export type McpResourceContent =
+  | {
+      readonly kind: 'text';
+      readonly uri: string;
+      readonly mimeType?: string;
+      readonly text: string;
+    }
+  | {
+      readonly kind: 'binary';
+      readonly uri: string;
+      readonly mimeType?: string;
+      readonly byteLength: number;
+    };

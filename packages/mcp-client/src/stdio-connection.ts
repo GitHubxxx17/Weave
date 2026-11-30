@@ -47,6 +47,7 @@ const launchOptionsSchema = z.object({
   signal: z.instanceof(AbortSignal),
   onStale: z.custom<() => void>((value) => typeof value === 'function').optional(),
   onClosed: z.custom<() => void>((value) => typeof value === 'function').optional(),
+  onResourcesChanged: z.custom<() => void>((value) => typeof value === 'function').optional(),
   callTimeoutMs: z.number().int().min(1000).max(600_000).optional(),
 });
 

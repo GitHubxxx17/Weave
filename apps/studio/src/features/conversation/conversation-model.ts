@@ -96,8 +96,9 @@ export function projectConversationView(
     rowsById.set(row.id, row);
     if (row.role === 'assistant') latestAssistantId = row.id;
     if (row.turnId === undefined) continue;
-    if (row.role === 'user') userByTurn.set(row.turnId, row);
-    else lastReplyIdByTurn.set(row.turnId, row.id);
+    if (row.role === 'user') {
+      if (row.delivery !== 'insert') userByTurn.set(row.turnId, row);
+    } else lastReplyIdByTurn.set(row.turnId, row.id);
     for (const tool of row.tools)
       toolOwnerByKey.set(
         toolIdentityKey({
@@ -197,10 +198,16 @@ export function projectConversation(
   }
   const rows: (ConversationRow | MutableCard)[] = [];
   const cardByTurn = new Map<string, MutableCard>();
+  /** The last message inserted into each Turn; later replies start a new card after it. */
+  const splitByTurn = new Map<string, string>();
   detail.messages.forEach((message, index) => {
     const id = message.messageId ?? `${detail.id}-message-${index + 1}`;
     const compactedBefore = dividerByIndex.get(index);
     if (message.role === 'user') {
+      if (message.delivery === 'insert' && message.turnId !== undefined) {
+        cardByTurn.delete(message.turnId);
+        splitByTurn.set(message.turnId, id);
+      }
       rows.push({
         id,
         ...(compactedBefore === undefined ? {} : { compactedBefore }),
@@ -221,12 +228,19 @@ export function projectConversation(
           ),
         },
         ...(message.turnId === undefined ? {} : { turnId: message.turnId }),
+        ...(message.delivery === 'insert' ? { delivery: 'insert' as const } : {}),
       });
     } else if (message.role === 'assistant') {
       let card = message.turnId === undefined ? undefined : cardByTurn.get(message.turnId);
       if (card === undefined) {
+        const split = message.turnId === undefined ? undefined : splitByTurn.get(message.turnId);
         card = {
-          id: message.turnId ?? id,
+          id:
+            message.turnId === undefined
+              ? id
+              : split === undefined
+                ? message.turnId
+                : `${message.turnId}:${split}`,
           role: 'assistant',
           text: '',
           reasoning: '',

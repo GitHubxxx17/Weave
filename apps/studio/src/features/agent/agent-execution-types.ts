@@ -84,6 +84,8 @@ export const agentExecutionSnapshotSchema = agentExecutionSummarySchema
 export type AgentExecutionSummary = z.infer<typeof agentExecutionSummarySchema>;
 export const agentExecutionQueueEntrySchema = agentExecutionSummarySchema
   .extend({
+    /** `insert`: waiting for the running execution's next step boundary. */
+    delivery: z.enum(['queue', 'insert']),
     preview: z.string().refine((value) => [...value].length <= 240),
     provider: z.string().min(1),
     model: z.string().min(1),

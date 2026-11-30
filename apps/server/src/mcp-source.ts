@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { connectMcp, connectMcpHttp, McpClientError, type McpConnection } from '@weave/mcp-client';
+import type { McpResourceContent } from '@weave/mcp-client';
 import { createMcpPlugin } from '@weave/plugin-builtins';
 import {
   McpAuthorityError,
@@ -30,6 +31,7 @@ import type {
   PreparedExtensionItem,
   PreparedExtensionSource,
 } from './extension-types.js';
+import { matchesResourceTemplate } from './mcp-resource-uri.js';
 import type {
   McpManagementSnapshot,
   McpMutationResult,
@@ -38,6 +40,30 @@ import type {
 } from './mcp-management-types.js';
 
 const sourceId = 'mcp';
+
+/** Safe reasons a resource read is refused; messages never include URLs or secrets. */
+export class McpResourceError extends Error {
+  constructor(
+    readonly code: 'mcp-resource-unavailable' | 'mcp-resource-not-listed' | 'mcp-resource-failed',
+  ) {
+    super(
+      code === 'mcp-resource-unavailable'
+        ? 'The MCP service is not trusted and connected.'
+        : code === 'mcp-resource-not-listed'
+          ? 'The resource is not listed by the MCP service.'
+          : 'The MCP resource could not be read.',
+    );
+    this.name = 'McpResourceError';
+  }
+}
+
+export interface McpResourceReadout {
+  readonly serverLabel: string;
+  readonly name?: string;
+  readonly mimeType?: string;
+  readonly contents: readonly McpResourceContent[];
+  readonly redactValues: readonly string[];
+}
 const capacity = 32;
 const emptyLog: McpAuthorityLog = {
   sequence: 0,
@@ -81,6 +107,10 @@ export interface McpExtensionSourceOptions {
   readonly readHostVariable?: (name: string) => string | undefined;
   readonly connect?: typeof connectMcp;
   readonly connectHttp?: typeof connectMcpHttp;
+  /** Receives the resource reader once, when the source is created. */
+  readonly onResourceReader?: (
+    read: (serverId: string, uri: string, signal: AbortSignal) => Promise<McpResourceReadout>,
+  ) => void;
   readonly reservedPluginIds?: () => Promise<readonly string[]>;
   /** Applies the validated log exactly once inside the paired authority update. */
   readonly installAuthoritySync?: (applyValidatedLog: () => void) => void;
@@ -195,6 +225,11 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
   inspectDeclaredPluginIds(signal: AbortSignal): Promise<readonly string[]>;
   setDeniedPluginIdsSync(ids: ReadonlySet<string>): void;
   refresh(): Promise<void>;
+  /**
+   * Reads one resource of a trusted, enabled and connected service. The URI must be listed by
+   * the service or match one of its resource templates.
+   */
+  readResource(serverId: string, uri: string, signal: AbortSignal): Promise<McpResourceReadout>;
   close(): Promise<void>;
 } {
   let log = emptyLog;
@@ -349,6 +384,54 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
     })();
     return closePromise;
   }
+
+  async function readResource(
+    serverId: string,
+    uri: string,
+    signal: AbortSignal,
+  ): Promise<McpResourceReadout> {
+    ensureOpen();
+    const live = [...ledger.values()]
+      .filter(
+        (entry) =>
+          entry.record.config.id === serverId &&
+          eligible(entry.record) &&
+          !entry.closed &&
+          !entry.closing &&
+          entry.connection?.readResource !== undefined,
+      )
+      .sort((a, b) => Number(b.instanceId.slice(4)) - Number(a.instanceId.slice(4)));
+    const entry = live.find(
+      (candidate) =>
+        log.records.find((record) => record.config.id === serverId)?.configDigest ===
+        candidate.record.configDigest,
+    );
+    const connection = entry?.connection;
+    if (entry === undefined || connection?.readResource === undefined)
+      throw new McpResourceError('mcp-resource-unavailable');
+    const listed = connection.resources?.find((resource) => resource.uri === uri);
+    const templated = (connection.resourceTemplates ?? []).some((template) =>
+      matchesResourceTemplate(template.uriTemplate, uri),
+    );
+    if (listed === undefined && !templated) throw new McpResourceError('mcp-resource-not-listed');
+    let contents: readonly McpResourceContent[];
+    try {
+      contents = await connection.readResource(uri, { signal });
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof McpClientError && error.code === 'mcp-cancelled') throw error;
+      throw new McpResourceError('mcp-resource-failed');
+    }
+    return {
+      serverLabel: redactText(entry.record.config.label, entry.redactValues),
+      ...(listed === undefined ? {} : { name: redactText(listed.name, entry.redactValues) }),
+      ...(listed?.mimeType === undefined ? {} : { mimeType: listed.mimeType }),
+      contents,
+      redactValues: entry.redactValues,
+    };
+  }
+
+  options.onResourceReader?.(readResource);
 
   const register: ExtensionSourceFactory = (observe) => {
     if (registered) throw new Error('MCP source is already registered');
@@ -535,6 +618,7 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
     inspectDeclaredPluginIds,
     setDeniedPluginIdsSync,
     refresh,
+    readResource,
     close,
     facade(coordinator): ServerMcpManager {
       function project(): McpManagementSnapshot {
@@ -604,6 +688,33 @@ export function createMcpExtensionSource(options: McpExtensionSourceOptions): {
               drainingGenerations: draining.map((binding) => ({
                 generation: binding.generation,
                 configDigest: binding.allocation.record.configDigest,
+              })),
+              resources: (displayConnection?.resources ?? []).map((resource) => ({
+                uri: resource.uri,
+                name: redactText(resource.name, active?.allocation.redactValues ?? []),
+                ...(resource.description === undefined
+                  ? {}
+                  : {
+                      description: redactText(
+                        resource.description,
+                        active?.allocation.redactValues ?? [],
+                      ),
+                    }),
+                ...(resource.mimeType === undefined ? {} : { mimeType: resource.mimeType }),
+                ...(resource.size === undefined ? {} : { size: resource.size }),
+              })),
+              resourceTemplates: (displayConnection?.resourceTemplates ?? []).map((template) => ({
+                uriTemplate: template.uriTemplate,
+                name: redactText(template.name, active?.allocation.redactValues ?? []),
+                ...(template.description === undefined
+                  ? {}
+                  : {
+                      description: redactText(
+                        template.description,
+                        active?.allocation.redactValues ?? [],
+                      ),
+                    }),
+                ...(template.mimeType === undefined ? {} : { mimeType: template.mimeType }),
               })),
               tools: (displayConnection?.tools ?? []).map((tool) => ({
                 ...tool,

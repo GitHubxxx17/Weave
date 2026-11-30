@@ -21,4 +21,9 @@ export const MCP_LIMITS = Object.freeze({
   maxHttpResponseBytes: 2 * 1024 * 1024,
   maxHttpUrlBytes: 2048,
   maxHttpHeaders: 16,
+  maxResources: 256,
+  maxResourceTemplates: 64,
+  maxResourceUriBytes: 2048,
+  maxResourceNameBytes: 256,
+  maxResourceReadBytes: 1024 * 1024,
 });

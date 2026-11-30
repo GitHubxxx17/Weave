@@ -4,6 +4,7 @@ import {
   captureWorkspaceFiles,
   type CaptureContexts,
   type CaptureFiles,
+  type McpResourceReader,
 } from '@weave/runtime';
 import type { ProjectStore } from '@weave/workspace';
 
@@ -54,7 +55,10 @@ export function createFileContextCapture(projects: ProjectStore): CaptureFiles {
 }
 
 /** Captures Git changes and the project tree for the Project that owns the Session. */
-export function createWorkspaceContextCapture(projects: ProjectStore): CaptureContexts {
+export function createWorkspaceContextCapture(
+  projects: ProjectStore,
+  readMcpResource?: McpResourceReader,
+): CaptureContexts {
   const owner = createSessionOwner(projects);
   return async (sessionId, contexts, options) => {
     try {
@@ -64,7 +68,10 @@ export function createWorkspaceContextCapture(projects: ProjectStore): CaptureCo
           'execution-context-unavailable',
           'Workspace contexts require one Project with a configured folder',
         );
-      const captured = await captureWorkspaceContexts(project.folderPath, contexts, options);
+      const captured = await captureWorkspaceContexts(project.folderPath, contexts, {
+        ...options,
+        ...(readMcpResource === undefined ? {} : { readMcpResource }),
+      });
       const current = await owner(sessionId);
       if (current?.id !== project.id || current.folderPath !== project.folderPath)
         throw new AgentExecutionError(

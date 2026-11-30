@@ -29,6 +29,8 @@ export interface ConversationRow {
   readonly fileAttachments?: readonly FileAttachmentSummary[] | undefined;
   readonly images?: readonly { readonly mediaType: string; readonly data: string }[] | undefined;
   readonly turnId?: string | undefined;
+  /** `insert`: a user message that joined this Turn while it was running. */
+  readonly delivery?: 'insert' | undefined;
   readonly durableMessageIds?: readonly string[];
   /** A model summary of older history is being generated while this reply streams. */
   readonly compacting?: boolean | undefined;

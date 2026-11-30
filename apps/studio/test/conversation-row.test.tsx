@@ -72,3 +72,61 @@ describe('lazy tool details', () => {
     expect(screen.getByText('complete result sentinel')).toBeTruthy();
   });
 });
+
+describe('messages inserted into a running turn', () => {
+  const common = {
+    sessionId: 'session',
+    projectId: 'project',
+    turn: undefined,
+    isLatestAssistant: false,
+    canRetry: false,
+    hasRetry: false,
+    status: 'completed' as const,
+    sessionHasWork: false,
+    canCompose: false,
+    onAction: () => {},
+    uiState: createConversationUiState(),
+    fileReviewStore: createTurnFileReviewStore(),
+  };
+  it('labels the inserted user message', () => {
+    render(
+      <ConversationRow
+        {...common}
+        isLastReply={false}
+        hasUser={true}
+        row={{
+          id: 'ins',
+          role: 'user',
+          turnId: 'turn',
+          delivery: 'insert',
+          text: 'also this',
+          reasoning: '',
+          tools: [],
+          occurredAt: '2026-11-24T00:00:00Z',
+        }}
+      />,
+    );
+    expect(screen.getByText('运行中插入')).toBeTruthy();
+    expect(screen.getByText('also this')).toBeTruthy();
+  });
+  it('shows no empty-reply placeholder for a tool-only reply that precedes the inserted message', () => {
+    render(
+      <ConversationRow
+        {...common}
+        isLastReply={false}
+        hasUser={true}
+        row={{
+          id: 'turn',
+          role: 'assistant',
+          turnId: 'turn',
+          text: '',
+          reasoning: '',
+          tools: [tool],
+          occurredAt: '2026-11-24T00:00:00Z',
+        }}
+      />,
+    );
+    expect(screen.queryByText('暂无回复')).toBeNull();
+    expect(screen.queryByText('Agent 没有返回文本')).toBeNull();
+  });
+});

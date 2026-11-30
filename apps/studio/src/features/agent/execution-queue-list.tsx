@@ -35,6 +35,20 @@ export function ExecutionQueueList({
           {state.queued.map((entry, index) => (
             <li key={entry.executionId}>
               <div className="execution-queue-preview">
+                <span
+                  className={
+                    entry.delivery === 'insert'
+                      ? 'execution-queue-tag execution-queue-tag-insert'
+                      : 'execution-queue-tag'
+                  }
+                  title={
+                    entry.delivery === 'insert'
+                      ? '当前步骤结束后交给 Agent；若这一轮先结束，则按排队消息执行'
+                      : '这一轮结束后再发送'
+                  }
+                >
+                  {entry.delivery === 'insert' ? '待插入' : '排队中'}
+                </span>
                 {entry.preview || (entry.fileCount > 0 ? '文件消息' : '图片消息')}
               </div>
               <div className="execution-queue-meta">

@@ -1,8 +1,8 @@
 import type { ReactElement } from 'react';
 import {
-  executionContextLabels,
+  executionContextKey,
+  executionContextLabel,
   type ExecutionContext,
-  type ExecutionContextKind,
 } from './execution-context-types.js';
 import type { FileAttachmentSummary, FileReference } from './file-context-types.js';
 export function DraftFileAttachments({
@@ -46,17 +46,25 @@ export function DraftContextAttachments({
   onRemove,
 }: {
   readonly contexts: readonly ExecutionContext[];
-  readonly onRemove: (kind: ExecutionContextKind) => void;
+  readonly onRemove: (key: string) => void;
 }): ReactElement | null {
   return contexts.length === 0 ? null : (
     <div className="file-attachments" aria-label="待发送上下文">
-      {contexts.map(({ kind }) => (
-        <span className="file-attachment" key={kind}>
-          <span>{executionContextLabels[kind]}</span>
+      {contexts.map((context) => (
+        <span
+          className="file-attachment"
+          key={executionContextKey(context)}
+          title={
+            context.kind === 'mcp-resource'
+              ? `来自 MCP 服务 ${context.serverId}，内容不可信：${context.uri}`
+              : undefined
+          }
+        >
+          <span>{executionContextLabel(context)}</span>
           <button
             type="button"
-            aria-label={`移除${executionContextLabels[kind]}`}
-            onClick={() => onRemove(kind)}
+            aria-label={`移除${executionContextLabel(context)}`}
+            onClick={() => onRemove(executionContextKey(context))}
           >
             ×
           </button>

@@ -154,6 +154,8 @@ export async function launchAgentExecution(
   handlers: AgentStreamHandlers,
   options?: ObserveOptions & {
     readonly requestId?: string | undefined;
+    /** `insert` hands the message to the running turn at its next step boundary. */
+    readonly delivery?: 'insert' | undefined;
     /** How long to keep retrying an unconfirmed launch before giving up. */
     readonly retryWindowMs?: number | undefined;
   },
@@ -170,7 +172,11 @@ export async function launchAgentExecution(
     .max(240)
     .parse(options?.requestId ?? crypto.randomUUID());
   // Freeze the serialized logical request before any await: every ambiguous retry is identical.
-  const body = JSON.stringify({ requestId, input });
+  const body = JSON.stringify({
+    requestId,
+    input,
+    ...(options?.delivery === 'insert' ? { delivery: 'insert' } : {}),
+  });
   const launchRetryWindowMs = options?.retryWindowMs ?? defaultLaunchRetryWindowMs;
   const startedAt = Date.now();
   let attempt = 0;

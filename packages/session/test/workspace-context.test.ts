@@ -303,3 +303,65 @@ describe('workspace context projections', () => {
     }
   });
 });
+
+describe('MCP resource snapshots', () => {
+  const body = '# Title\nbody';
+  const mcpSnapshot = (over: Record<string, unknown> = {}) => ({
+    kind: 'mcp-resource' as const,
+    serverId: 'docs',
+    serverLabel: 'Docs',
+    uri: 'file:///a.md',
+    contentKind: 'text' as const,
+    capturedAt: '2026-11-24T10:00:00.000Z',
+    content: body,
+    byteLength: Buffer.byteLength(body),
+    truncated: false,
+    sha256: createHash('sha256').update(body, 'utf8').digest('hex'),
+    ...over,
+  });
+  const context = (snapshots: unknown[]) => ({ version: 1, projectId: 'project', snapshots });
+
+  it('keeps exact text and reports the server and URI in the summary', () => {
+    const parsed = capturedWorkspaceContextSchema.parse(context([mcpSnapshot()]));
+    expect(workspaceContextSummaries(parsed)).toEqual([
+      {
+        kind: 'mcp-resource',
+        serverId: 'docs',
+        uri: 'file:///a.md',
+        capturedAt: '2026-11-24T10:00:00.000Z',
+        byteLength: Buffer.byteLength(body),
+        truncated: false,
+      },
+    ]);
+  });
+
+  it('allows the same URI on different services and rejects duplicates and bad content', () => {
+    expect(
+      capturedWorkspaceContextSchema.safeParse(
+        context([mcpSnapshot(), mcpSnapshot({ serverId: 'other' })]),
+      ).success,
+    ).toBe(true);
+    expect(
+      capturedWorkspaceContextSchema.safeParse(context([mcpSnapshot(), mcpSnapshot()])).success,
+    ).toBe(false);
+    expect(
+      capturedWorkspaceContextSchema.safeParse(context([mcpSnapshot({ sha256: 'f'.repeat(64) })]))
+        .success,
+    ).toBe(false);
+    expect(
+      capturedWorkspaceContextSchema.safeParse(context([mcpSnapshot({ byteLength: 999 })])).success,
+    ).toBe(false);
+    const big = 'x'.repeat(65_537);
+    expect(
+      capturedWorkspaceContextSchema.safeParse(
+        context([
+          mcpSnapshot({
+            content: big,
+            byteLength: big.length,
+            sha256: createHash('sha256').update(big).digest('hex'),
+          }),
+        ]),
+      ).success,
+    ).toBe(false);
+  });
+});
