@@ -781,3 +781,128 @@ describe('Agent tool authority', () => {
     },
   );
 });
+
+describe('Agent tool refusal reasons', () => {
+  const agent = { id: 'reviewer' };
+
+  function failedResult(events: readonly AgentRuntimeEvent[]) {
+    const result = events.find((event) => event.type === 'tool-result');
+    if (result?.type !== 'tool-result') throw new Error('no tool result');
+    return result;
+  }
+
+  it('names the Agent and the allowed tools when its whitelist refuses a call', async () => {
+    const fixtures = tools();
+    fixtures.register(tool('read_file', true));
+    fixtures.register(tool('write_file', false));
+    const token = createAgentToolAuthority({
+      identity: root,
+      ...fixtures,
+      allowTool: (name) => name === 'read_file',
+      agentName: '只读审查员',
+    });
+    const events = await Array.fromAsync(
+      runner(provider([callTool('write_file'), [finish]]), fixtures.registry).run({
+        ...input(root, token),
+        agent,
+      }),
+    );
+    const result = failedResult(events);
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      errorCode: 'tool-not-permitted',
+      errorReason: 'agent-allowlist',
+      errorAgentId: 'reviewer',
+      errorAgentName: '只读审查员',
+    });
+    expect(result.result.content).toContain('当前 Agent「只读审查员」不允许使用工具 write_file');
+    expect(result.result.content).toContain('可用工具：read_file');
+  });
+
+  it('lists at most twenty available tools', async () => {
+    const fixtures = tools();
+    for (let index = 0; index < 25; index += 1)
+      fixtures.register(tool(`tool_${String(index).padStart(2, '0')}`, true));
+    fixtures.register(tool('write_file', false));
+    const token = createAgentToolAuthority({
+      identity: root,
+      ...fixtures,
+      allowTool: (name) => name !== 'write_file',
+      agentName: '审查员',
+    });
+    const events = await Array.fromAsync(
+      runner(provider([callTool('write_file'), [finish]]), fixtures.registry).run({
+        ...input(root, token),
+        agent,
+      }),
+    );
+    const content = failedResult(events).result.content;
+
+    expect(content).toContain('tool_19');
+    expect(content).not.toContain('tool_20');
+    expect(content).toContain('等共 25 个');
+  });
+
+  it('reports a tool outside the child task scope as a task-scope refusal', async () => {
+    const fixtures = tools();
+    fixtures.register(tool('read_file', true));
+    fixtures.register(tool('write_file', false));
+    let childAuthority: AgentToolAuthority | undefined;
+    fixtures.register(
+      tool('agent_spawn', false, (_input, context) => {
+        childAuthority = deriveAgentToolAuthority(context, {
+          identity: child,
+          access: 'read-only',
+          agent,
+          agentName: '只读审查员',
+        });
+        return 'accepted';
+      }),
+    );
+    const rootAuthority = createAgentToolAuthority({ identity: root, ...fixtures });
+    await drain(
+      runner(provider([callTool('agent_spawn'), [finish]]), fixtures.registry).run(
+        input(root, rootAuthority),
+      ),
+    );
+    const childRequest = {
+      ...input(child, childAuthority),
+      ...describeAgentToolAuthority(childAuthority!).settings,
+    };
+    const events = await Array.fromAsync(
+      runner(
+        provider([callTool('write_file'), [finish]]),
+        fixtures.registry,
+        undefined,
+        await childStore(childRequest),
+      ).run(childRequest),
+    );
+    const result = failedResult(events);
+
+    expect(result).toMatchObject({
+      errorCode: 'tool-not-permitted',
+      errorReason: 'task-scope',
+      errorAgentId: 'reviewer',
+    });
+    expect(result.result.content).toContain('权限范围不包含工具 write_file');
+    expect(result.result.content).toContain('可用工具：read_file');
+  });
+
+  it('keeps the generic run-authority reason for a tool the run never captured', async () => {
+    const fixtures = tools();
+    fixtures.register(tool('read_file', true));
+    const token = createAgentToolAuthority({ identity: root, ...fixtures });
+    fixtures.register(tool('late_tool', false));
+    const events = await Array.fromAsync(
+      runner(provider([callTool('late_tool'), [finish]]), fixtures.registry).run(
+        input(root, token),
+      ),
+    );
+    const result = failedResult(events);
+
+    expect(result).toMatchObject({ errorCode: 'tool-not-permitted', errorReason: 'run-authority' });
+    expect(result.result.content).toContain('outside the active run authority');
+    expect(result.errorAgentId).toBeUndefined();
+  });
+});

@@ -29,6 +29,7 @@ import { z } from 'zod';
 import type { AgentToolAuthority } from './agent-tool-authority.js';
 import {
   toolPermissionModeSchema,
+  type ToolDenialReason,
   type ToolExecutionResult,
   type ToolPermissionMode,
 } from './tool-types.js';
@@ -137,6 +138,11 @@ export type AgentRuntimeEvent =
       readonly status?: 'completed' | 'failed' | undefined;
       /** Stable error code for a failed result. */
       readonly errorCode?: string | undefined;
+      /** Why `tool-not-permitted` refused the call; absent for other codes. */
+      readonly errorReason?: ToolDenialReason | undefined;
+      /** The custom Agent whose whitelist or scope refused the call. */
+      readonly errorAgentId?: string | undefined;
+      readonly errorAgentName?: string | undefined;
     }
   | {
       readonly type: 'completed';
@@ -229,6 +235,9 @@ export const agentRuntimeEventSchema: z.ZodType<AgentRuntimeEvent> = z.discrimin
     }),
     status: z.enum(['completed', 'failed']).optional(),
     errorCode: z.string().min(1).optional(),
+    errorReason: z.enum(['agent-allowlist', 'task-scope', 'run-authority']).optional(),
+    errorAgentId: z.string().min(1).optional(),
+    errorAgentName: z.string().min(1).optional(),
   }),
   z.object({
     type: z.literal('completed'),

@@ -148,6 +148,55 @@ describe('Session Service', () => {
     expect(detail.turns[0]?.modelSteps).toHaveLength(2);
   });
 
+  it('keeps the refusal reason of a tool-not-permitted result on the Turn summary', async () => {
+    const { service, projectStore, sessionStore } = await createContext();
+    const project = await projectStore.createProject({ name: 'Weave', folderName: 'weave' });
+    const session = await service.create(project.id);
+    await sessionStore.append(session.id, [
+      { type: 'turn.started', payload: { turnId: 'turn-1' } },
+      { type: 'step.started', payload: { turnId: 'turn-1', stepId: 't1', kind: 'tool' } },
+      {
+        type: 'tool-call.created',
+        payload: {
+          turnId: 'turn-1',
+          stepId: 't1',
+          toolCall: { id: 'call-1', name: 'write_file', arguments: '{}' },
+        },
+      },
+      {
+        type: 'tool-result.created',
+        payload: {
+          turnId: 'turn-1',
+          stepId: 't1',
+          toolCallId: 'call-1',
+          name: 'write_file',
+          content: '当前 Agent「只读审查员」不允许使用工具 write_file',
+          truncated: false,
+          status: 'failed',
+          errorCode: 'tool-not-permitted',
+          errorReason: 'agent-allowlist',
+          errorAgentId: 'reviewer',
+          errorAgentName: '只读审查员',
+        },
+      },
+      { type: 'step.completed', payload: { turnId: 'turn-1', stepId: 't1', status: 'failed' } },
+      { type: 'turn.completed', payload: { turnId: 'turn-1', status: 'completed' } },
+    ]);
+
+    const detail = await service.get(session.id);
+
+    expect(detail.turns[0]?.toolResults).toEqual([
+      {
+        toolCallId: 'call-1',
+        status: 'failed',
+        errorCode: 'tool-not-permitted',
+        errorReason: 'agent-allowlist',
+        errorAgentId: 'reviewer',
+        errorAgentName: '只读审查员',
+      },
+    ]);
+  });
+
   it('surfaces the latest task plan on the Turn summary', async () => {
     const { service, projectStore, sessionStore } = await createContext();
     const project = await projectStore.createProject({ name: 'Weave', folderName: 'weave' });

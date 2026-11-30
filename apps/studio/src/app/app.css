@@ -4057,6 +4057,13 @@ body:has(.panel-resizer-active) {
   border-radius: 999px;
 }
 
+.tool-step-denial {
+  margin: 0 0 8px;
+  color: var(--subtle);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
 .tool-step-status {
   display: inline-flex;
   flex: 0 0 auto;

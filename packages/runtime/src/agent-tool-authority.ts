@@ -8,6 +8,7 @@ import type { ToolRegistry } from './tool-registry.js';
 import {
   ToolExecutionError,
   type RegisteredToolDefinition,
+  type ToolDenialReason,
   type ToolExecutionContext,
   type ToolExecutionRequest,
   type ToolPermissionMode,
@@ -66,6 +67,8 @@ export interface CreateAgentToolAuthorityOptions extends AgentToolAuthorityLifet
    * executable, so a made-up call is refused by the Pipeline. It can only narrow.
    */
   readonly allowTool?: ((name: string) => boolean) | undefined;
+  /** Display name of that Agent, used only in the refusal message. */
+  readonly agentName?: string | undefined;
 }
 
 export interface DeriveAgentToolAuthorityOptions extends AgentToolAuthorityLifetime {
@@ -73,6 +76,7 @@ export interface DeriveAgentToolAuthorityOptions extends AgentToolAuthorityLifet
   /** Child Agent: its whitelist intersects the parent's tools, and the child's settings name it. */
   readonly agent?: AgentRef | undefined;
   readonly allowTool?: ((name: string) => boolean) | undefined;
+  readonly agentName?: string | undefined;
 }
 
 type InstructionTool = PublicToolDefinition & { readonly readOnly: boolean };
@@ -98,6 +102,10 @@ interface AuthorityState {
   readonly entries: ReadonlyMap<string, CapturedTool>;
   readonly tools: readonly AgentTaskToolIdentity[];
   readonly parentSessionId?: string;
+  /** Registered tools the authority leaves out, and which rule left them out. */
+  readonly excluded: ReadonlyMap<string, ToolDenialReason>;
+  readonly agentId?: string;
+  readonly agentName?: string;
   settings?: AgentToolAuthoritySettings;
   active?: RunState;
 }
@@ -138,6 +146,8 @@ function publicTool(definition: RegisteredToolDefinition): InstructionTool {
 function mint(
   options: CreateAgentToolAuthorityOptions,
   entries: ReadonlyMap<string, CapturedTool>,
+  excluded: ReadonlyMap<string, ToolDenialReason>,
+  agent: { readonly id?: string | undefined; readonly name?: string | undefined },
   parentSessionId?: string,
   settings?: AgentToolAuthoritySettings,
 ): AgentToolAuthority {
@@ -149,6 +159,9 @@ function mint(
     isLive: options.isLive,
     checkpoint: options.checkpoint,
     entries,
+    excluded,
+    ...(agent.id === undefined ? {} : { agentId: agent.id }),
+    ...(agent.name === undefined ? {} : { agentName: agent.name }),
     tools: Object.freeze([...entries.values()].map((entry) => entry.identity)),
     ...(parentSessionId === undefined ? {} : { parentSessionId }),
     ...(settings === undefined ? {} : { settings }),
@@ -161,8 +174,12 @@ export function createAgentToolAuthority(
   options: CreateAgentToolAuthorityOptions,
 ): AgentToolAuthority {
   const entries = new Map<string, CapturedTool>();
+  const excluded = new Map<string, ToolDenialReason>();
   for (const definition of options.registry.list()) {
-    if (options.allowTool?.(definition.name) === false) continue;
+    if (options.allowTool?.(definition.name) === false) {
+      excluded.set(definition.name, 'agent-allowlist');
+      continue;
+    }
     const ownerId = options.ownerOf(definition);
     if (
       !ownerId ||
@@ -187,14 +204,40 @@ export function createAgentToolAuthority(
       }),
     });
   }
-  return mint(options, entries);
+  return mint(options, entries, excluded, { name: options.agentName });
 }
 
 function denied(): ToolExecutionError {
   return new ToolExecutionError(
     'tool-not-permitted',
     'The tool is outside the active run authority',
+    { reason: 'run-authority' },
   );
+}
+
+const maxListedTools = 20;
+
+/** Names the rule that refused a registered tool, for the model and for the UI. */
+function deniedByScope(state: AuthorityState, toolName: string): ToolExecutionError {
+  const reason = state.excluded.get(toolName);
+  if (reason === undefined) return denied();
+  const names = [...state.entries.keys()].sort();
+  const listed = names.slice(0, maxListedTools).join('、');
+  const available =
+    names.length === 0
+      ? '当前没有可用工具'
+      : `可用工具：${listed}${names.length > maxListedTools ? `等共 ${names.length} 个` : ''}`;
+  const agentId = state.agentId ?? state.settings?.agent?.id;
+  const agent = state.agentName === undefined ? 'Agent' : `Agent「${state.agentName}」`;
+  const message =
+    reason === 'agent-allowlist'
+      ? `当前 ${agent}不允许使用工具 ${toolName}；${available}`
+      : `当前子任务的权限范围不包含工具 ${toolName}（它受父任务和 ${agent}的权限交集限制）；${available}`;
+  return new ToolExecutionError('tool-not-permitted', message, {
+    reason,
+    ...(agentId === undefined ? {} : { agentId }),
+    ...(state.agentName === undefined ? {} : { agentName: state.agentName }),
+  });
 }
 
 function live(state: AuthorityState): RunState | undefined {
@@ -264,21 +307,32 @@ export function deriveAgentToolAuthority(
   const parent = readAgentToolAuthority(context);
   const state = authorities.get(context.toolAuthority!)!;
   if (state.parentSessionId !== undefined || parent.toolName !== 'agent_spawn') throw denied();
-  const entries = new Map(
-    [...state.entries].filter(
-      ([name, entry]) =>
-        !entry.rootOnly &&
-        !taskToolNames.has(name) &&
-        (options.access === 'workspace' || entry.publicTool.readOnly) &&
-        options.allowTool?.(name) !== false,
-    ),
+  const entries = new Map<string, CapturedTool>();
+  // Anything the parent already lacked is outside the intersection too.
+  const excluded = new Map<string, ToolDenialReason>(
+    [...state.excluded.keys()].map((name) => [
+      name,
+      options.allowTool?.(name) === false ? 'agent-allowlist' : 'task-scope',
+    ]),
   );
+  for (const [name, entry] of state.entries) {
+    if (options.allowTool?.(name) === false) excluded.set(name, 'agent-allowlist');
+    else if (
+      entry.rootOnly ||
+      taskToolNames.has(name) ||
+      (options.access === 'read-only' && !entry.publicTool.readOnly)
+    )
+      excluded.set(name, 'task-scope');
+    else entries.set(name, entry);
+  }
   // A child never inherits the parent's Agent: it runs the one the spawn asked for, or the default.
   const { agent: _parentAgent, ...inherited } = parent.settings;
   void _parentAgent;
   return mint(
     { ...options, registry: state.registry, ownerOf: state.ownerOf },
     entries,
+    excluded,
+    { id: options.agent?.id, name: options.agentName },
     parent.identity.sessionId,
     options.agent === undefined ? inherited : { ...inherited, agent: options.agent },
   );
@@ -363,6 +417,7 @@ export function assertAuthorizedTool(
   if (entry === undefined && definition === undefined && state.parentSessionId === undefined) {
     throw new ToolExecutionError('tool-not-found', `Tool "${request.name}" was not found`);
   }
+  if (entry === undefined && definition !== undefined) throw deniedByScope(state, request.name);
   if (entry === undefined || definition === undefined || entry.definition !== definition) {
     throw denied();
   }

@@ -1305,6 +1305,11 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
                   error instanceof ToolExecutionError ? error.message : 'Tool execution failed';
 
                 if (!cancelled && isRecoverableToolError(error)) {
+                  const denial = {
+                    ...(error.reason === undefined ? {} : { errorReason: error.reason }),
+                    ...(error.agentId === undefined ? {} : { errorAgentId: error.agentId }),
+                    ...(error.agentName === undefined ? {} : { errorAgentName: error.agentName }),
+                  };
                   const failure: ToolExecutionResult = {
                     toolCallId: toolCall.id,
                     name: toolCall.name,
@@ -1323,6 +1328,7 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
                         truncated: false,
                         status: 'failed',
                         errorCode,
+                        ...denial,
                       },
                     },
                     {
@@ -1338,7 +1344,13 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
                     },
                   ]);
                   activeStepStatus = 'completed';
-                  emit({ type: 'tool-result', result: failure, status: 'failed', errorCode });
+                  emit({
+                    type: 'tool-result',
+                    result: failure,
+                    status: 'failed',
+                    errorCode,
+                    ...denial,
+                  });
                   continue;
                 }
 

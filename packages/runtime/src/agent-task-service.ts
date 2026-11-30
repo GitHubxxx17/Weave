@@ -825,7 +825,9 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
         deriveAgentToolAuthority(context, {
           identity: child,
           access,
-          ...(agent === undefined ? {} : { agent: agent.ref, allowTool: agent.allowTool }),
+          ...(agent === undefined
+            ? {}
+            : { agent: agent.ref, allowTool: agent.allowTool, agentName: agent.displayName }),
         }),
       ).tools;
       let record: TaskRecord | undefined;

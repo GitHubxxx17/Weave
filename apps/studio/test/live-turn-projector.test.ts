@@ -123,4 +123,27 @@ describe('live turn projector', () => {
       result: 'result980',
     });
   });
+  it('carries the refusal reason of a tool-not-permitted result onto the tool card', () => {
+    const p = createLiveTurnProjector(owner, initial);
+    p.append({ type: 'tool-call', toolCall: { id: 'x', name: 'write_file', arguments: '{}' } });
+    p.append({
+      type: 'tool-result',
+      result: { toolCallId: 'x', name: 'write_file', content: '被拦截', truncated: false },
+      status: 'failed',
+      errorCode: 'tool-not-permitted',
+      errorReason: 'agent-allowlist',
+      errorAgentId: 'reviewer',
+      errorAgentName: '只读审查员',
+    });
+    const view = p.getProjection();
+    expect(view.rowsById.get('t')?.tools[0]?.denial).toEqual({
+      reason: 'agent-allowlist',
+      agentId: 'reviewer',
+      agentName: '只读审查员',
+    });
+    expect(view.turnById.get('t')?.toolResults[0]).toMatchObject({
+      errorReason: 'agent-allowlist',
+      errorAgentName: '只读审查员',
+    });
+  });
 });

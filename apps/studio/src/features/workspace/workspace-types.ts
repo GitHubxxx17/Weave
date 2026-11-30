@@ -4,6 +4,10 @@ import { agentRefSchema } from '../agents/agent-types.js';
 import { turnSkillsSchema } from '../skills/skill-types.js';
 
 const nonEmptyStringSchema = z.string().min(1);
+
+/** Why a `tool-not-permitted` call was refused (mirrors the Server's tool-result event). */
+export const toolDenialReasonSchema = z.enum(['agent-allowlist', 'task-scope', 'run-authority']);
+export type ToolDenialReason = z.infer<typeof toolDenialReasonSchema>;
 const messageMetadataSchema = z.object({
   messageId: nonEmptyStringSchema.optional(),
   sequence: z.number().int().positive().optional(),
@@ -183,6 +187,9 @@ export const turnSummarySchema = z.object({
         toolCallId: nonEmptyStringSchema,
         status: z.enum(['completed', 'failed']),
         errorCode: nonEmptyStringSchema.optional(),
+        errorReason: toolDenialReasonSchema.optional(),
+        errorAgentId: nonEmptyStringSchema.optional(),
+        errorAgentName: nonEmptyStringSchema.optional(),
       }),
     )
     .default([]),

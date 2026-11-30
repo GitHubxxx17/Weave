@@ -88,7 +88,10 @@ export function createAgentTaskWorkspaceBindings(
     projectFolders.assertEffectCurrentSync(child.binding);
   }
   return {
-    derive(context, { binding, identity, access, isLive, worktreeRoot, agent, allowTool }) {
+    derive(
+      context,
+      { binding, identity, access, isLive, worktreeRoot, agent, allowTool, agentName },
+    ) {
       const parent = readAgentToolAuthority(context);
       projectFolders.assertCapturedFor(binding, parent.identity.sessionId);
       const child: ChildWorkspace = {
@@ -103,6 +106,7 @@ export function createAgentTaskWorkspaceBindings(
         isLive,
         ...(agent === undefined ? {} : { agent }),
         ...(allowTool === undefined ? {} : { allowTool }),
+        ...(agentName === undefined ? {} : { agentName }),
         async checkpoint(toolContext) {
           assertCurrent(child, toolContext.sessionId);
           await projectFolders.checkpoint(binding, child.identity.sessionId);

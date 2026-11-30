@@ -13,12 +13,34 @@ import {
 
 export type ToolStepStatus = 'called' | 'executing' | 'completed' | 'failed';
 
+/** Why the Server refused a call with `tool-not-permitted`. */
+export interface ToolDenial {
+  readonly reason: 'agent-allowlist' | 'task-scope' | 'run-authority';
+  readonly agentId?: string | undefined;
+  readonly agentName?: string | undefined;
+}
+
+/** The one-line Chinese explanation shown on a refused tool call. */
+export function denialText(denial: ToolDenial): string {
+  const agent = denial.agentName ?? denial.agentId;
+  const who = agent === undefined ? '当前 Agent' : `当前 Agent「${agent}」`;
+  switch (denial.reason) {
+    case 'agent-allowlist':
+      return `${who}不允许使用这个工具`;
+    case 'task-scope':
+      return `子任务的权限范围不包含这个工具（受父任务与${who}的权限交集限制）`;
+    case 'run-authority':
+      return '这个工具不在本次运行的授权范围内';
+  }
+}
+
 export interface ToolStepData {
   readonly toolCallId: string;
   readonly name: string;
   readonly arguments: string;
   readonly status: ToolStepStatus;
   readonly result?: string | undefined;
+  readonly denial?: ToolDenial | undefined;
 }
 
 const statusLabels: Record<ToolStepStatus, string> = {
@@ -128,6 +150,11 @@ export const ToolStep = memo(function ToolStep({
             Hook {blockedBy} 阻止
           </span>
         )}
+        {tool.denial === undefined ? null : (
+          <span className="tool-step-hook-tag" title={denialText(tool.denial)}>
+            已拦截
+          </span>
+        )}
         {showTime === undefined ? null : <span className="tool-step-time">{showTime}</span>}
         <span className={`tool-step-status tool-step-status-${tool.status}`} title={label}>
           {tool.status === 'completed' ? <Check aria-hidden="true" /> : null}
@@ -146,6 +173,11 @@ export const ToolStep = memo(function ToolStep({
               {formatArguments(tool.arguments, parsed)}
             </pre>
           </div>
+          {tool.denial === undefined ? null : (
+            <p className="tool-step-denial" role="note">
+              {denialText(tool.denial)}
+            </p>
+          )}
           {tool.result !== undefined && tool.result !== '' ? (
             <div className="tool-step-block">
               <span className="tool-step-label">结果</span>
