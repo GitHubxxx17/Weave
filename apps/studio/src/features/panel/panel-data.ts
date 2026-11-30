@@ -45,6 +45,8 @@ export interface PanelContext {
   readonly formatTime: (occurredAt: string) => string;
   readonly onSetFolder: () => void;
   readonly onAddFile?: ((path: string) => void) | undefined;
+  /** 终端选区发送到当前显示会话的输入框草稿。 */
+  readonly onSendTerminalToChat?: ((block: string) => void) | undefined;
   readonly selectedFiles?: readonly string[] | undefined;
   readonly fileOwnerKey?: string | undefined;
   readonly onViewerFileChange?: ((path: string | null) => void) | undefined;

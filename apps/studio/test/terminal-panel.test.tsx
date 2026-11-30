@@ -7,6 +7,8 @@ import { TerminalPanel } from '../src/features/panel/terminal-panel.js';
 
 const mocks = vi.hoisted(() => {
   const inputListeners: Array<(data: string) => void> = [];
+  const selectionListeners: Array<() => void> = [];
+  const keyHandlers: Array<(event: KeyboardEvent) => boolean> = [];
   const fakeTerminal = {
     cols: 80,
     rows: 24,
@@ -14,12 +16,21 @@ const mocks = vi.hoisted(() => {
     open: vi.fn(),
     write: vi.fn(),
     dispose: vi.fn(),
+    hasSelection: vi.fn(() => false),
+    getSelection: vi.fn(() => ''),
+    attachCustomKeyEventHandler: vi.fn((handler: (event: KeyboardEvent) => boolean) => {
+      mocks.keyHandlers.push(handler);
+    }),
+    onSelectionChange: vi.fn((listener: () => void) => {
+      mocks.selectionListeners.push(listener);
+      return { dispose: vi.fn() };
+    }),
     onData: vi.fn((listener: (data: string) => void) => {
       inputListeners.push(listener);
       return { dispose: vi.fn() };
     }),
   };
-  return { fakeTerminal, inputListeners };
+  return { fakeTerminal, inputListeners, selectionListeners, keyHandlers };
 });
 
 vi.mock('@xterm/xterm', () => ({
@@ -37,6 +48,9 @@ vi.mock('@xterm/addon-fit', () => ({
 
 beforeEach(() => {
   mocks.inputListeners.length = 0;
+  mocks.selectionListeners.length = 0;
+  mocks.keyHandlers.length = 0;
+  mocks.fakeTerminal.hasSelection.mockReturnValue(false);
   mocks.fakeTerminal.write.mockClear();
   globalThis.ResizeObserver = class {
     observe(): void {}
@@ -88,5 +102,67 @@ describe('TerminalPanel', () => {
   it('shows a desktop-only notice when the terminal bridge is absent', () => {
     render(<TerminalPanel cwd={undefined} />);
     expect(screen.getByText('终端仅在桌面端可用')).toBeTruthy();
+  });
+
+  describe('send to chat', () => {
+    async function mount(onSend: (block: string) => void) {
+      installBridge();
+      render(<TerminalPanel cwd="/p" onSendToChat={onSend} />);
+      await waitFor(() => expect(mocks.selectionListeners.length).toBe(1));
+    }
+    function select(text: string) {
+      mocks.fakeTerminal.hasSelection.mockReturnValue(text !== '');
+      mocks.fakeTerminal.getSelection.mockReturnValue(text);
+      act(() => mocks.selectionListeners[0]?.());
+    }
+
+    it('shows the button only while there is a selection', async () => {
+      await mount(vi.fn());
+      expect(screen.queryByText('发送到对话')).toBeNull();
+      select('hello');
+      expect(screen.getByText('发送到对话')).toBeTruthy();
+      select('');
+      expect(screen.queryByText('发送到对话')).toBeNull();
+    });
+
+    it('sends the formatted selection when the button is clicked', async () => {
+      const onSend = vi.fn();
+      await mount(onSend);
+      select('echo hello  \nhello');
+      act(() => screen.getByText('发送到对话').click());
+      expect(onSend).toHaveBeenCalledWith('终端输出（/p）：\n```text\necho hello\nhello\n```');
+    });
+
+    it('hides the entry when no handler is provided', async () => {
+      installBridge();
+      render(<TerminalPanel cwd="/p" />);
+      await waitFor(() => expect(mocks.selectionListeners.length).toBe(1));
+      select('hello');
+      expect(screen.queryByText('发送到对话')).toBeNull();
+    });
+
+    it('sends on the shortcut and swallows the key, ignores other keys', async () => {
+      const onSend = vi.fn();
+      await mount(onSend);
+      select('hello');
+      const handler = mocks.keyHandlers[0]!;
+      const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+      const init = { key: 'L', shiftKey: true, metaKey: isMac, ctrlKey: !isMac, cancelable: true };
+      expect(handler(new KeyboardEvent('keydown', init))).toBe(false);
+      expect(onSend).toHaveBeenCalledTimes(1);
+      expect(handler(new KeyboardEvent('keydown', { ...init, shiftKey: false }))).toBe(true);
+      expect(handler(new KeyboardEvent('keydown', { ...init, key: 'k' }))).toBe(true);
+      expect(onSend).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing on the shortcut without a selection', async () => {
+      const onSend = vi.fn();
+      await mount(onSend);
+      const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+      mocks.keyHandlers[0]!(
+        new KeyboardEvent('keydown', { key: 'L', shiftKey: true, metaKey: isMac, ctrlKey: !isMac }),
+      );
+      expect(onSend).not.toHaveBeenCalled();
+    });
   });
 });

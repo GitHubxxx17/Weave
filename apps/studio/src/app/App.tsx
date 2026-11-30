@@ -30,6 +30,7 @@ import type {
 import { createTurnFileReviewStore } from '../features/file-undo/turn-file-review-store.js';
 import { ConnectedConversationPanels } from '../features/conversation/connected-conversation-panels.js';
 import { useComposerDraft } from '../features/composer/use-composer-draft.js';
+import { appendToDraft } from '../features/panel/terminal-send.js';
 import { usePluginPanels } from '../features/panel/use-plugin-panels.js';
 import { createPluginCatalogStore } from '../features/plugins/plugin-catalog-store.js';
 import {
@@ -478,6 +479,21 @@ function StudioApp(): ReactElement {
   function retryTurn(turnId: string): void {
     const submission = submissionForTurn(turnId);
     if (submission !== undefined) void submitMessage(submission);
+  }
+
+  /** Appends a terminal selection to the displayed Session's draft and focuses the input. */
+  function sendTerminalToChat(block: string): void {
+    setMessageInput((current) => appendToDraft(current, block));
+    const input = messageInputRef.current;
+    if (input === null) return;
+    input.focus();
+    // 等草稿更新渲染到输入框后再把光标放到末尾。
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const end = input.value.length;
+        input.setSelectionRange(end, end);
+      }),
+    );
   }
 
   /** Inserts a reply as a Markdown quote at the top of the draft. */
@@ -1080,6 +1096,7 @@ function StudioApp(): ReactElement {
         context={{
           fileOwnerKey: JSON.stringify(composerDraft.owner),
           onViewerFileChange: setViewerFilePath,
+          ...(canCompose ? { onSendTerminalToChat: sendTerminalToChat } : {}),
           selectedFiles: composerDraft.draft.files.map(({ path }) => path),
           ...(canCompose
             ? {
