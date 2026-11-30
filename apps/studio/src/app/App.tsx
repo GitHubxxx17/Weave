@@ -1,3 +1,5 @@
+import { PanelOverlayScrim } from './panel-overlay-scrim.js';
+import { useResponsivePanel } from './use-responsive-panel.js';
 import { useFilePicker } from '../features/file-context/use-file-picker.js';
 import {
   type CSSProperties,
@@ -163,7 +165,11 @@ function StudioApp(): ReactElement {
   const [workspaceLoadKey, setWorkspaceLoadKey] = useState(0);
   const [activeView, setActiveView] = useState<ProductView>('studio');
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [isActivityPanelOpen, setIsActivityPanelOpen] = useState(true);
+  const {
+    isOpen: isActivityPanelOpen,
+    setOpen: setIsActivityPanelOpen,
+    isOverlay: isActivityPanelOverlay,
+  } = useResponsivePanel();
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategoryId>('providers');
   const [panelWidth, setPanelWidth] = useSidePanelWidth();
   const shellRef = useRef<HTMLElement>(null);
@@ -1306,6 +1312,10 @@ function StudioApp(): ReactElement {
             )}
           </div>
         </section>
+      ) : null}
+
+      {isActivityPanelOverlay && isActivityPanelOpen && activeView === 'studio' ? (
+        <PanelOverlayScrim onClose={() => setIsActivityPanelOpen(false)} />
       ) : null}
 
       <ConnectedConversationPanels
