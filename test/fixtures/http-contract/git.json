@@ -1,0 +1,57 @@
+{
+  "status": {
+    "isRepository": true,
+    "branch": "main",
+    "head": "0e4c2dfad8b2131533751b582182ba3e0a88d682",
+    "upstream": null,
+    "ahead": 0,
+    "behind": 0,
+    "entries": [
+      {
+        "path": "a.txt",
+        "index": ".",
+        "workTree": "M",
+        "kind": "changed"
+      },
+      {
+        "path": "new.txt",
+        "index": ".",
+        "workTree": "?",
+        "kind": "untracked"
+      }
+    ]
+  },
+  "notRepository": {
+    "isRepository": false
+  },
+  "commit": {
+    "commit": "0000000",
+    "summary": "contract commit",
+    "branch": "main"
+  },
+  "branch": {
+    "branch": "feat/contract"
+  },
+  "afterStatus": {
+    "isRepository": true,
+    "branch": "feat/contract",
+    "head": "ffffffffffffffffffffffffffffffffffffffff",
+    "upstream": null,
+    "ahead": 0,
+    "behind": 0,
+    "entries": [
+      {
+        "path": "new.txt",
+        "index": ".",
+        "workTree": "?",
+        "kind": "untracked"
+      }
+    ]
+  },
+  "failure": {
+    "error": {
+      "code": "git-branch-exists",
+      "message": "分支已存在：feat/contract"
+    }
+  }
+}

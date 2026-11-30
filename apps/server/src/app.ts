@@ -32,6 +32,7 @@ import { registerSkillRoutes, type SkillAppOptions } from './skill-api.js';
 import { registerFileUndoGuards } from './file-undo-guard.js';
 import { registerFileUndoRoutes } from './file-undo-api.js';
 import { registerFileRoutes, type FileAppOptions } from './file-api.js';
+import { registerGitRoutes, type GitAppOptions } from './git-api.js';
 import { registerPluginRoutes, type PluginAppOptions } from './plugin-api.js';
 import { registerMcpRoutes, type McpAppOptions } from './mcp-api.js';
 import { registerStorageRoutes, type StorageAppOptions } from './storage-api.js';
@@ -64,6 +65,7 @@ export interface AppOptions
     SessionAppOptions,
     WorkspaceAppOptions,
     FileAppOptions,
+    GitAppOptions,
     PluginAppOptions,
     McpAppOptions,
     PluginMarketplaceAppOptions,
@@ -160,6 +162,7 @@ export function createApp(runtime: Runtime, options?: AppOptions): Hono {
   registerWorkspaceRoutes(app, workspaceOptions);
   registerFileUndoRoutes(app, runtime, workspaceOptions);
   registerFileRoutes(app, options ?? {});
+  registerGitRoutes(app, options ?? {});
   registerSessionRoutes(app, options ?? {});
   registerAgentExecutionRoutes(app, options ?? {});
   registerAgentTaskRoutes(app, options ?? {});

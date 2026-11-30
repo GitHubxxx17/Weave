@@ -363,6 +363,32 @@ describe.skipIf(process.platform === 'win32')('git write tools', () => {
     expect(git(fixture.root, fixture.home, 'status', '--porcelain')).toBe(' M b.txt\n');
   });
 
+  it('git_commit with paths handles a staged deletion, a staged rename and an untracked file', async () => {
+    const fixture = await createRepository();
+    await writeFile(join(fixture.root, 'c.txt'), 'three\n');
+    git(fixture.root, fixture.home, 'add', 'c.txt');
+    git(fixture.root, fixture.home, 'commit', '-q', '-m', 'add c');
+    git(fixture.root, fixture.home, 'rm', '-q', 'a.txt');
+    git(fixture.root, fixture.home, 'mv', 'c.txt', 'd.txt');
+    await writeFile(join(fixture.root, 'b.txt'), 'changed\n');
+    await writeFile(join(fixture.root, 'e.txt'), 'new\n');
+    await writeFile(join(fixture.root, 'left.txt'), 'untouched\n');
+    const harness = createHarness(fixture);
+
+    await run(harness, 'git_commit', {
+      message: 'mixed',
+      paths: ['a.txt', 'c.txt', 'd.txt', 'b.txt', 'e.txt'],
+    });
+
+    expect(git(fixture.root, fixture.home, 'status', '--porcelain')).toBe('?? left.txt\n');
+    expect(
+      git(fixture.root, fixture.home, 'show', '--name-status', '--format=', 'HEAD')
+        .trim()
+        .split('\n')
+        .sort(),
+    ).toEqual(['D\ta.txt', 'M\tb.txt', 'A\te.txt', 'R100\tc.txt\td.txt'].sort());
+  });
+
   it('git_commit without paths stages and commits every change, including new files', async () => {
     const fixture = await createRepository();
     await writeFile(join(fixture.root, 'a.txt'), 'changed\n');

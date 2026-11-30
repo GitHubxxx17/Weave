@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import approvalsFixture from '../../../test/fixtures/http-contract/approvals.json';
 import executionFixture from '../../../test/fixtures/http-contract/execution.json';
+import gitFixture from '../../../test/fixtures/http-contract/git.json';
 import historyFixture from '../../../test/fixtures/http-contract/history.json';
 import queueFixture from '../../../test/fixtures/http-contract/queue.json';
 import tasksFixture from '../../../test/fixtures/http-contract/tasks.json';
@@ -18,6 +19,12 @@ import {
   subscribeApprovals,
   type ApprovalRequest,
 } from '../src/features/approvals/approval-api.js';
+import {
+  GitApiError,
+  commitGitChanges,
+  createGitBranchRequest,
+  fetchGitStatus,
+} from '../src/features/git/git-api.js';
 import { listExecutionHistory } from '../src/features/history/history-api.js';
 import { getAgentTask, getAgentTaskTree } from '../src/features/tasks/task-api.js';
 import { createWorkspaceApi } from '../src/features/workspace/workspace-api.js';
@@ -180,6 +187,55 @@ describe('execution history responses', () => {
       status: 'queued',
     });
     expect(filtered.items.map((entry) => entry.status)).toEqual(['queued']);
+  });
+});
+
+describe('Studio Git client parses the real Server Git responses', () => {
+  it('status, commit, branch creation and a branch error', async () => {
+    let statusCalls = 0;
+    serve({
+      '/projects/p-git/git/status': () => Response.json(gitFixture.status),
+      '/projects/p-plain/git/status': () => Response.json(gitFixture.notRepository),
+      '/projects/p-after/git/status': () => {
+        statusCalls += 1;
+        return Response.json(gitFixture.afterStatus);
+      },
+      '/projects/p-git/git/commit': () => Response.json(gitFixture.commit),
+      '/projects/p-git/git/branches': () => Response.json(gitFixture.branch),
+      '/projects/p-dup/git/branches': () => Response.json(gitFixture.failure, { status: 409 }),
+    });
+
+    const status = await fetchGitStatus('p-git');
+    expect(status).toMatchObject({ isRepository: true, branch: 'main', upstream: null });
+    expect(status.isRepository && status.entries.map((entry) => entry.kind)).toEqual([
+      'changed',
+      'untracked',
+    ]);
+    expect(await fetchGitStatus('p-plain')).toEqual({ isRepository: false });
+    const after = await fetchGitStatus('p-after');
+    expect(after.isRepository && after.branch).toBe('feat/contract');
+    expect(statusCalls).toBe(1);
+    expect(await commitGitChanges('p-git', { message: 'contract commit' })).toMatchObject({
+      summary: 'contract commit',
+      branch: 'main',
+    });
+    expect(await createGitBranchRequest('p-git', 'feat/contract')).toBe('feat/contract');
+    await expect(createGitBranchRequest('p-dup', 'feat/contract')).rejects.toMatchObject({
+      code: 'git-branch-exists',
+      status: 409,
+    });
+    await expect(createGitBranchRequest('p-dup', 'x')).rejects.toBeInstanceOf(GitApiError);
+  });
+
+  it('rejects a status response whose entry lost a field', async () => {
+    serve({
+      '/projects/p-bad/git/status': () =>
+        Response.json({
+          ...gitFixture.status,
+          entries: [{ path: 'a.txt', kind: 'changed' }],
+        }),
+    });
+    await expect(fetchGitStatus('p-bad')).rejects.toMatchObject({ code: 'git-invalid' });
   });
 });
 
