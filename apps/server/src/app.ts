@@ -44,6 +44,7 @@ import { registerGitRoutes, type GitAppOptions } from './git-api.js';
 import { registerPluginRoutes, type PluginAppOptions } from './plugin-api.js';
 import { registerMcpRoutes, type McpAppOptions } from './mcp-api.js';
 import { registerStorageRoutes, type StorageAppOptions } from './storage-api.js';
+import { registerUserHookRoutes, type UserHookAppOptions } from './user-hook-api.js';
 import {
   registerPluginMarketplaceRoutes,
   type PluginMarketplaceAppOptions,
@@ -85,6 +86,7 @@ export interface AppOptions
     AgentAppOptions,
     PanelAppOptions,
     StorageAppOptions,
+    UserHookAppOptions,
     MemoryAppOptions {
   readonly retrievalService?: RetrievalRouteOptions['service'];
   readonly retrievalEmbedding?: RetrievalRouteOptions['embedding'];
@@ -194,6 +196,7 @@ export function createApp(runtime: Runtime, options?: AppOptions): Hono {
   registerAgentRoutes(app, options ?? {});
   registerProviderRoutes(app, options ?? {});
   registerStorageRoutes(app, options ?? {});
+  registerUserHookRoutes(app, options ?? {});
   registerPluginRoutes(app, options ?? {});
   registerPanelRoutes(app, options ?? {});
   registerPluginMarketplaceRoutes(app, options ?? {});

@@ -864,6 +864,187 @@ body:has(.panel-resizer-active) .studio-shell {
   font-weight: 500;
 }
 
+.hook-settings-view {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.hook-settings-view .product-view-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hook-settings-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.hook-settings-actions button,
+.hook-settings-item-actions button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.hook-settings-view .hook-settings-warning {
+  margin: 0;
+  font-weight: 500;
+  padding: 10px 14px;
+  color: var(--status-executing-text);
+  background: var(--status-executing-bg);
+  border-radius: 8px;
+  font-size: 0.72rem;
+}
+
+.hook-settings-view .hook-settings-status {
+  margin: 0;
+  font-weight: 500;
+  padding: 12px 14px;
+  color: var(--ink-soft);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.72rem;
+}
+
+.hook-settings-view .hook-settings-status-error {
+  color: var(--danger);
+}
+
+.hook-settings-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hook-settings-item {
+  display: grid;
+  gap: 10px;
+  padding: 13px 15px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.hook-settings-item[data-enabled='false'] .hook-settings-item-copy {
+  opacity: 0.6;
+}
+
+.hook-settings-item-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hook-settings-item-copy {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.hook-settings-item-copy strong {
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+
+.hook-settings-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hook-settings-tag {
+  padding: 1px 8px;
+  color: var(--ink-soft);
+  background: var(--surface-muted);
+  border-radius: 999px;
+  font-size: 0.62rem;
+}
+
+.hook-settings-command {
+  color: var(--ink-soft);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.66rem;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.hook-settings-item-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.hook-settings-trial {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--ink-soft);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.68rem;
+}
+
+.hook-settings-view .hook-settings-trial p {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.hook-settings-trial pre {
+  max-height: 140px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.64rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hook-settings-view .hook-settings-trial .hook-settings-trial-note,
+.hook-settings-trial-label {
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+
+.hook-settings-view .hook-settings-trial .hook-settings-trial-error {
+  color: var(--danger);
+}
+
+.provider-form-field .hook-settings-command-input {
+  width: 100%;
+  padding: 9px 11px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  outline: 0;
+  font-size: 0.72rem;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
 .permission-settings-view {
   display: grid;
   align-content: start;

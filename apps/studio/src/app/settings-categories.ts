@@ -1,4 +1,5 @@
-export type SettingsCategoryId = 'providers' | 'agents' | 'permissions' | 'storage' | 'appearance';
+export type SettingsCategoryId =
+  'providers' | 'agents' | 'permissions' | 'hooks' | 'storage' | 'appearance';
 
 export interface SettingsCategory {
   readonly id: SettingsCategoryId;
@@ -42,6 +43,13 @@ export const settingsCategories: readonly SettingsCategory[] = [
       '密钥',
       '白名单',
     ],
+  },
+  {
+    id: 'hooks',
+    label: '钩子',
+    group: '配置',
+    available: true,
+    keywords: ['hook', 'hooks', '钩子', '命令', '脚本', '拦截', '检查', '提交', '工具调用', '事件'],
   },
   {
     id: 'storage',
