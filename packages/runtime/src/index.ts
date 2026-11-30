@@ -240,6 +240,30 @@ export {
   runCommandInputSchema,
 } from './command-tool.js';
 export type { CommandToolOptions, RunCommandInput } from './command-tool.js';
+export { createGitTools } from './git-tools.js';
+export type { GitToolOptions, GitTools } from './git-tools.js';
+export {
+  GitOperationError,
+  buildGitEnvironment,
+  commitGit,
+  createGitBranch,
+  isGitRepository,
+  normalizeGitPaths,
+  readGitDiff,
+  readGitLog,
+  readGitStatus,
+  switchGitBranch,
+  validateBranchName,
+  validateCommitMessage,
+} from './git-operations.js';
+export type {
+  GitCommitInput,
+  GitCommitResult,
+  GitOperationErrorCode,
+  GitRunOptions,
+  GitStatus,
+  GitStatusEntry,
+} from './git-operations.js';
 export {
   defaultCommandShell,
   filterCommandEnvironment,

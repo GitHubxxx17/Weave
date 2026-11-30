@@ -476,6 +476,32 @@ describe('Default Agent instructions', () => {
     expect(yolo).toContain('edit_file、write_file、run_command');
   });
 
+  it('describes the Git tools and their Approval rules', async () => {
+    const instructions = createAgentInstructions({
+      tools: () => [
+        ...allTools,
+        { name: 'git_status', readOnly: true },
+        { name: 'git_diff', readOnly: true },
+        { name: 'git_log', readOnly: true },
+        { name: 'git_commit' },
+        { name: 'git_create_branch' },
+        { name: 'git_switch_branch' },
+      ],
+      resolveWorkspaceRoot: async () => '/Users/me/demo',
+      environment: fixedEnvironment,
+    });
+
+    const trust = await instructions({ sessionId: 'session-1', permissionMode: 'trust' });
+    expect(trust).toContain('git_status、git_diff、git_log（只读）');
+    expect(trust).toContain('git_commit、git_create_branch、git_switch_branch 每次都需要用户确认');
+    expect(trust).toContain('Git 钩子');
+
+    const ask = await instructions({ sessionId: 'session-1' });
+    expect(ask).toContain(
+      'git_commit、git_create_branch、git_switch_branch 每次都要用户在界面上确认',
+    );
+  });
+
   it('includes the AGENTS.md of the Project folder', async () => {
     const folder = await createTemporaryFolder();
     await writeFile(
@@ -591,6 +617,12 @@ describe('Default Agent instructions', () => {
       'edit_file',
       'write_file',
       'run_command',
+      'git_status',
+      'git_diff',
+      'git_log',
+      'git_commit',
+      'git_create_branch',
+      'git_switch_branch',
       'recall',
       'update_plan',
       'read_skill',

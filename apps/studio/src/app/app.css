@@ -2400,6 +2400,28 @@ summary:hover > .disclosure-icon {
   line-height: 1.6;
 }
 
+.approval-git-files {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 180px;
+  overflow: auto;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.approval-git-files li {
+  display: flex;
+  gap: 8px;
+}
+
+.approval-git-status {
+  min-width: 2ch;
+  color: var(--muted);
+}
+
 .project-folder-path {
   overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

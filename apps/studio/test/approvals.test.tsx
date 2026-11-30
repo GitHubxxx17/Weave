@@ -7,6 +7,8 @@ import {
   decideApproval,
   readCommandSummary,
   readEditFileSummary,
+  readGitBranchSummary,
+  readGitCommitSummary,
   readWriteFileSummary,
   subscribeApprovals,
   type ApprovalRequest,
@@ -327,6 +329,69 @@ describe('ApprovalPanel', () => {
     fireEvent.click(collapse);
     expect(screen.getByRole('button', { name: '展开' })).toBeTruthy();
     expect(document.querySelector('.approval-card-content')).toBeNull();
+  });
+
+  it('shows the files, message and hook warning of a git commit approval', () => {
+    const commit: ApprovalRequest = {
+      approvalId: 'approval-git-1',
+      toolCallId: 'call-git-1',
+      toolName: 'git_commit',
+      operation: 'git.commit',
+      summary: '提交 2 个文件：修复登录',
+      risk: 'high',
+      inputSummary: {
+        message: '修复登录\n\n补充说明',
+        branch: 'main',
+        allChanges: false,
+        files: [
+          { path: 'src/login.ts', status: '.M' },
+          { path: 'src/new.ts', status: '??' },
+        ],
+        fileCount: 2,
+        filesTruncated: false,
+        runsHooks: true,
+      },
+      status: 'pending',
+      createdAt: '2026-11-30T02:00:00.000Z',
+    };
+    expect(readGitCommitSummary(commit)).toMatchObject({ branch: 'main', fileCount: 2 });
+    expect(readGitBranchSummary(commit)).toBeUndefined();
+
+    render(<ApprovalPanel pending={[commit]} onDecide={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '展开' }));
+
+    const content = document.querySelector('.approval-card-content');
+    expect(content?.querySelector('pre.approval-code')?.textContent).toBe('修复登录\n\n补充说明');
+    expect(content?.textContent).toContain('只提交下列路径');
+    expect(content?.textContent).toContain('src/login.ts');
+    expect(content?.textContent).toContain('src/new.ts');
+    expect(content?.textContent).toContain('Git 钩子');
+  });
+
+  it('shows the branch of a git branch approval', () => {
+    const branch: ApprovalRequest = {
+      approvalId: 'approval-git-2',
+      toolCallId: 'call-git-2',
+      toolName: 'git_create_branch',
+      operation: 'git.create_branch',
+      summary: '新建并切换到分支：feat/login',
+      risk: 'high',
+      inputSummary: { name: 'feat/login', fromBranch: 'main', runsHooks: true },
+      status: 'pending',
+      createdAt: '2026-11-30T02:00:00.000Z',
+    };
+    expect(readGitBranchSummary(branch)).toEqual({
+      name: 'feat/login',
+      fromBranch: 'main',
+      action: 'create',
+    });
+
+    render(<ApprovalPanel pending={[branch]} onDecide={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '展开' }));
+
+    const content = document.querySelector('.approval-card-content');
+    expect(content?.textContent).toContain('feat/login');
+    expect(content?.textContent).toContain('新建并切换到');
   });
 
   it('shows the declared risk, reason and why a command asks', () => {

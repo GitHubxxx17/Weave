@@ -4,6 +4,8 @@ import { ChevronDown, ChevronUp, FileText, ShieldAlert } from 'lucide-react';
 import {
   decideApproval,
   readCommandSummary,
+  readGitBranchSummary,
+  readGitCommitSummary,
   readEditFileSummary,
   readWriteFileSummary,
   subscribeApprovals,
@@ -91,6 +93,9 @@ function diffLineClass(line: string): string {
   }
   return 'approval-diff-line';
 }
+
+const gitHookNote =
+  '询问原因：提交与切换分支会运行仓库里的 Git 钩子（等同于运行代码），信任模式下也需要确认';
 
 const sensitiveAskText = '询问原因：写入敏感文件（会影响命令执行、CI 或密钥）';
 
@@ -185,6 +190,49 @@ function renderDetails(approval: ApprovalRequest): ReactElement | null {
           <li key={fact}>{fact}</li>
         ))}
       </ul>
+    );
+  }
+
+  const gitCommit = readGitCommitSummary(approval);
+  if (gitCommit !== undefined) {
+    return (
+      <>
+        <p className="approval-meta">
+          分支 <code>{gitCommit.branch ?? '（分离的 HEAD）'}</code> ·{' '}
+          {gitCommit.allChanges ? '提交全部改动' : '只提交下列路径'} · 共 {gitCommit.fileCount}{' '}
+          个文件
+        </p>
+        <pre className="approval-code" tabIndex={0}>
+          {gitCommit.message}
+        </pre>
+        <ul className="approval-git-files">
+          {gitCommit.files.map((file) => (
+            <li key={file.path}>
+              <code className="approval-git-status">{file.status}</code>
+              <code>{file.path}</code>
+            </li>
+          ))}
+        </ul>
+        {gitCommit.filesTruncated ? (
+          <p className="approval-meta">文件较多，只显示前 {gitCommit.files.length} 个</p>
+        ) : null}
+        <p className="approval-meta">{gitHookNote}</p>
+      </>
+    );
+  }
+
+  const gitBranch = readGitBranchSummary(approval);
+  if (gitBranch !== undefined) {
+    return (
+      <>
+        <p className="approval-meta">
+          {gitBranch.action === 'create' ? '从' : '当前在'}{' '}
+          <code>{gitBranch.fromBranch ?? '（分离的 HEAD）'}</code>
+          {gitBranch.action === 'create' ? ' 新建并切换到 ' : ' 切换到 '}
+          <code>{gitBranch.name}</code>
+        </p>
+        <p className="approval-meta">{gitHookNote}</p>
+      </>
     );
   }
 

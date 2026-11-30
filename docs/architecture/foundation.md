@@ -827,6 +827,18 @@ consistent with every other Runtime tool. The design is in
   the exact allow list, otherwise follows the declaration (`high` asks). `ask`
   and `yolo` ignore the declaration. The Approval summary carries `risk`,
   `riskReason` and `askReason`.
+- `createGitTools()` adds `git_status`, `git_diff` and `git_log` (read-only, no
+  Approval) and `git_commit`, `git_create_branch` and `git_switch_branch`
+  (Approval operations `git.commit`, `git.create_branch`, `git.switch_branch`).
+  Git runs through `spawn('git', args)` without a shell, fixed to the project
+  folder, with the `run_command` environment filter, no `GIT_*` redirection, a
+  30 s timeout (120 s for hook-running commands), a 128 KB output cap and no
+  prompts. The write tools ask in `ask` and `trust` modes because Git hooks run
+  repository code; only `yolo` skips Approval. `--amend`, `--no-verify`, push,
+  reset, rebase, branch deletion and config changes are not offered. The shared
+  operations live in `packages/runtime/src/git-operations.ts` so the Studio Git
+  panel can reuse them. Design:
+  `docs/superpowers/specs/2026-11-30-agent-git-tools-design.md`.
 
 `ToolApprovalRequirement.summarize(input, context)` may be asynchronous and
 receives the execution context, so protected tools can validate their input and

@@ -55,6 +55,11 @@ describe('permission settings', () => {
     const trust = screen.getByRole('article', { name: '信任' });
     expect(within(trust).getByText(/危险命令名单：sudo、rm/)).toBeTruthy();
     expect(within(trust).getByText('写入或修改敏感文件（见下方）')).toBeTruthy();
+    expect(
+      within(trust).getByText(/git_commit、git_create_branch、git_switch_branch.*Git 钩子/),
+    ).toBeTruthy();
+    expect(within(trust).getByText(/只读的 Git 工具：git_status、git_diff、git_log/)).toBeTruthy();
+    expect(within(ask).getByText(/提交、新建或切换 Git 分支/)).toBeTruthy();
     expect(within(trust).getByText(/白名单命令：ls、pwd/)).toBeTruthy();
     const yolo = screen.getByRole('article', { name: '完全访问' });
     expect(within(yolo).getByText(/不确认/)).toBeTruthy();
