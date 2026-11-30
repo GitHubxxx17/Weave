@@ -52,7 +52,15 @@ const terminalMocks = vi.hoisted(() => ({
     write: vi.fn(),
     dispose: vi.fn(),
     onData: vi.fn(() => ({ dispose: vi.fn() })),
+    onSelectionChange: vi.fn((listener: () => void) => {
+      terminalMocks.selectionListeners.push(listener);
+      return { dispose: vi.fn() };
+    }),
+    attachCustomKeyEventHandler: vi.fn(),
+    hasSelection: vi.fn(() => false),
+    getSelection: vi.fn(() => ''),
   },
+  selectionListeners: [] as Array<() => void>,
 }));
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
@@ -1299,6 +1307,44 @@ describe('Studio Agent Chat', () => {
     expect(terminal.create).toHaveBeenCalledTimes(1);
     expect(terminal.dispose).not.toHaveBeenCalled();
     expect(screen.getByRole('tab', { name: '终端' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('appends the terminal selection to the displayed session draft and focuses the input', async () => {
+    const terminal = {
+      create: vi.fn(async () => ({ id: 'term-send' })),
+      write: vi.fn(),
+      resize: vi.fn(),
+      dispose: vi.fn(),
+      onData: vi.fn(() => () => undefined),
+      onExit: vi.fn(() => () => undefined),
+    };
+    window.weaveDesktop = { isDesktop: true, serverUrl: 'http://127.0.0.1:1', terminal };
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    );
+    await renderApp();
+    const input = screen.getByLabelText<HTMLTextAreaElement>('发送消息');
+    fireEvent.change(input, { target: { value: '先看看这个' } });
+    fireEvent.click(screen.getByRole('button', { name: '添加面板' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '终端' }));
+    await waitFor(() => expect(terminalMocks.selectionListeners.length).toBeGreaterThan(0));
+    terminalMocks.instance.hasSelection.mockReturnValue(true);
+    terminalMocks.instance.getSelection.mockReturnValue('echo hello  \nhello');
+    act(() => terminalMocks.selectionListeners.at(-1)?.());
+    fireEvent.click(await screen.findByRole('button', { name: /发送到对话/ }));
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLTextAreaElement>('发送消息').value).toMatch(
+        /^先看看这个\n\n终端输出(（.*）)?：\n```text\necho hello\nhello\n```$/,
+      ),
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText('发送消息'));
+    expect(streamAgentRunMock).not.toHaveBeenCalled();
+    terminalMocks.instance.hasSelection.mockReturnValue(false);
   });
 
   it('keeps the panel collapse preference when returning from the marketplace', async () => {
