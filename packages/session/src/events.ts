@@ -47,9 +47,16 @@ const stepUsageSchema = z.object({
   reasoningTokens: tokenCountSchema.optional(),
 });
 
+/** Where a forked Session's copied history came from. */
+export const sessionForkedFromSchema = z
+  .object({ sessionId: nonEmptyStringSchema, turnId: nonEmptyStringSchema })
+  .strict();
+export type SessionForkedFrom = z.infer<typeof sessionForkedFromSchema>;
+
 const sessionCreatedPayloadSchema = z
   .object({
     title: z.string().optional(),
+    forkedFrom: sessionForkedFromSchema.optional(),
   })
   .passthrough();
 

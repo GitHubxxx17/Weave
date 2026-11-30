@@ -69,6 +69,9 @@ export {
 export type { SqliteSessionEventStoreOptions } from './sqlite-store.js';
 
 export { projectSession, SessionProjectionError, sumTokenUsage } from './projection.js';
+export { planSessionFork, SessionForkError } from './session-fork.js';
+export type { SessionForkErrorCode, SessionForkOptions, SessionForkPlan } from './session-fork.js';
+export type { SessionForkedFrom } from './events.js';
 export { compactionTriggerSchema } from './context-compaction-events.js';
 export type { CompactionTrigger } from './context-compaction-events.js';
 export type {

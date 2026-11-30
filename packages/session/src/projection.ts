@@ -146,6 +146,8 @@ export interface SessionTurn {
 export interface SessionProjection {
   readonly sessionId: string;
   readonly title: string | undefined;
+  /** Set on a Session created by forking another Session's history. */
+  readonly forkedFrom?: { readonly sessionId: string; readonly turnId: string } | undefined;
   readonly archivedAt: string | undefined;
   readonly deletedAt: string | undefined;
   readonly messages: readonly SessionMessage[];
@@ -197,6 +199,7 @@ export interface ProjectionState {
   started: boolean;
   sessionId: string;
   title: string | undefined;
+  forkedFrom: { sessionId: string; turnId: string } | undefined;
   archivedAt: string | undefined;
   deletedAt: string | undefined;
   messages: SessionMessage[];
@@ -229,6 +232,7 @@ export function createProjectionState(): ProjectionState {
     started: false,
     sessionId: '',
     title: undefined,
+    forkedFrom: undefined,
     archivedAt: undefined,
     deletedAt: undefined,
     messages: [],
@@ -265,6 +269,7 @@ export function applyEvent(state: ProjectionState, event: SessionEvent): void {
     state.started = true;
     state.sessionId = event.sessionId;
     state.title = event.payload.title;
+    state.forkedFrom = event.payload.forkedFrom;
     state.lastSequence = event.sequence;
     return;
   }
@@ -599,6 +604,7 @@ export function snapshotProjection(state: ProjectionState): SessionProjection {
   return {
     sessionId: state.sessionId,
     title: state.title,
+    ...(state.forkedFrom === undefined ? {} : { forkedFrom: { ...state.forkedFrom } }),
     archivedAt: state.archivedAt,
     deletedAt: state.deletedAt,
     ...(agentTasks === undefined ? {} : { agentTasks }),

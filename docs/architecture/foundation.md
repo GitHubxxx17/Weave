@@ -338,6 +338,18 @@ are one append, so a message is either still queued or delivered. If that
 execution ends first the message stays an ordinary queued item. Insert messages
 cannot request skills.
 
+A finished user message of a root Session can be edited and forked
+([design](../superpowers/specs/2026-11-30-edit-and-fork-session-design.md)).
+`planSessionFork` in `@weave/session` turns the history before that message into
+the first batch of a new Session of the same Project: messages, tool facts,
+plans, skill and prompt audit facts, compactions (cover sequence remapped) and
+the finished executions of the copied Turns. Queues, approvals, running
+executions, sub-task facts, file-change facts and the original Session are left
+alone, so undo only ever applies to the new Session's own Turns. The new Session
+records `forkedFrom`; `POST /sessions/:id/fork` creates it and admits the edited
+message as its first execution in one gate, idempotently per request id. Files
+are not restored.
+
 The Studio history page reads `GET /executions`, a read-only, cursor-paged timeline of
 accepted executions across Projects (see the
 [history page design](../superpowers/specs/2026-11-30-studio-history-page-design.md)).

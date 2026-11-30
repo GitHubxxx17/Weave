@@ -213,6 +213,10 @@ export const sessionDetailSchema = sessionSummarySchema.extend({
     })
     .refine((origin) => origin.rootSessionId === origin.parentSessionId)
     .optional(),
+  /** Set on a Session created by editing a message of another Session. */
+  forkedFrom: z
+    .strictObject({ sessionId: nonEmptyStringSchema, turnId: nonEmptyStringSchema })
+    .optional(),
 });
 
 export type TurnUsage = z.infer<typeof turnUsageSchema>;

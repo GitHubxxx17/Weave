@@ -16,6 +16,7 @@ import {
   projectSkill,
   skillCatalog,
 } from './support/skill-fixtures.js';
+import forkFixture from '../../../test/fixtures/http-contract/fork.json';
 import { disabledManagedCatalog } from './support/disabled-managed-catalog.js';
 import {
   managedCatalog,
@@ -78,6 +79,7 @@ vi.mock('@xterm/addon-fit', () => ({
 const streamAgentRunMock = vi.mocked(streamAgentRun);
 
 const projectId = 'project-weave';
+const forkExecution = forkFixture.execution;
 const sessionIds = {
   local: 'session-local',
   eventStore: 'session-event-store',
@@ -3288,6 +3290,54 @@ describe('Studio Agent Chat', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(streamAgentRunMock).toHaveBeenCalledTimes(1));
     expect(streamAgentRunMock.mock.calls[0]?.[2]?.delivery).toBeUndefined();
+  });
+
+  it('edits a finished user message and opens the forked Session with the confirmed text', async () => {
+    const baseFetch = fetchMock;
+    const posts: { url: string; body: unknown }[] = [];
+    const source = sessionDetail(sessionIds.local, '本地 Agent 演示', [
+      { role: 'user', turnId: 'turn-a', content: [{ type: 'text', text: '原始问题' }] },
+      { role: 'assistant', turnId: 'turn-a', content: [{ type: 'text', text: '原始回答' }] },
+    ]);
+    const forked = {
+      ...sessionDetail('session-forked', '本地 Agent 演示（分叉）', [
+        { role: 'user', turnId: 'turn-f', content: [{ type: 'text', text: '改后的问题' }] },
+      ]),
+      forkedFrom: { sessionId: sessionIds.local, turnId: 'turn-a' },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === `/sessions/${sessionIds.local}` && (init?.method ?? 'GET') === 'GET')
+          return Response.json(source);
+        if (url === `/sessions/${sessionIds.local}/fork`) {
+          posts.push({ url, body: JSON.parse(String(init?.body)) });
+          return Response.json({ session: forked, execution: forkExecution }, { status: 201 });
+        }
+        return baseFetch(input, init);
+      }),
+    );
+    await renderApp();
+    fireEvent.click(screen.getByRole('button', { name: /本地 Agent 演示/ }));
+    await screen.findByText('原始回答');
+    fireEvent.click(await screen.findByRole('button', { name: /编辑并分叉/ }));
+    const dialog = screen.getByRole('dialog', { name: '编辑并分叉' });
+    expect(within(dialog).getByText(/分叉不会恢复文件/)).toBeTruthy();
+    const field = within(dialog).getByLabelText('修改消息') as HTMLTextAreaElement;
+    expect(field.value).toBe('原始问题');
+    fireEvent.change(field, { target: { value: '改后的问题' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '分叉并发送' }));
+    await screen.findByText('改后的问题');
+    expect(posts).toHaveLength(1);
+    expect(posts[0]!.body).toMatchObject({
+      turnId: 'turn-a',
+      message: { role: 'user', content: [{ type: 'text', text: '改后的问题' }] },
+    });
+    expect(screen.queryByRole('dialog', { name: '编辑并分叉' })).toBeNull();
+    // The new Session is listed under the same project and is the open one.
+    expect(screen.getAllByText('本地 Agent 演示（分叉）').length).toBeGreaterThan(0);
+    expect(screen.queryByText('原始回答')).toBeNull();
   });
 
   it('preserves the next execution overlay and exact Stop target while the previous terminal history read is pending', async () => {

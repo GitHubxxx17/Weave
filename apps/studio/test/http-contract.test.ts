@@ -6,6 +6,7 @@ import gitFixture from '../../../test/fixtures/http-contract/git.json';
 import historyFixture from '../../../test/fixtures/http-contract/history.json';
 import searchFixture from '../../../test/fixtures/http-contract/search.json';
 import queueFixture from '../../../test/fixtures/http-contract/queue.json';
+import forkFixture from '../../../test/fixtures/http-contract/fork.json';
 import tasksFixture from '../../../test/fixtures/http-contract/tasks.json';
 import workspaceFixture from '../../../test/fixtures/http-contract/workspace.json';
 import { fetchCommands } from '../src/features/commands/command-api.js';
@@ -28,6 +29,7 @@ import {
   createGitBranchRequest,
   fetchGitStatus,
 } from '../src/features/git/git-api.js';
+import { forkSession } from '../src/features/fork/fork-api.js';
 import { listExecutionHistory } from '../src/features/history/history-api.js';
 import { searchSessions, searchUrl } from '../src/features/search/search-api.js';
 import { getAgentTask, getAgentTaskTree } from '../src/features/tasks/task-api.js';
@@ -128,6 +130,26 @@ describe('Studio schemas parse the real Server responses', () => {
     expect(statuses).toEqual(['completed']);
   });
 
+  it('fork response: the new Session, its provenance and the settled first execution', async () => {
+    const sourceId = forkFixture.session.forkedFrom.sessionId;
+    serve({
+      [`/sessions/${sourceId}/fork`]: () =>
+        Response.json(
+          { session: forkFixture.session, execution: forkFixture.execution },
+          { status: 201 },
+        ),
+    });
+    const result = await forkSession(sourceId, {
+      requestId: 'r',
+      turnId: forkFixture.session.forkedFrom.turnId,
+      message: { role: 'user', content: [{ type: 'text', text: 'Edited second question.' }] },
+    });
+    expect(result.session.forkedFrom).toEqual(forkFixture.session.forkedFrom);
+    expect(result.session.title).toMatch(/（分叉）$/);
+    expect(result.execution.sessionId).toBe(result.session.id);
+    expect(result.session.messages.filter((message) => message.role === 'user')).toHaveLength(2);
+  });
+
   it('queue snapshot and queue frames', async () => {
     serve();
     const queue = await getExecutionQueue(queueSessionId);
@@ -180,6 +202,10 @@ describe('execution history responses', () => {
     serve();
     const page = await listExecutionHistory({});
     expect(page.items.map((entry) => entry.status)).toEqual([
+      'completed',
+      'completed',
+      'completed',
+      'completed',
       'queued',
       'running',
       'completed',
