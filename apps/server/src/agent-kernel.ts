@@ -33,7 +33,9 @@ import {
   createEventRegistryPlugin,
   createProviderRegistryPlugin,
   createToolRegistryPlugin,
+  createUserHooksPlugin,
   hostServicesPlugin,
+  type UserHooksPluginOptions,
 } from '@weave/plugin-builtins';
 import type { SessionEventStore } from '@weave/session';
 import {
@@ -84,6 +86,8 @@ export interface AgentKernelAssembly {
   readonly registeredPlugins: readonly KernelPlugin[];
   /** Kernel plugins that join after the server's own tools. */
   readonly kernelPlugins?: readonly KernelPlugin[] | undefined;
+  /** User-configured Hooks; without it the builtin Hooks plugin is not registered. */
+  readonly userHooks?: UserHooksPluginOptions | undefined;
   /** Held-hook policy for the kernel; see `PluginKernelOptions.hookConfirmation`. */
   readonly hookConfirmation?: PluginKernelOptions['hookConfirmation'];
 }
@@ -275,8 +279,15 @@ export async function assembleAgentKernel(
       });
     },
   });
+  const userHooksPlugin =
+    assembly.userHooks === undefined ? undefined : createUserHooksPlugin(assembly.userHooks);
   const builtinIds = new Set(
-    [...owners, serverToolHost, builtinCommandsPlugin].map((plugin) => plugin.manifest.id),
+    [
+      ...owners,
+      serverToolHost,
+      builtinCommandsPlugin,
+      ...(userHooksPlugin === undefined ? [] : [userHooksPlugin]),
+    ].map((plugin) => plugin.manifest.id),
   );
   const registeredIds = new Set(assembly.registeredPlugins.map((plugin) => plugin.manifest.id));
 
@@ -286,6 +297,8 @@ export async function assembleAgentKernel(
     }
     // Registered before any other plugin so its command names count as Weave's own.
     await kernel.register(builtinCommandsPlugin);
+    // Registered first among the hook users, so Hooks wrap outside every other plugin.
+    if (userHooksPlugin !== undefined) await kernel.register(userHooksPlugin);
     for (const plugin of assembly.registeredPlugins) {
       await kernel.register(plugin);
     }

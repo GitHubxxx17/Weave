@@ -3861,6 +3861,21 @@ body:has(.panel-resizer-active) {
   font-variant-numeric: tabular-nums;
 }
 
+.tool-step-hook-tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 14rem;
+  overflow: hidden;
+  padding: 1px 7px;
+  color: var(--status-executing-text);
+  font-size: 0.6rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--status-executing-bg);
+  border-radius: 999px;
+}
+
 .tool-step-status {
   display: inline-flex;
   flex: 0 0 auto;

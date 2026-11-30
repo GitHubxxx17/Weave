@@ -527,6 +527,17 @@ export function useMessageSubmission({
         void queueController.refresh(projectId, sessionId).catch(() => undefined);
         return;
       }
+      if (error instanceof AgentStreamError && error.code === 'execution-hook-blocked') {
+        updateSessionMessages(projectId, sessionId, (current) =>
+          current.filter((message) => message.turnId !== liveTurnId),
+        );
+        updateSessionTurns(projectId, sessionId, (current) =>
+          current.filter((turn) => turn.turnId !== liveTurnId),
+        );
+        if (!queuedAdmission) setSessionRunState(sessionId, idleRunState);
+        setNotice(`${error.message.slice(error.code.length + 2)}。草稿已保留。`);
+        return;
+      }
       if (
         error instanceof AgentStreamError &&
         (error.code.startsWith('execution-file-') || error.code.startsWith('execution-context-'))

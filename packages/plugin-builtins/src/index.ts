@@ -19,3 +19,32 @@ export {
 } from './builtin-commands.js';
 export { builtinActionCommands } from './builtin-actions.js';
 export type { BuiltinActionCommand } from './builtin-actions.js';
+export {
+  createUserHooksPlugin,
+  hookRunEventType,
+  judgeHookRun,
+  maxHookContextBytes,
+  userHooksPluginId,
+  userMessageText,
+} from './user-hooks/plugin.js';
+export type { UserHooksPluginOptions } from './user-hooks/plugin.js';
+export { maxHookOutputBytes, runHookCommand } from './user-hooks/run-command.js';
+export type { HookRunOptions, HookRunResult } from './user-hooks/run-command.js';
+export {
+  defaultUserHookTimeoutSeconds,
+  hookRunPayloadSchema,
+  matchesTool,
+  maxUserHookTimeoutSeconds,
+  minUserHookTimeoutSeconds,
+  userHookEventSchema,
+  userHookEvents,
+  userHookInputVersion,
+  userHookSchema,
+} from './user-hooks/schema.js';
+export type {
+  HookRunPayload,
+  UserHook,
+  UserHookEvent,
+  UserHookInput,
+  UserHookSource,
+} from './user-hooks/schema.js';
