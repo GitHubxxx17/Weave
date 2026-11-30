@@ -18,10 +18,13 @@ import {
 
 interface ChildWorkspace extends Pick<AgentToolAuthorityLifetime, 'identity' | 'isLive'> {
   readonly binding: ProjectFolderBinding;
+  /** Set for a worktree task: its tools run here instead of in the Project folder. */
+  readonly worktreeRoot?: string;
 }
 
 type DeriveOptions = Omit<DeriveAgentToolAuthorityOptions, 'checkpoint'> & {
   readonly binding: ProjectFolderBinding;
+  readonly worktreeRoot?: string;
 };
 
 export interface AgentTaskWorkspaceBindings {
@@ -67,7 +70,10 @@ export function createAgentTaskWorkspaceBindings(
       assertCurrent(child, sessionId);
       const policy = await projectFolders.resolve(child.binding, child.identity.sessionId);
       assertCurrent(childFor(toolAuthority)!, sessionId);
-      return policy;
+      // The Project binding stays the authority; a worktree only moves where the task works.
+      return child.worktreeRoot === undefined
+        ? policy
+        : createWorkspacePolicy({ root: child.worktreeRoot });
     }
     const root = sessionId === undefined ? undefined : await resolveWorkspaceRoot?.(sessionId);
     return root === undefined ? undefined : createWorkspacePolicy({ root });
@@ -82,10 +88,15 @@ export function createAgentTaskWorkspaceBindings(
     projectFolders.assertEffectCurrentSync(child.binding);
   }
   return {
-    derive(context, { binding, identity, access, isLive }) {
+    derive(context, { binding, identity, access, isLive, worktreeRoot }) {
       const parent = readAgentToolAuthority(context);
       projectFolders.assertCapturedFor(binding, parent.identity.sessionId);
-      const child = { binding, identity: Object.freeze({ ...identity }), isLive };
+      const child: ChildWorkspace = {
+        binding,
+        identity: Object.freeze({ ...identity }),
+        isLive,
+        ...(worktreeRoot === undefined ? {} : { worktreeRoot }),
+      };
       const token = deriveAgentToolAuthority(context, {
         identity: child.identity,
         access,

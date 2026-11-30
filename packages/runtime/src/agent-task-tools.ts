@@ -19,16 +19,45 @@ import {
 } from './agent-tool-authority.js';
 import type { ToolDefinition, ToolExecutionContext } from './tool-types.js';
 
+/** Changes a worktree task left behind, listed for the parent Agent after the task settles. */
+export interface AgentTaskWorktreeSummary {
+  readonly taskId: string;
+  readonly branch: string;
+  readonly files: readonly { readonly path: string; readonly status: string }[];
+  readonly filesTruncated: boolean;
+  readonly diffStat: string;
+}
+
+export interface AgentTaskWorktreeReporter {
+  summarize(rootSessionId: string, taskId: string): Promise<AgentTaskWorktreeSummary | undefined>;
+}
+
+export interface AgentTaskSpawnRefusal {
+  readonly error: { readonly code: 'agent-task-isolation-unavailable'; readonly message: string };
+}
+
+export type AgentTaskToolResult = AgentTaskEnvelope & {
+  readonly worktrees?: readonly AgentTaskWorktreeSummary[];
+};
+
 interface AgentTaskToolsOptions {
   readonly service: Pick<AgentTaskService, 'spawn' | 'requestCancel'>;
   readonly observer: Pick<AgentTaskObserver, 'status' | 'wait'>;
+  readonly worktrees?: AgentTaskWorktreeReporter | undefined;
 }
 
+const settledStatuses: ReadonlySet<string> = new Set([
+  'completed',
+  'failed',
+  'cancelled',
+  'interrupted',
+]);
+
 export interface AgentTaskTools {
-  readonly spawn: ToolDefinition<AgentTaskSpawnInput, AgentTaskEnvelope>;
-  readonly status: ToolDefinition<AgentTaskStatusInput, AgentTaskEnvelope>;
-  readonly wait: ToolDefinition<AgentTaskWaitInput, AgentTaskEnvelope>;
-  readonly cancel: ToolDefinition<AgentTaskCancelInput, AgentTaskEnvelope>;
+  readonly spawn: ToolDefinition<AgentTaskSpawnInput, AgentTaskToolResult | AgentTaskSpawnRefusal>;
+  readonly status: ToolDefinition<AgentTaskStatusInput, AgentTaskToolResult>;
+  readonly wait: ToolDefinition<AgentTaskWaitInput, AgentTaskToolResult>;
+  readonly cancel: ToolDefinition<AgentTaskCancelInput, AgentTaskToolResult>;
 }
 
 function requireInvocation(
@@ -47,19 +76,49 @@ function requireInvocation(
   );
 }
 
-export function createAgentTaskTools({ service, observer }: AgentTaskToolsOptions): AgentTaskTools {
+export function createAgentTaskTools({
+  service,
+  observer,
+  worktrees,
+}: AgentTaskToolsOptions): AgentTaskTools {
+  /** Adds the changes of settled worktree tasks; a failed lookup only omits them. */
+  async function withWorktrees(
+    rootSessionId: string,
+    envelope: AgentTaskEnvelope,
+  ): Promise<AgentTaskToolResult> {
+    if (worktrees === undefined) return envelope;
+    const summaries: AgentTaskWorktreeSummary[] = [];
+    for (const task of envelope.tasks) {
+      if (task.isolation !== 'worktree' || !settledStatuses.has(task.status)) continue;
+      if (summaries.length >= 4) break;
+      try {
+        const summary = await worktrees.summarize(rootSessionId, task.taskId);
+        if (summary !== undefined) summaries.push(summary);
+      } catch {
+        // The task result stays usable without the change list.
+      }
+    }
+    return summaries.length === 0 ? envelope : { ...envelope, worktrees: summaries };
+  }
   return {
     spawn: {
       name: 'agent_spawn',
       description:
-        'Start a one-shot child agent with its own session. Give it a self-contained prompt. Read-only is the default. Request workspace access explicitly when the child needs to edit the shared Project folder. Existing approval rules still apply to child tools.',
+        'Start a one-shot child agent with its own session. Give it a self-contained prompt. Read-only is the default. Request workspace access explicitly when the child needs to edit the shared Project folder. Existing approval rules still apply to child tools. When you start several children that edit files at the same time, set access "workspace" and isolation "worktree" so each works in its own Git worktree on a new branch weave/task-<id>; the Project folder must be a Git repository with at least one commit. A worktree starts from the current HEAD, so uncommitted changes in the Project folder are not copied into it. The child\'s edits stay uncommitted in the worktree, and its result lists the changed files and a diff --stat. The default isolation "shared" edits the Project folder directly.',
       parameters: z.toJSONSchema(agentTaskSpawnInputSchema, { io: 'input' }),
       inputSchema: agentTaskSpawnInputSchema,
       readOnly: false,
       async execute(input, context) {
         const { identity } = requireInvocation(context, 'agent_spawn');
-        const { taskId } = await service.spawn(input, context);
-        return observer.status(identity.sessionId, { taskIds: [taskId] });
+        try {
+          const { taskId } = await service.spawn(input, context);
+          return observer.status(identity.sessionId, { taskIds: [taskId] });
+        } catch (error: unknown) {
+          // The pipeline hides thrown messages, so the model gets the reason as a result.
+          if (error instanceof AgentTaskError && error.code === 'agent-task-isolation-unavailable')
+            return { error: { code: error.code, message: error.message } };
+          throw error;
+        }
       },
     },
     status: {
@@ -69,9 +128,9 @@ export function createAgentTaskTools({ service, observer }: AgentTaskToolsOption
       parameters: z.toJSONSchema(agentTaskStatusInputSchema, { io: 'input' }),
       inputSchema: agentTaskStatusInputSchema,
       readOnly: true,
-      execute(input, context) {
+      async execute(input, context) {
         const { identity } = requireInvocation(context, 'agent_status');
-        return observer.status(identity.sessionId, input);
+        return withWorktrees(identity.sessionId, observer.status(identity.sessionId, input));
       },
     },
     wait: {
@@ -81,9 +140,12 @@ export function createAgentTaskTools({ service, observer }: AgentTaskToolsOption
       parameters: z.toJSONSchema(agentTaskWaitInputSchema, { io: 'input' }),
       inputSchema: agentTaskWaitInputSchema,
       readOnly: true,
-      execute(input, context) {
+      async execute(input, context) {
         const { identity } = requireInvocation(context, 'agent_wait');
-        return observer.wait(identity.sessionId, input, context.signal);
+        return withWorktrees(
+          identity.sessionId,
+          await observer.wait(identity.sessionId, input, context.signal),
+        );
       },
     },
     cancel: {

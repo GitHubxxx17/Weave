@@ -59,6 +59,7 @@ describe('GET /settings/storage', () => {
       'memory',
       'retrieval',
       'pluginMarketplaceSources',
+      'taskWorktrees',
       'plugins',
     ]);
     expect(byId.get('database')).toMatchObject({

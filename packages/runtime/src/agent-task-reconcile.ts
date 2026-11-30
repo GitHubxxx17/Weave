@@ -36,7 +36,9 @@ const encoder = new TextEncoder();
 export { agentTaskFactDigest };
 
 export function agentTaskRequestDigest(input: AgentTaskSpawnInput): string {
-  return agentTaskFactDigest(agentTaskSpawnInputSchema.parse(input));
+  const { isolation, ...rest } = agentTaskSpawnInputSchema.parse(input);
+  // "shared" is the default and is never recorded, so it must not change the digest.
+  return agentTaskFactDigest(isolation === 'worktree' ? { ...rest, isolation } : rest);
 }
 
 export function agentTaskExecutionInput(
@@ -88,7 +90,12 @@ function matchesParent(
   const task = accepted.payload;
   if (
     task.requestDigest !==
-    agentTaskRequestDigest({ title: task.title, prompt: task.prompt, access: task.access })
+    agentTaskRequestDigest({
+      title: task.title,
+      prompt: task.prompt,
+      access: task.access,
+      ...(task.isolation === undefined ? {} : { isolation: task.isolation }),
+    })
   )
     return false;
   const beforeAcceptance = events.slice(0, accepted.sequence - 1);

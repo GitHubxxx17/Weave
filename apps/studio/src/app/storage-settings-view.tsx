@@ -15,6 +15,10 @@ const locationNames: Readonly<Record<string, { readonly name: string; readonly h
   pluginMarketplaceSources: { name: '插件市场来源', hint: '已添加的插件市场来源设置' },
   plugins: { name: '插件目录', hint: '本地与已安装的插件' },
   skills: { name: '技能目录', hint: '用户自定义技能' },
+  taskWorktrees: {
+    name: '子任务工作区',
+    hint: '子任务独立 Git worktree 的目录，应用或丢弃改动后会删除',
+  },
 };
 
 const errorLabels = {
