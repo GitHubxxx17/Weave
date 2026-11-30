@@ -1,0 +1,55 @@
+{
+  "created": {
+    "name": "检查",
+    "event": "preToolUse",
+    "matcher": "git_*",
+    "command": "echo done",
+    "timeoutSeconds": 10,
+    "onError": "allow",
+    "enabled": true,
+    "id": "00000000-0000-4000-8000-000000000045"
+  },
+  "list": {
+    "hooks": [
+      {
+        "id": "00000000-0000-4000-8000-000000000045",
+        "name": "检查",
+        "event": "preToolUse",
+        "matcher": "git_*",
+        "command": "echo done",
+        "timeoutSeconds": 10,
+        "onError": "allow",
+        "enabled": true
+      }
+    ]
+  },
+  "test": {
+    "input": {
+      "schemaVersion": 1,
+      "event": "preToolUse",
+      "sessionId": "hook-test-session",
+      "projectDir": "/contract",
+      "turnId": "hook-test-turn",
+      "toolName": "write_file",
+      "toolCallId": "hook-test-call",
+      "toolArguments": {
+        "path": "src/index.ts",
+        "content": "// 示例内容"
+      }
+    },
+    "exitCode": 0,
+    "timedOut": false,
+    "durationMs": 1000,
+    "stdout": "done\n",
+    "stderr": "",
+    "truncated": false,
+    "outcome": "ok",
+    "reason": ""
+  },
+  "invalid": {
+    "error": {
+      "code": "user-hook-invalid",
+      "message": "钩子配置无效"
+    }
+  }
+}

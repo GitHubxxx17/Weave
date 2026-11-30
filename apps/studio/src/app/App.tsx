@@ -112,6 +112,7 @@ import type { SettingsCategoryId } from './settings-categories.js';
 import { PermissionSettingsView } from './permission-settings-view.js';
 import { AgentSettingsView } from '../features/agents/agent-settings-view.js';
 import { StorageSettingsView } from './storage-settings-view.js';
+import { HookSettingsView } from './hook-settings-view.js';
 import { AppearanceSettingsView } from './appearance-settings-view.js';
 import { WorkspaceNav } from './workspace-nav.js';
 import { useMessageSubmission } from './use-message-submission.js';
@@ -1281,6 +1282,8 @@ function StudioApp(): ReactElement {
               />
             ) : activeView === 'settings' && settingsCategory === 'permissions' ? (
               <PermissionSettingsView />
+            ) : activeView === 'settings' && settingsCategory === 'hooks' ? (
+              <HookSettingsView />
             ) : activeView === 'settings' && settingsCategory === 'storage' ? (
               <StorageSettingsView />
             ) : activeView === 'settings' && settingsCategory === 'appearance' ? (

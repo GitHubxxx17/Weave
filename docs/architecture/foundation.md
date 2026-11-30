@@ -918,7 +918,9 @@ Server before it accepts an execution), `weave.turn.context` (extra
 instructions for one turn), `weave.tools.around` (runs before Approval, in
 every permission mode) and `weave.turn.end`. Configuration is user state in the
 shared SQLite file (`user_hooks`, updated in place); each run is recorded as
-`builtin-user-hooks/hook-run`. Design:
+`builtin-user-hooks/hook-run`. `GET/POST/PUT/DELETE /settings/hooks` and
+`POST /settings/hooks/:id/test` back the Studio “钩子” settings page; writes and
+trial runs accept loopback peers only (`user-hook-local-only`). Design:
 `docs/superpowers/specs/2026-11-30-user-hooks-design.md`.
 
 `GET /commands` is the one list of slash commands. Each entry has `source`

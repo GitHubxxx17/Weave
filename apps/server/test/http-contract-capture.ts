@@ -25,6 +25,7 @@ export interface HttpContractFixtures {
   readonly commands: Record<string, unknown>;
   readonly git: Record<string, unknown>;
   readonly fork: Record<string, unknown>;
+  readonly hooks: Record<string, unknown>;
   readonly agents: Record<string, unknown>;
 }
 
@@ -485,6 +486,31 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
       failure,
     };
 
+    // User Hook configuration: create, list, trial run and a rejected request.
+    const hookCreated = (await (
+      await post('/settings/hooks', {
+        name: '检查',
+        event: 'preToolUse',
+        matcher: 'git_*',
+        command: 'echo done',
+      })
+    ).json()) as { id: string };
+    const hookTested = (await (
+      await post(`/settings/hooks/${hookCreated.id}/test`, {})
+    ).json()) as {
+      input: Record<string, unknown>;
+    };
+    const hooks = {
+      created: hookCreated,
+      list: await getJson('/settings/hooks'),
+      // The trial run uses the home directory, which differs per machine.
+      test: withStableDurations({
+        ...hookTested,
+        input: { ...hookTested.input, projectDir: '/contract' },
+      }),
+      invalid: await (await post('/settings/hooks', { event: 'nope' })).json(),
+    };
+
     // Custom Agents: one user definition, one project file and a run that uses it.
     const created = await post('/settings/agents', {
       id: 'reviewer',
@@ -536,7 +562,7 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
       ),
     };
 
-    return neutralizeContract({ ...captured, git, agents }, directory);
+    return neutralizeContract({ ...captured, git, hooks, agents }, directory);
   } finally {
     for (const release of gates) release();
     await server.stop();
