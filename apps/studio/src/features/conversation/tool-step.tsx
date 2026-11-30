@@ -60,6 +60,14 @@ function toolIcon(name: string): LucideIcon {
   return name.includes('search') ? Search : Wrench;
 }
 
+/** The result text a user Hook's refusal leaves in place of the tool's result. */
+const hookBlockPattern = /^\[Hook (.{1,80}?) 阻止了这次调用\]/;
+
+/** The name of the user Hook that stopped this call, when one did. */
+export function blockingHookName(result: string | undefined): string | undefined {
+  return result === undefined ? undefined : hookBlockPattern.exec(result)?.[1];
+}
+
 function statusLabel(tool: ToolStepData): string {
   return tool.status === 'failed' && tool.result?.includes('tool-approval-rejected') === true
     ? '已拒绝'
@@ -92,6 +100,7 @@ export const ToolStep = memo(function ToolStep({
   const target = toolTarget(parsed);
   const Icon = toolIcon(tool.name);
   const label = statusLabel(tool);
+  const blockedBy = blockingHookName(tool.result);
 
   return (
     <details
@@ -114,6 +123,11 @@ export const ToolStep = memo(function ToolStep({
         <code className="tool-step-target" title={target}>
           {target ?? ''}
         </code>
+        {blockedBy === undefined ? null : (
+          <span className="tool-step-hook-tag" title={`Hook ${blockedBy} 阻止了这次调用`}>
+            Hook {blockedBy} 阻止
+          </span>
+        )}
         {showTime === undefined ? null : <span className="tool-step-time">{showTime}</span>}
         <span className={`tool-step-status tool-step-status-${tool.status}`} title={label}>
           {tool.status === 'completed' ? <Check aria-hidden="true" /> : null}

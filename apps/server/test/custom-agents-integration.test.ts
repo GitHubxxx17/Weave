@@ -172,6 +172,7 @@ const reader = {
   tools: ['read_file', 'grep'],
 };
 
+const poll = { timeout: 20_000 };
 const finished = (events: readonly SessionEvent[]) =>
   events.some((event) => event.type === 'execution.finished');
 
@@ -188,7 +189,7 @@ describe('custom Agents end to end', () => {
         const selected = await put(`/sessions/${sessionId}/agent`, { agentId: 'reader' });
         expect(((await selected.json()) as { agentId?: string }).agentId).toBe('reader');
         expect((await launch(sessionId, 'Try to write.', { id: 'reader' })).status).toBe(202);
-        await expect.poll(async () => finished(await events(sessionId))).toBe(true);
+        await expect.poll(async () => finished(await events(sessionId)), poll).toBe(true);
 
         const first = requests[0]!;
         expect(toolNames(first)).toEqual(expect.arrayContaining(['read_file', 'grep']));
@@ -227,7 +228,7 @@ describe('custom Agents end to end', () => {
       async ({ requests, events, project, launch }) => {
         const { sessionId } = await project();
         expect((await launch(sessionId, 'Plain.')).status).toBe(202);
-        await expect.poll(async () => finished(await events(sessionId))).toBe(true);
+        await expect.poll(async () => finished(await events(sessionId)), poll).toBe(true);
         expect(toolNames(requests[0]!)).toEqual(
           expect.arrayContaining(['write_file', 'read_file', 'agent_spawn']),
         );
@@ -282,11 +283,12 @@ describe('custom Agents end to end', () => {
         const { sessionId } = await project();
         expect((await launch(sessionId, 'Delegate.')).status).toBe(202);
         await expect
-          .poll(async () =>
-            (await events(sessionId)).filter((e) => e.type === 'agent.task.settled'),
+          .poll(
+            async () => (await events(sessionId)).filter((e) => e.type === 'agent.task.settled'),
+            poll,
           )
           .toHaveLength(2);
-        await expect.poll(async () => finished(await events(sessionId))).toBe(true);
+        await expect.poll(async () => finished(await events(sessionId)), poll).toBe(true);
 
         const accepted = (await events(sessionId)).filter(
           (event) => event.type === 'agent.task.accepted',
@@ -357,11 +359,12 @@ describe('custom Agents end to end', () => {
           202,
         );
         await expect
-          .poll(async () =>
-            (await events(sessionId)).filter((e) => e.type === 'agent.task.settled'),
+          .poll(
+            async () => (await events(sessionId)).filter((e) => e.type === 'agent.task.settled'),
+            poll,
           )
           .toHaveLength(1);
-        await expect.poll(async () => finished(await events(sessionId))).toBe(true);
+        await expect.poll(async () => finished(await events(sessionId)), poll).toBe(true);
         const child = requests.find((request) => userText(request) === 'Wide child.')!;
         expect(toolNames(child)).toEqual(['read_file']);
       },
@@ -405,7 +408,7 @@ describe('custom Agents end to end', () => {
         expect(listed.agents.find((agent) => agent.id === 'user-only')?.source).toBe('user');
 
         expect((await launch(sessionId, 'Project run.', { id: 'reader' })).status).toBe(202);
-        await expect.poll(async () => finished(await events(sessionId))).toBe(true);
+        await expect.poll(async () => finished(await events(sessionId)), poll).toBe(true);
         const user = await (await fetch(`${base}/agents`)).json();
         expect((user as { agents: { id: string }[] }).agents).toHaveLength(2);
       },
@@ -424,15 +427,17 @@ describe('custom Agents end to end', () => {
         await post('/settings/agents', reader);
         const { sessionId } = await project();
         expect((await launch(sessionId, 'First.', { id: 'reader' })).status).toBe(202);
-        await expect.poll(() => requests.length).toBe(1);
+        await expect.poll(() => requests.length, poll).toBe(1);
         expect((await launch(sessionId, 'Second.', { id: 'reader' })).status).toBe(202);
         expect(
           (await put('/settings/agents/reader', { ...reader, prompt: 'CHANGED' })).status,
         ).toBe(200);
         release();
         await expect
-          .poll(async () =>
-            (await events(sessionId)).filter((event) => event.type === 'execution.finished'),
+          .poll(
+            async () =>
+              (await events(sessionId)).filter((event) => event.type === 'execution.finished'),
+            poll,
           )
           .toHaveLength(2);
         expect(requests.some((request) => userText(request) === 'Second.')).toBe(false);

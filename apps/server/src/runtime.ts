@@ -1,8 +1,10 @@
 import { createLlmProviderRegistry } from '@weave/llm';
+import type { UserHooksPluginOptions } from '@weave/plugin-builtins';
 import type { ServerRetrievalTools } from './retrieval-composition.js';
 import type { ServerMemoryTools } from './memory-composition.js';
 import {
   llmRequestHook,
+  turnContextHook,
   turnEndHook,
   turnStartHook,
   type KernelPlugin,
@@ -22,6 +24,8 @@ import {
   createToolRegistry,
   createRuntime,
   createSessionEventStoreService,
+  cachedLoginShellEnvironment,
+  defaultCommandShell,
   type AgentRunner,
   type AgentRunRequest,
   type AgentRuntimeEvent,
@@ -136,6 +140,11 @@ export interface ServerAgentRunnerOptions {
    * `PluginKernelOptions.hookConfirmation`.
    */
   readonly hookConfirmation?: PluginKernelOptions['hookConfirmation'];
+  /**
+   * The user's Hook configuration. `environment` and `resolveProjectDir`
+   * default to the `run_command` environment and the Session's Workspace.
+   */
+  readonly userHooks?: Pick<UserHooksPluginOptions, 'source'> | undefined;
 }
 
 /**
@@ -289,6 +298,18 @@ export async function assembleServerGeneration(
     registeredPlugins: host.registeredPlugins(),
     kernelPlugins: options.kernelPlugins,
     hookConfirmation: options.hookConfirmation,
+    ...(options.userHooks === undefined
+      ? {}
+      : {
+          userHooks: {
+            source: options.userHooks.source,
+            environment:
+              options.commandEnvironment ??
+              (() => cachedLoginShellEnvironment(defaultCommandShell())),
+            resolveProjectDir: (sessionId: string) =>
+              Promise.resolve(resolveWorkspaceRoot?.(sessionId)),
+          },
+        }),
   });
   try {
     options.memory?.install(assembled.registerHostTool);
@@ -381,7 +402,20 @@ export async function assembleServerGeneration(
         await promptAudit.record(context);
         const base = await baseInstructions(context);
         const prepared = await skillController.prepare(context);
-        const sections = [base, prepared.text];
+        // Plugins (user Hooks among them) may add text for this turn only.
+        const turnContext =
+          hooks.count(turnContextHook) === 0
+            ? []
+            : await hooks
+                .runWrap(
+                  turnContextHook,
+                  { sessionId: context.sessionId, turnId: context.turnId },
+                  () => Promise.resolve<readonly string[]>([]),
+                )
+                .catch((): readonly string[] => []);
+        const sections = [base, prepared.text, ...turnContext];
+        const delegation = await agentList(context);
+        if (delegation !== undefined) sections.push(delegation);
         const bound = boundAgentPrompt(context.toolAuthority);
         if (context.agent !== undefined && bound?.id !== context.agent.id)
           throw new AgentRunError('agent-invalid-input', `Agent "${context.agent.id}" 不可用`);
@@ -389,8 +423,6 @@ export async function assembleServerGeneration(
         // the permission, tool and project sections above it.
         if (bound !== undefined && bound.prompt.trim() !== '')
           sections.push(`自定义 Agent「${bound.displayName}」的附加说明：\n${bound.prompt.trim()}`);
-        const delegation = await agentList(context);
-        if (delegation !== undefined) sections.push(delegation);
         return sections.join('\n\n');
       },
     });

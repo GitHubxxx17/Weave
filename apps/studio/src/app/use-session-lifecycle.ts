@@ -107,7 +107,12 @@ export function useSessionLifecycle({
   ): StudioSession | undefined {
     return projects
       .find((project) => project.id === projectId)
-      ?.sessions.find((session) => session.id !== excludedSessionId && session.archivedAt === null);
+      ?.sessions.find(
+        (session) =>
+          session.id !== excludedSessionId &&
+          session.archivedAt === null &&
+          session.taskOrigin === undefined,
+      );
   }
 
   function activateSession(projectId: string, session: StudioSession, expandProject = true): void {
@@ -370,7 +375,9 @@ export function useSessionLifecycle({
     }
 
     const project = projects.find((candidate) => candidate.id === projectId);
-    const session = project?.sessions.find((candidate) => candidate.archivedAt === null);
+    const session = project?.sessions.find(
+      (candidate) => candidate.archivedAt === null && candidate.taskOrigin === undefined,
+    );
     if (project === undefined || session === undefined) {
       return;
     }
@@ -395,7 +402,11 @@ export function useSessionLifecycle({
       setActiveView('studio');
       return;
     }
-    if (project.sessions.some((candidate) => candidate.archivedAt === null)) {
+    if (
+      project.sessions.some(
+        (candidate) => candidate.archivedAt === null && candidate.taskOrigin === undefined,
+      )
+    ) {
       selectProject(projectId);
       return;
     }

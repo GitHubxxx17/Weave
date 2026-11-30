@@ -929,6 +929,8 @@ describe('Agent Tasks in Studio', () => {
   function installTasks(
     options: {
       listChild?: boolean;
+      /** List the child summary with `taskOrigin`, as the Server does. */
+      childOrigin?: boolean;
       delayDetail?: Promise<void>;
       tasks?: readonly AgentTaskView[];
     } = {},
@@ -962,7 +964,12 @@ describe('Agent Tasks in Studio', () => {
       if (path === '/projects' && options.listChild) {
         const response: Response = await fallback(input, init);
         const body = await response.json();
-        body.projects[0].sessions.push(sessionSummary(task.childSessionId, task.title));
+        body.projects[0].sessions.push({
+          ...sessionSummary(task.childSessionId, task.title),
+          ...(options.childOrigin
+            ? { taskOrigin: { taskId: task.taskId, rootSessionId: root, parentSessionId: root } }
+            : {}),
+        });
         return Response.json(body);
       }
       if (path === `/sessions/${task.childSessionId}`) {
@@ -1163,6 +1170,105 @@ describe('Agent Tasks in Studio', () => {
         .filter(([input]) => String(input).includes('/tasks/events'))
         .map(([input]) => input),
     ).toEqual([`/sessions/${root}/tasks/events`]);
+  });
+
+  it('keeps the root Session highlighted and remembered while a task Session is open', async () => {
+    installTasks({ childOrigin: true, listChild: true });
+    await renderApp();
+    const disclosure = await screen.findByText('并行子任务（1） · 有待审批');
+    (disclosure.parentElement as HTMLDetailsElement).open = true;
+    expect(screen.queryByRole('button', { name: '会话：检查变更' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '打开子会话：检查变更' }));
+    await screen.findByText('子会话只读。返回父会话继续发送。');
+    expect(
+      document.querySelector('.session-tree-item-active .session-item strong')?.textContent,
+    ).toBe('本地 Agent 演示');
+    expect(screen.getByText('3 个会话')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('weave.studio.lastSession.v1') ?? 'null')).toEqual({
+      projectId,
+      sessionId: root,
+    });
+  });
+});
+
+describe('Startup Session and task Sessions in the sidebar', () => {
+  const root = sessionIds.local;
+  const child = '00000000-0000-4000-8000-000000000002';
+  const lastSessionKey = 'weave.studio.lastSession.v1';
+  const activeTitle = (): string | undefined =>
+    document.querySelector('.session-tree-item-active .session-item strong')?.textContent ?? '';
+
+  function installChild(): void {
+    fetchMock.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'http://weave.local').pathname;
+      if (path === '/projects') {
+        const body = await (await fallbackFetch(input, init)).json();
+        body.projects[0].sessions.push({
+          ...sessionSummary(child, '检查变更'),
+          taskOrigin: {
+            taskId: '00000000-0000-4000-8000-000000000001',
+            rootSessionId: root,
+            parentSessionId: root,
+          },
+        });
+        return Response.json(body);
+      }
+      if (path === `/sessions/${child}`) {
+        return Response.json({
+          ...sessionDetail(child, '检查变更'),
+          taskOrigin: {
+            taskId: '00000000-0000-4000-8000-000000000001',
+            rootSessionId: root,
+            parentSessionId: root,
+          },
+        });
+      }
+      return fallbackFetch(input, init);
+    });
+  }
+  let fallbackFetch: typeof fetchMock;
+  beforeEach(() => {
+    fallbackFetch = createWorkspaceFetchMock();
+  });
+
+  it('opens the newest root Session and lists no task Sessions when nothing is remembered', async () => {
+    installChild();
+    await renderApp();
+    expect(activeTitle()).toBe('本地 Agent 演示');
+    expect(screen.queryByRole('button', { name: '会话：检查变更' })).toBeNull();
+    expect(screen.getByText('3 个会话')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem(lastSessionKey) ?? 'null')).toEqual({
+      projectId,
+      sessionId: root,
+    });
+  });
+
+  it('restores the remembered Session', async () => {
+    installChild();
+    localStorage.setItem(
+      lastSessionKey,
+      JSON.stringify({ projectId, sessionId: sessionIds.eventStore }),
+    );
+    await renderApp();
+    await waitFor(() => expect(activeTitle()).toBe('Session event store'));
+  });
+
+  it.each([
+    ['a remembered task Session', { projectId, sessionId: child }],
+    ['a deleted Session', { projectId, sessionId: 'session-gone' }],
+    ['an unknown project', { projectId: 'project-gone', sessionId: root }],
+  ])('opens the root Session when %s is remembered', async (_name, value) => {
+    installChild();
+    localStorage.setItem(lastSessionKey, JSON.stringify(value));
+    await renderApp();
+    await waitFor(() => expect(activeTitle()).toBe('本地 Agent 演示'));
+  });
+
+  it('ignores corrupted remembered data', async () => {
+    installChild();
+    localStorage.setItem(lastSessionKey, '{"projectId":1}');
+    await renderApp();
+    expect(activeTitle()).toBe('本地 Agent 演示');
   });
 });
 

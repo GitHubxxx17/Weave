@@ -48,7 +48,7 @@ export function ProjectsView({
         {projects.map((project) => {
           const isActive = project.id === activeProjectId;
           const sessionCount = project.sessions.filter(
-            (session) => session.archivedAt === null,
+            (session) => session.archivedAt === null && session.taskOrigin === undefined,
           ).length;
           return (
             <article

@@ -61,6 +61,15 @@ const sessionSummarySchema = z.object({
   deletedAt: z.string().datetime().optional(),
   lastSequence: z.number().int().nonnegative(),
   lastMessage: messageSchema.optional(),
+  /** Present on a Session dispatched by an Agent task; root Sessions omit it. */
+  taskOrigin: z
+    .strictObject({
+      taskId: z.uuid(),
+      rootSessionId: nonEmptyStringSchema,
+      parentSessionId: nonEmptyStringSchema,
+    })
+    .refine((origin) => origin.rootSessionId === origin.parentSessionId)
+    .optional(),
 });
 
 const projectSchemaBase = z.object({
@@ -207,14 +216,6 @@ export const sessionDetailSchema = sessionSummarySchema.extend({
   messages: z.array(messageSchema),
   turns: z.array(turnSummarySchema).default([]),
   compactions: z.array(sessionCompactionSchema).default([]),
-  taskOrigin: z
-    .strictObject({
-      taskId: z.uuid(),
-      rootSessionId: nonEmptyStringSchema,
-      parentSessionId: nonEmptyStringSchema,
-    })
-    .refine((origin) => origin.rootSessionId === origin.parentSessionId)
-    .optional(),
   /** Custom Agent selected for this Session; absent means the default Weave Agent. */
   agentId: nonEmptyStringSchema.optional(),
   /** Set on a Session created by editing a message of another Session. */

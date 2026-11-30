@@ -2944,9 +2944,15 @@ summary:hover > .disclosure-icon {
 }
 
 /* Terminal panel: xterm fills the surface; a dark background matches the theme. */
+/*
+ * .panel-body 是 grid，隐式行高随内容增长；终端按容器高度 fit 行数，行数又撑高容器，
+ * 会无限循环增高（每次 resize 还会清掉选区）。行高固定为面板高度并裁掉溢出。
+ */
 .terminal-panel {
   position: relative;
   height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
   background: var(--terminal-bg);
 }
 
@@ -2979,6 +2985,7 @@ summary:hover > .disclosure-icon {
 .terminal-surface {
   width: 100%;
   height: 100%;
+  min-height: 0;
   padding: 8px 6px 8px 10px;
 }
 
@@ -3852,6 +3859,21 @@ body:has(.panel-resizer-active) {
   color: var(--subtle);
   font-size: 0.6rem;
   font-variant-numeric: tabular-nums;
+}
+
+.tool-step-hook-tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 14rem;
+  overflow: hidden;
+  padding: 1px 7px;
+  color: var(--status-executing-text);
+  font-size: 0.6rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  background: var(--status-executing-bg);
+  border-radius: 999px;
 }
 
 .tool-step-status {
