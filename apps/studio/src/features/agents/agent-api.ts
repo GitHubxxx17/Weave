@@ -61,3 +61,65 @@ export async function selectSessionAgent(sessionId: string, agentId: string): Pr
     undefined,
   );
 }
+
+const agentToolsSchema = z.strictObject({
+  tools: z.array(
+    z.strictObject({ name: z.string().min(1), description: z.string(), readOnly: z.boolean() }),
+  ),
+});
+export type AgentTool = z.infer<typeof agentToolsSchema>['tools'][number];
+
+/** Tools of the Server's current Generation, offered as whitelist choices. */
+export async function fetchAgentTools(signal?: AbortSignal): Promise<readonly AgentTool[]> {
+  return (await send('/agents/tools', signal === undefined ? {} : { signal }, agentToolsSchema))!
+    .tools;
+}
+
+/** The fields Settings edits; empty optional fields are omitted. */
+export interface AgentDraft {
+  readonly id: string;
+  readonly displayName: string;
+  readonly description: string;
+  readonly prompt: string;
+  /** Undefined means every tool. */
+  readonly tools?: readonly string[] | undefined;
+  readonly provider?: string | undefined;
+  readonly model?: string | undefined;
+  readonly reasoningEffort?: string | undefined;
+}
+
+function definitionBody(draft: AgentDraft): string {
+  return JSON.stringify({
+    id: draft.id,
+    displayName: draft.displayName,
+    description: draft.description,
+    prompt: draft.prompt,
+    ...(draft.tools === undefined ? {} : { tools: draft.tools }),
+    ...(draft.provider === undefined ? {} : { provider: draft.provider }),
+    ...(draft.model === undefined ? {} : { model: draft.model }),
+    ...(draft.reasoningEffort === undefined ? {} : { reasoningEffort: draft.reasoningEffort }),
+  });
+}
+
+const json = { 'content-type': 'application/json' };
+
+export async function createAgent(draft: AgentDraft): Promise<void> {
+  await send(
+    '/settings/agents',
+    { method: 'POST', headers: json, body: definitionBody(draft) },
+    undefined,
+  );
+}
+
+/** Replaces a user-level definition; fields left out are cleared. */
+export async function updateAgent(draft: AgentDraft): Promise<void> {
+  await send(
+    `/settings/agents/${encodeURIComponent(draft.id)}`,
+    { method: 'PUT', headers: json, body: definitionBody(draft) },
+    undefined,
+  );
+}
+
+export async function deleteAgent(agentId: string): Promise<void> {
+  await send(`/settings/agents/${encodeURIComponent(agentId)}`, { method: 'DELETE' }, undefined);
+}

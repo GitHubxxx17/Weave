@@ -100,7 +100,7 @@ describe('SettingsSidebar', () => {
     expect(screen.queryByRole('button', { name: '模型服务' })).toBeNull();
 
     fireEvent.change(search, { target: { value: '' } });
-    expect(screen.getAllByRole('button').length).toBe(4);
+    expect(screen.getAllByRole('button').length).toBe(5);
   });
 
   it('matches the storage keywords from the product brief', () => {

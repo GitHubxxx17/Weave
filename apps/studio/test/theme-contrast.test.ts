@@ -100,6 +100,7 @@ export const pairs: readonly Pair[] = [
   { fg: '--muted', bg: '--surface-hover', level: 'secondary' },
   { fg: '--muted', bg: '--app-bg', level: 'secondary' },
   { fg: '--muted', bg: '--surface-soft', level: 'secondary' },
+  { fg: '--muted', bg: '--surface-muted', level: 'secondary' },
   { fg: '--subtle', bg: '--surface', level: 'secondary' },
   { fg: '--subtle', bg: '--app-bg', level: 'secondary' },
   { fg: '--text-on-accent', bg: '--accent', level: 'button' },

@@ -20,6 +20,7 @@ const reads = [
   '/executions',
   '/search/sessions?q=ab',
   '/agents',
+  '/agents/tools',
 ] as const;
 
 const writes = [
