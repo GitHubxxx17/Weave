@@ -59,7 +59,7 @@ export function bindPanelCatalog(
         const command = commands.find(
           (item) => item.name === block.submit.command && item.pluginId === owner,
         );
-        if (!command || !contributed.commands.includes(command.name)) throw invalid(owner);
+        if (!command?.prompt || !contributed.commands.includes(command.name)) throw invalid(owner);
         Object.defineProperty(frozenCommands, block.id, {
           value: { name: command.name, prompt: command.prompt },
           enumerable: true,

@@ -33,6 +33,9 @@ export const reviewCommandPrompt = [
   `额外要求（可为空）：${commandArgumentsPlaceholder}`,
 ].join('\n');
 
+/** The id of the builtin plugin whose commands are Weave's own, so their names are reserved. */
+export const builtinCommandsId = 'builtin-commands';
+
 /** `/review`: ask the Agent to review the uncommitted Git changes, read-only. */
 export const reviewCommand: PluginCommand = Object.freeze({
   name: 'review',
@@ -49,7 +52,7 @@ export const reviewCommand: PluginCommand = Object.freeze({
  */
 export const builtinCommandsPlugin: KernelPlugin = definePlugin({
   manifest: {
-    id: 'builtin-commands',
+    id: builtinCommandsId,
     name: 'Builtin Commands',
     version: '1.0.0',
     apiVersion: pluginApiVersion,

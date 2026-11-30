@@ -12,6 +12,11 @@ export const commandArgumentsPlaceholder = '$ARGUMENTS';
 /** Matches a command name, what the user types after the slash. */
 export const commandNamePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** The name that always reaches one plugin's command, even when a bare name is shared: `<pluginId>:<name>`. */
+export function qualifyCommandName(pluginId: string, name: string): string {
+  return `${pluginId}:${name}`;
+}
+
 /** One command a plugin contributes to `weave.commands`. */
 export interface PluginCommand {
   /** What the user types after the slash: lowercase and hyphen-separated, unique in the Server. */

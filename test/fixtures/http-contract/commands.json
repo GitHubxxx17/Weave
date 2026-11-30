@@ -1,0 +1,31 @@
+{
+  "commands": [
+    {
+      "name": "compact",
+      "qualifiedName": "compact",
+      "title": "压缩上下文",
+      "description": "用模型摘要替换更早的对话，保留最近几轮",
+      "argumentsHint": "不需要参数",
+      "source": "builtin",
+      "kind": "action"
+    },
+    {
+      "name": "status",
+      "qualifiedName": "status",
+      "title": "查看会话状态",
+      "description": "模型、权限、上下文占用、压缩与运行状态",
+      "argumentsHint": "不需要参数",
+      "source": "builtin",
+      "kind": "action"
+    },
+    {
+      "name": "review",
+      "qualifiedName": "review",
+      "title": "审查当前改动",
+      "description": "用 Git 工具查看工作区改动，按正确性、安全、可维护性、测试给出审查意见，不修改文件。",
+      "source": "builtin",
+      "kind": "prompt",
+      "prompt": "请审查当前工作区的 Git 改动。这是只读审查：不要修改任何文件，不要提交、新建或切换分支，也不要运行会改动文件或仓库的命令。\n\n步骤：\n1. 调用 git_status 查看分支、改动文件和未跟踪文件。如果它报告项目文件夹不是 Git 仓库，直接告诉我，不要继续。\n2. 调用 git_diff 查看工作区改动；有已暂存的改动时再用 staged=true 看一次。改动很多时先用 stat=true 看概览，再按路径逐个查看。\n3. 需要上下文时用 read_file、grep 阅读相关代码；未跟踪的新文件用 read_file 读取。\n\n按下面四个方面给出审查意见：\n- 正确性：逻辑错误、边界条件、错误处理，与现有代码约定是否一致；\n- 安全：输入校验、注入、密钥泄露、权限与路径边界；\n- 可维护性：命名、重复、复杂度，改动是否超出本次目的；\n- 测试：改动是否有对应测试，缺哪些用例。\n\n每条意见写明文件和位置、问题和建议，按严重程度排序。某个方面没有问题就写“未发现问题”。最后用一句话给出总体结论。\n\n额外要求（可为空）：$ARGUMENTS"
+    }
+  ]
+}

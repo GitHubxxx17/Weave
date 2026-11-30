@@ -210,6 +210,8 @@ describe('local plugin startup integration', () => {
         });
         expect(await json(server, '/commands')).toMatchObject({
           commands: [
+            expect.objectContaining({ name: 'compact' }),
+            expect.objectContaining({ name: 'status' }),
             expect.objectContaining({ name: 'review' }),
             expect.objectContaining({ name: 'hello', pluginId: 'local-command' }),
           ],
@@ -227,7 +229,11 @@ describe('local plugin startup integration', () => {
         await mutate(server, '/plugins/local-command/disable');
         expect(localRecord(await json(server, '/plugins'))).toMatchObject({ state: 'disabled' });
         expect(await json(server, '/commands')).toMatchObject({
-          commands: [expect.objectContaining({ name: 'review', pluginId: 'builtin-commands' })],
+          commands: [
+            expect.objectContaining({ name: 'compact' }),
+            expect.objectContaining({ name: 'status' }),
+            expect.objectContaining({ name: 'review', source: 'builtin' }),
+          ],
         });
         await runTurn(server, 'Inspect disabled prompt', 'capture');
         expect(JSON.stringify(requests.at(-1))).not.toContain(
@@ -244,7 +250,11 @@ describe('local plugin startup integration', () => {
           state: 'pending-trust',
         });
         expect(await json(server, '/commands')).toMatchObject({
-          commands: [expect.objectContaining({ name: 'review', pluginId: 'builtin-commands' })],
+          commands: [
+            expect.objectContaining({ name: 'compact' }),
+            expect.objectContaining({ name: 'status' }),
+            expect.objectContaining({ name: 'review', source: 'builtin' }),
+          ],
         });
         await mutate(server, '/plugins/local-command/trust', { digest: local.digest });
         await mutate(server, '/plugins/reload');
@@ -260,6 +270,8 @@ describe('local plugin startup integration', () => {
         });
         expect(await json(restarted, '/commands')).toMatchObject({
           commands: [
+            expect.objectContaining({ name: 'compact' }),
+            expect.objectContaining({ name: 'status' }),
             expect.objectContaining({ name: 'review' }),
             expect.objectContaining({ name: 'hello' }),
           ],
@@ -434,6 +446,8 @@ describe('local plugin startup integration', () => {
         expect(localRecord(await json(server, '/plugins'))).toMatchObject({ state: 'loaded' });
         expect(await json(server, '/commands')).toMatchObject({
           commands: [
+            expect.objectContaining({ name: 'compact' }),
+            expect.objectContaining({ name: 'status' }),
             expect.objectContaining({ name: 'review' }),
             expect.objectContaining({ name: 'hello' }),
           ],
@@ -619,7 +633,11 @@ describe('local plugin startup integration', () => {
       await expect(trust).resolves.toMatchObject({ code: 'plugin-host-disposed' });
       await stop;
       expect(calls).toEqual(['candidate-dispose', 'trust-close']);
-      expect(server.runtime.serverHost.commands().map(({ name }) => name)).toEqual(['review']);
+      expect(server.runtime.serverHost.commands().map(({ name }) => name)).toEqual([
+        'compact',
+        'status',
+        'review',
+      ]);
     } finally {
       setupRelease.resolve();
       await server.stop();

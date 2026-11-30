@@ -8,21 +8,27 @@ import {
 } from 'react';
 
 import { fetchCommands } from './command-api.js';
-import {
-  builtinCommands,
-  builtinInvocation,
-  pickerCommands,
-  type BuiltinCommand,
-} from './builtin-commands.js';
+import { usableCommands, type CommandActions } from './command-actions.js';
 import type { PickerCommand, SlashCommand } from './command-types.js';
-import { expandSlashCommand, insertCommand, matchCommands, slashQuery } from './slash-commands.js';
+import {
+  expandSlashCommand,
+  insertCommand,
+  matchCommands,
+  pickerCommands,
+  resolveInvocation,
+  slashQuery,
+} from './slash-commands.js';
+
+const noActions: CommandActions = {};
 
 export interface CommandPickerOptions {
   /** The composer's draft. */
   readonly draft: string;
   readonly onSelect?: () => void;
-  /** Runs a built-in command; Studio handles it and nothing is sent to the model. */
-  readonly onBuiltin?: (command: BuiltinCommand, args: string) => void;
+  /** What Studio does for each built-in action; the Server decides which actions exist. */
+  readonly actions?: CommandActions;
+  /** Tells the user why a draft was not sent, such as an ambiguous command name. */
+  readonly onNotice?: (message: string) => void;
   readonly setDraft: (draft: string) => void;
   readonly inputRef: RefObject<HTMLTextAreaElement | null>;
 }
@@ -43,10 +49,11 @@ export interface CommandPicker {
   /** The text to send for a draft: a known `/command arguments` is expanded. */
   expand(draft: string): string;
   /**
-   * Runs the draft when it invokes a built-in (`/compact`, `/status`) and clears
-   * the draft; returns whether it did, so the caller sends nothing.
+   * Handles a draft that invokes a built-in action (`/compact`, `/status`) by
+   * running it and clearing the draft, or a command name several plugins share
+   * by telling the user; returns whether it did, so the caller sends nothing.
    */
-  runBuiltin(draft: string): boolean;
+  runCommand(draft: string): boolean;
 }
 
 /**
@@ -56,6 +63,8 @@ export interface CommandPicker {
  */
 export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
   const { draft, setDraft, inputRef } = options;
+  const actions = options.actions ?? noActions;
+  const actionNames = Object.keys(actions).join(',');
   const [commands, setCommands] = useState<readonly SlashCommand[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [dismissedDraft, setDismissedDraft] = useState<string | null>(null);
@@ -64,6 +73,20 @@ export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
   const query = slashQuery(draft);
   const startsWithSlash = draft.startsWith('/');
 
+  // Requested at mount and again whenever a slash starts the draft, so a
+  // command pasted and sent at once is already known.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchCommands(controller.signal).then(
+      (loaded) => {
+        if (!controller.signal.aborted) {
+          setCommands(loaded);
+        }
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     if (!startsWithSlash) {
       return undefined;
@@ -93,21 +116,21 @@ export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
     input?.setSelectionRange(caretRequest.caret, caretRequest.caret);
   }, [caretRequest, inputRef]);
 
+  // Only what Studio can run is offered; `actionNames` stands for `actions`.
+  const usable = useMemo(() => usableCommands(commands, actions), [commands, actionNames]);
   const items = useMemo(
-    () => (query === undefined ? [] : matchCommands(pickerCommands(commands), query)),
-    [commands, query],
+    () => (query === undefined ? [] : matchCommands(pickerCommands(usable), query)),
+    [usable, query],
   );
   const open = items.length > 0 && dismissedDraft !== draft;
   const active = Math.min(activeIndex, Math.max(items.length - 1, 0));
 
   function select(command: PickerCommand): void {
-    if (command.conflict === true) return;
-    if (command.builtin === true) {
-      const builtin = builtinCommands.find((candidate) => candidate.name === command.name);
+    if (command.kind === 'action') {
       setDismissedDraft('');
       options.onSelect?.();
       setDraft('');
-      if (builtin !== undefined) options.onBuiltin?.(builtin, '');
+      actions[command.name]?.('');
       return;
     }
     const { text, caret } = insertCommand(command);
@@ -160,14 +183,22 @@ export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
     setActiveIndex,
     select,
     handleKeyDown,
-    expand: (text) => expandSlashCommand(text, commands),
-    runBuiltin(text) {
-      const invocation = builtinInvocation(text);
-      if (invocation === undefined) return false;
+    expand: (text) => expandSlashCommand(text, usable),
+    runCommand(text) {
+      const invocation = resolveInvocation(text, usable);
+      if (invocation.type === 'ambiguous') {
+        options.onNotice?.(
+          `有多个同名命令 /${invocation.name}，请在选择器里选一条，或输入限定名：${invocation.candidates
+            .map((candidate) => `/${candidate.qualifiedName}`)
+            .join('、')}`,
+        );
+        return true;
+      }
+      if (invocation.type !== 'action') return false;
       setDismissedDraft('');
       options.onSelect?.();
       setDraft('');
-      options.onBuiltin?.(invocation.command, invocation.args);
+      actions[invocation.command.name]?.(invocation.args);
       return true;
     },
   };

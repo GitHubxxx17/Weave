@@ -12,7 +12,6 @@ import {
   createPluginKernel,
   definePlugin,
   llmProviderRegistryRef,
-  PluginError,
   attributePluginError,
   pluginApiVersion,
   pluginEventsRef,
@@ -57,6 +56,7 @@ import {
   type SkillToolPorts,
   createSkillTools,
 } from '@weave/runtime';
+import { buildCommandCatalog } from './command-catalog.js';
 import { describePlugin, type CommandListItem, type PluginListItem } from './plugin-catalog.js';
 import { appliedPromptSections, type AppliedPromptSection } from './prompt-audit.js';
 import { serverHostVersion } from './host-version.js';
@@ -284,7 +284,7 @@ export async function assembleAgentKernel(
     for (const plugin of owners) {
       await kernel.register(plugin);
     }
-    // Registered before any other plugin so `/review` always belongs to Weave.
+    // Registered before any other plugin so its command names count as Weave's own.
     await kernel.register(builtinCommandsPlugin);
     for (const plugin of assembly.registeredPlugins) {
       await kernel.register(plugin);
@@ -354,32 +354,16 @@ export async function assembleAgentKernel(
       appliedPromptSections([...collected].sort((left, right) => left.order - right.order)),
     );
 
-    // Commands are declarative prompt templates the host serves to Studio. A
-    // name belongs to one plugin, so a second plugin that uses it fails the
-    // assembly rather than shadowing the first.
-    const commandsByName = new Map<string, PluginCommand>();
+    // Commands are declarative prompt templates the host serves to Studio.
+    // Plugins may share a name; the catalog keeps each one with its plugin and
+    // marks the ones whose name a built-in command reserves.
+    const collectedCommands: PluginCommand[] = [];
     kernel.extensions.collect(commandsExtensionPoint, {
       addCommand: (command) => {
-        if (commandsByName.has(command.name)) {
-          const owners = generation
-            .plugins()
-            .filter((info) => info.contributed.commands.includes(command.name))
-            .map((info) => info.manifest.id);
-          throw new PluginError(
-            'plugin-registration-conflict',
-            `Command "${command.name}" already belongs to ${owners.join(', ')}; additional contribution rejected`,
-          );
-        }
-        commandsByName.set(command.name, command);
+        collectedCommands.push(command);
       },
     });
-    // Listed plugin by plugin, so each command carries the plugin that added it.
-    const commands: readonly CommandListItem[] = generation.plugins().flatMap((info) =>
-      info.contributed.commands.flatMap((name) => {
-        const command = commandsByName.get(name);
-        return command === undefined ? [] : [{ ...command, pluginId: info.manifest.id }];
-      }),
-    );
+    const { commands, shadowed } = buildCommandCatalog(generation.plugins(), collectedCommands);
 
     const skills: AttributedSkillContribution[] = [];
     kernel.extensions.collect(skillsExtensionPoint, {
@@ -412,6 +396,7 @@ export async function assembleAgentKernel(
             : registeredIds.has(info.manifest.id)
               ? 'registered'
               : 'kernel',
+          shadowed.get(info.manifest.id),
         ),
       );
 

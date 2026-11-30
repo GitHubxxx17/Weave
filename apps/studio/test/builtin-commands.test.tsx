@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { builtinInvocation, pickerCommands } from '../src/features/commands/builtin-commands.js';
+import { usableCommands } from '../src/features/commands/command-actions.js';
 import { compactSession } from '../src/features/commands/compact-api.js';
 import { CommandApiError } from '../src/features/commands/command-api.js';
 import { CommandPickerList } from '../src/features/commands/command-picker-list.js';
 import type { SlashCommand } from '../src/features/commands/command-types.js';
-import { matchCommands } from '../src/features/commands/slash-commands.js';
+import {
+  expandSlashCommand,
+  matchCommands,
+  pickerCommands,
+  resolveInvocation,
+} from '../src/features/commands/slash-commands.js';
 import { StatusCard, buildStatusRows } from '../src/features/commands/status-card.js';
 import { useBuiltinCommands } from '../src/features/commands/use-builtin-commands.js';
 import { useCommandPicker } from '../src/features/commands/use-command-picker.js';
@@ -20,12 +25,36 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const plugin = (name: string): SlashCommand => ({
+const action = (name: string): SlashCommand => ({
   name,
-  title: `插件 ${name}`,
-  prompt: `做 ${name}`,
-  pluginId: 'kit',
+  qualifiedName: name,
+  title: `内置 ${name}`,
+  source: 'builtin',
+  kind: 'action',
 });
+const review: SlashCommand = {
+  name: 'review',
+  qualifiedName: 'review',
+  title: '审查当前改动',
+  prompt: '请审查：$ARGUMENTS',
+  source: 'builtin',
+  kind: 'prompt',
+};
+const plugin = (
+  name: string,
+  pluginId = 'kit',
+  over: Partial<SlashCommand> = {},
+): SlashCommand => ({
+  name,
+  qualifiedName: `${pluginId}:${name}`,
+  title: `插件 ${name}`,
+  prompt: `做 ${name}（${pluginId}）：$ARGUMENTS`,
+  source: 'plugin',
+  kind: 'prompt',
+  pluginId,
+  ...over,
+});
+const builtins = [action('compact'), action('status'), review];
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -34,22 +63,50 @@ function jsonResponse(payload: unknown, status = 200): Response {
   });
 }
 
-describe('picker ordering and conflicts', () => {
-  it('lists built-ins first and flags a same-named plugin command as a conflict', () => {
-    const entries = pickerCommands([plugin('review'), plugin('status')]);
-    expect(entries.map((entry) => [entry.name, entry.builtin, entry.conflict])).toEqual([
-      ['compact', true, undefined],
-      ['status', true, undefined],
-      ['review', undefined, undefined],
-      ['status', undefined, true],
+const knownActions = { compact: vi.fn(), status: vi.fn() };
+
+describe('usable commands', () => {
+  it('drops an action Studio has no function for and keeps prompts', () => {
+    const listed = [action('compact'), action('reload'), review, plugin('recap')];
+    expect(usableCommands(listed, knownActions).map((entry) => entry.name)).toEqual([
+      'compact',
+      'review',
+      'recap',
+    ]);
+  });
+
+  it('does not run an action that a plugin lists', () => {
+    const fake = { ...action('compact'), source: 'plugin' as const, pluginId: 'kit' };
+    expect(usableCommands([fake], knownActions)).toEqual([]);
+  });
+});
+
+describe('picker labels and ordering', () => {
+  it('shows the qualified name for a shared or shadowed plugin name only', () => {
+    const entries = pickerCommands([
+      ...builtins,
+      plugin('review', 'mine', { shadowed: true }),
+      plugin('sum', 'kit-a'),
+      plugin('sum', 'kit-b'),
+      plugin('recap'),
+    ]);
+    expect(entries.map((entry) => entry.label)).toEqual([
+      'compact',
+      'status',
+      'review',
+      'mine:review',
+      'kit-a:sum',
+      'kit-b:sum',
+      'recap',
     ]);
   });
 
   it('keeps built-ins ahead of plugin commands for any query', () => {
-    const entries = pickerCommands([plugin('co'), plugin('recap')]);
+    const entries = pickerCommands([plugin('co'), ...builtins, plugin('recap')]);
     expect(matchCommands(entries, '').map((entry) => entry.name)).toEqual([
       'compact',
       'status',
+      'review',
       'co',
       'recap',
     ]);
@@ -57,77 +114,172 @@ describe('picker ordering and conflicts', () => {
     expect(matchCommands(entries, 'co').map((entry) => entry.name)).toEqual(['compact', 'co']);
   });
 
-  it('marks built-ins and conflicts in the list and ignores a press on a conflict', () => {
+  it('finds a plugin command by its qualified name', () => {
+    const entries = pickerCommands([plugin('sum', 'kit-a'), plugin('sum', 'kit-b')]);
+    expect(matchCommands(entries, 'kit-b:').map((entry) => entry.qualifiedName)).toEqual([
+      'kit-b:sum',
+    ]);
+  });
+
+  it('marks built-ins, shadowed and shared commands, and passes the pressed one on', () => {
     const onSelect = vi.fn();
-    const items = pickerCommands([plugin('status')]);
+    const items = pickerCommands([
+      action('status'),
+      plugin('status', 'mine', { shadowed: true }),
+      plugin('sum', 'kit-a'),
+      plugin('sum', 'kit-b'),
+    ]);
     render(
       <CommandPickerList commands={items} activeIndex={0} onSelect={onSelect} onHover={() => {}} />,
     );
     const options = screen.getAllByRole('option');
-    expect(options).toHaveLength(3);
+    expect(options).toHaveLength(4);
     expect(options[0]?.textContent).toContain('内置');
-    expect(options[2]?.textContent).toContain('与内置命令 /status 重名');
-    expect(options[2]?.getAttribute('aria-disabled')).toBe('true');
-    expect(new Set(options.map((option) => option.id)).size).toBe(3);
-    options[2]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    expect(onSelect).not.toHaveBeenCalled();
-    options[0]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: 'compact' }));
+    expect(options[1]?.textContent).toContain('/mine:status');
+    expect(options[1]?.textContent).toContain('与内置命令 /status 重名，只能用 /mine:status 调用');
+    expect(options[2]?.textContent).toContain('/kit-a:sum');
+    expect(options[2]?.textContent).toContain('有多个同名命令');
+    expect(options[3]?.textContent).toContain('/kit-b:sum');
+    expect(new Set(options.map((option) => option.id)).size).toBe(4);
+    options[1]!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    expect(onSelect).toHaveBeenCalledWith(
+      expect.objectContaining({ qualifiedName: 'mine:status' }),
+    );
   });
+});
 
-  it('recognizes only known built-ins, with or without arguments', () => {
-    expect(builtinInvocation('/compact')?.command.name).toBe('compact');
-    expect(builtinInvocation(' /status  now ')).toMatchObject({
+describe('resolveInvocation', () => {
+  const listed = [
+    ...builtins,
+    plugin('review', 'mine', { shadowed: true }),
+    plugin('sum', 'kit-a'),
+    plugin('sum', 'kit-b'),
+    plugin('recap'),
+  ];
+
+  it('prefers a built-in over a plugin command of the same name', () => {
+    expect(resolveInvocation('/review 并发', listed)).toMatchObject({
+      type: 'prompt',
+      command: { source: 'builtin' },
+      args: '并发',
+    });
+    expect(resolveInvocation(' /status  now ', listed)).toMatchObject({
+      type: 'action',
       command: { name: 'status' },
       args: 'now',
     });
-    expect(builtinInvocation('/recap')).toBeUndefined();
-    expect(builtinInvocation('compact')).toBeUndefined();
+  });
+
+  it('reaches a shadowed command only by its qualified name', () => {
+    expect(resolveInvocation('/mine:review', listed)).toMatchObject({
+      type: 'prompt',
+      command: { pluginId: 'mine' },
+    });
+  });
+
+  it('takes the only plugin command with a bare name', () => {
+    expect(resolveInvocation('/recap 今天', listed)).toMatchObject({
+      type: 'prompt',
+      command: { qualifiedName: 'kit:recap' },
+      args: '今天',
+    });
+  });
+
+  it('reports several plugin commands with one bare name and resolves each qualified name', () => {
+    expect(resolveInvocation('/sum', listed)).toMatchObject({
+      type: 'ambiguous',
+      name: 'sum',
+      candidates: [{ pluginId: 'kit-a' }, { pluginId: 'kit-b' }],
+    });
+    expect(resolveInvocation('/kit-b:sum x', listed)).toMatchObject({
+      type: 'prompt',
+      command: { pluginId: 'kit-b' },
+    });
+  });
+
+  it('does not know unlisted names or plain text', () => {
+    expect(resolveInvocation('/unknown', listed)).toEqual({ type: 'none' });
+    expect(resolveInvocation('compact', listed)).toEqual({ type: 'none' });
+  });
+
+  it('expands only prompt commands', () => {
+    expect(expandSlashCommand('/kit-a:sum 登录页', listed)).toBe('做 sum（kit-a）：登录页');
+    expect(expandSlashCommand('/sum 登录页', listed)).toBe('/sum 登录页');
+    expect(expandSlashCommand('/compact', listed)).toBe('/compact');
   });
 });
 
 describe('useCommandPicker with built-ins', () => {
-  function setup(draft: string) {
+  function setup(draft: string, commands: readonly SlashCommand[] = builtins) {
     const setDraft = vi.fn();
-    const onBuiltin = vi.fn();
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ commands: [] })));
+    const compact = vi.fn();
+    const status = vi.fn();
+    const onNotice = vi.fn();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ commands })));
     const { result } = renderHook(() =>
       useCommandPicker({
         draft,
         setDraft,
         inputRef: { current: null },
-        onBuiltin,
+        actions: { compact, status },
+        onNotice,
       }),
     );
-    return { result, setDraft, onBuiltin };
+    return { result, setDraft, compact, status, onNotice };
   }
 
-  it('opens on a bare slash with the built-ins even before plugin commands load', () => {
+  it('opens on a bare slash only once the Server list has arrived', async () => {
     const { result } = setup('/');
-    expect(result.current.open).toBe(true);
-    expect(result.current.items.map((item) => item.name)).toEqual(['compact', 'status']);
+    expect(result.current.open).toBe(false);
+    await waitFor(() => expect(result.current.open).toBe(true));
+    expect(result.current.items.map((item) => item.name)).toEqual(['compact', 'status', 'review']);
   });
 
-  it('runs a selected built-in directly and clears the draft', () => {
-    const { result, setDraft, onBuiltin } = setup('/comp');
+  it('does not list an action Studio cannot run', async () => {
+    const { result } = setup('/', [...builtins, action('reload')]);
+    await waitFor(() => expect(result.current.open).toBe(true));
+    expect(result.current.items.map((item) => item.name)).toEqual(['compact', 'status', 'review']);
+  });
+
+  it('runs a selected action directly and clears the draft', async () => {
+    const { result, setDraft, compact } = setup('/comp');
+    await waitFor(() => expect(result.current.open).toBe(true));
     act(() => result.current.select(result.current.items[0]!));
-    expect(onBuiltin).toHaveBeenCalledWith(expect.objectContaining({ name: 'compact' }), '');
+    expect(compact).toHaveBeenCalledWith('');
     expect(setDraft).toHaveBeenCalledWith('');
   });
 
-  it('runs a typed built-in on send and leaves other drafts alone', () => {
-    const { result, setDraft, onBuiltin } = setup('');
+  it('runs a typed action on send and leaves other drafts alone', async () => {
+    const { result, setDraft, status, compact } = setup('/');
+    await waitFor(() => expect(result.current.open).toBe(true));
     let handled = false;
     act(() => {
-      handled = result.current.runBuiltin('/status');
+      handled = result.current.runCommand('/status');
     });
     expect(handled).toBe(true);
-    expect(onBuiltin).toHaveBeenCalledWith(expect.objectContaining({ name: 'status' }), '');
+    expect(status).toHaveBeenCalledWith('');
     expect(setDraft).toHaveBeenCalledWith('');
-    onBuiltin.mockClear();
-    expect(result.current.runBuiltin('/recap 今天')).toBe(false);
-    expect(result.current.runBuiltin('普通消息')).toBe(false);
-    expect(onBuiltin).not.toHaveBeenCalled();
+    expect(result.current.runCommand('/recap 今天')).toBe(false);
+    expect(result.current.runCommand('/review 并发')).toBe(false);
+    expect(result.current.runCommand('普通消息')).toBe(false);
+    expect(compact).not.toHaveBeenCalled();
+  });
+
+  it('refuses a bare name shared by several plugins and keeps the draft', async () => {
+    const { result, setDraft, onNotice } = setup('/', [
+      ...builtins,
+      plugin('sum', 'kit-a'),
+      plugin('sum', 'kit-b'),
+    ]);
+    await waitFor(() => expect(result.current.open).toBe(true));
+    let handled = false;
+    act(() => {
+      handled = result.current.runCommand('/sum 今天');
+    });
+    expect(handled).toBe(true);
+    expect(setDraft).not.toHaveBeenCalled();
+    expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('有多个同名命令 /sum'));
+    expect(onNotice).toHaveBeenCalledWith(expect.stringContaining('/kit-a:sum、/kit-b:sum'));
   });
 });
 
@@ -322,7 +474,7 @@ describe('useBuiltinCommands', () => {
     );
     const { result } = renderHook(() => useBuiltinCommands(o));
     await act(async () => {
-      result.current.run({ name: 'compact', title: '', description: '' }, '');
+      result.current.actions.compact?.('');
     });
     expect(o.reloadSession).toHaveBeenCalledWith('p1', 's1');
     expect(o.onNotice).toHaveBeenCalledWith('已压缩更早的对话：9k → 1.2k tokens');
@@ -342,7 +494,7 @@ describe('useBuiltinCommands', () => {
     );
     const { result } = renderHook(() => useBuiltinCommands(o));
     await act(async () => {
-      result.current.run({ name: 'compact', title: '', description: '' }, '');
+      result.current.actions.compact?.('');
     });
     expect(o.onNotice).toHaveBeenCalledWith('会话有正在运行或排队中的执行');
     expect(o.reloadSession).not.toHaveBeenCalled();
@@ -369,7 +521,7 @@ describe('useBuiltinCommands', () => {
     const o = options(fetchMock);
     const { result } = renderHook(() => useBuiltinCommands(o));
     await act(async () => {
-      result.current.run({ name: 'status', title: '', description: '' }, '');
+      result.current.actions.status?.('');
     });
     const rows = result.current.statusFor('s1');
     expect(rows?.find((row) => row.label === '模型')?.value).toBe('M');

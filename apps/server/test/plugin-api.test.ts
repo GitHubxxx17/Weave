@@ -246,7 +246,11 @@ describe('GET /commands', () => {
       setup(env) {
         env.contribute(commandsExtensionPoint, (api) => {
           for (const name of names) {
-            api.addCommand({ name, title: `Command ${name}`, prompt: `Do ${name}: $ARGUMENTS` });
+            api.addCommand({
+              name,
+              title: `Command ${name}`,
+              prompt: `Do ${name} for ${id}: $ARGUMENTS`,
+            });
           }
         });
       },
@@ -280,7 +284,7 @@ describe('GET /commands', () => {
     }
   });
 
-  it('lists every contributed command with its plugin, in registration order', async () => {
+  it('lists built-in actions, /review, then every plugin command in registration order', async () => {
     const runtime = createServerRuntime();
     await runtime.start();
 
@@ -290,24 +294,51 @@ describe('GET /commands', () => {
       });
 
       expect(await getCommands(runtime)).toEqual([
-        { ...reviewCommand, pluginId: 'builtin-commands' },
+        {
+          name: 'compact',
+          qualifiedName: 'compact',
+          title: '压缩上下文',
+          description: '用模型摘要替换更早的对话，保留最近几轮',
+          argumentsHint: '不需要参数',
+          source: 'builtin',
+          kind: 'action',
+        },
+        {
+          name: 'status',
+          qualifiedName: 'status',
+          title: '查看会话状态',
+          description: '模型、权限、上下文占用、压缩与运行状态',
+          argumentsHint: '不需要参数',
+          source: 'builtin',
+          kind: 'action',
+        },
+        { ...reviewCommand, qualifiedName: 'review', source: 'builtin', kind: 'prompt' },
         {
           name: 'summarize',
+          qualifiedName: 'note-kernel:summarize',
           title: '总结要点',
           description: '把当前内容总结成要点',
           prompt: '请把下面的内容总结成要点：\n$ARGUMENTS',
+          source: 'plugin',
+          kind: 'prompt',
           pluginId: 'note-kernel',
         },
         {
           name: 'inspect',
+          qualifiedName: 'review-kit:inspect',
           title: 'Command inspect',
-          prompt: 'Do inspect: $ARGUMENTS',
+          prompt: 'Do inspect for review-kit: $ARGUMENTS',
+          source: 'plugin',
+          kind: 'prompt',
           pluginId: 'review-kit',
         },
         {
           name: 'explain',
+          qualifiedName: 'review-kit:explain',
           title: 'Command explain',
-          prompt: 'Do explain: $ARGUMENTS',
+          prompt: 'Do explain for review-kit: $ARGUMENTS',
+          source: 'plugin',
+          kind: 'prompt',
           pluginId: 'review-kit',
         },
       ]);
@@ -317,47 +348,77 @@ describe('GET /commands', () => {
     }
   });
 
-  it('refuses to assemble when two plugins contribute the same command name', async () => {
+  it('loads two plugins that share a command name and keeps each with its own plugin', async () => {
     const runtime = createServerRuntime();
     await runtime.start();
 
     try {
-      await expect(
-        createServerAgentRunner(runtime, {
-          kernelPlugins: [
-            commandPlugin('first-kit', ['inspect']),
-            commandPlugin('second-kit', ['inspect']),
-          ],
-        }),
-      ).rejects.toMatchObject({
-        code: 'plugin-registration-conflict',
-        pluginId: 'second-kit',
-        message: expect.stringContaining('first-kit'),
+      await createServerAgentRunner(runtime, {
+        kernelPlugins: [
+          commandPlugin('first-kit', ['inspect']),
+          commandPlugin('second-kit', ['explain', 'inspect']),
+        ],
       });
-      expect(listServerCommands(runtime)).toEqual([]);
+
+      const plugin = (await getCommands(runtime)).filter((command) => command.source === 'plugin');
+      expect(plugin.map((command) => command.qualifiedName)).toEqual([
+        'first-kit:inspect',
+        'second-kit:explain',
+        'second-kit:inspect',
+      ]);
+      expect(plugin.map((command) => command.prompt)).toEqual([
+        'Do inspect for first-kit: $ARGUMENTS',
+        'Do explain for second-kit: $ARGUMENTS',
+        'Do inspect for second-kit: $ARGUMENTS',
+      ]);
+      expect(plugin.every((command) => command.shadowed === undefined)).toBe(true);
+      const runner = listServerPlugins(runtime);
+      expect(runner.find((item) => item.id === 'second-kit')?.provides.commands).toEqual([
+        'explain',
+        'inspect',
+      ]);
     } finally {
       await disposeServerPlugins(runtime);
       await runtime.stop();
     }
   });
 
-  it('keeps /review for Weave: a plugin that contributes the same name is refused', async () => {
-    const runtime = createServerRuntime();
-    await runtime.start();
+  it.each(['review', 'compact', 'status'])(
+    'loads a plugin command named like the reserved /%s and flags it as shadowed',
+    async (reserved) => {
+      const runtime = createServerRuntime();
+      await runtime.start();
 
-    try {
-      await expect(
-        createServerAgentRunner(runtime, { kernelPlugins: [commandPlugin('mine', ['review'])] }),
-      ).rejects.toMatchObject({
-        code: 'plugin-registration-conflict',
-        pluginId: 'mine',
-        message: expect.stringContaining('builtin-commands'),
-      });
-    } finally {
-      await disposeServerPlugins(runtime);
-      await runtime.stop();
-    }
-  });
+      try {
+        await createServerAgentRunner(runtime, {
+          kernelPlugins: [commandPlugin('mine', [reserved, 'other'])],
+        });
+
+        const commands = await getCommands(runtime);
+        expect(commands.filter((command) => command.name === reserved)).toEqual([
+          expect.objectContaining({ source: 'builtin', qualifiedName: reserved }),
+          expect.objectContaining({
+            source: 'plugin',
+            pluginId: 'mine',
+            qualifiedName: `mine:${reserved}`,
+            shadowed: true,
+          }),
+        ]);
+        expect(
+          commands.find((command) => command.qualifiedName === 'mine:other'),
+        ).not.toHaveProperty('shadowed');
+        expect(listServerPlugins(runtime).find((item) => item.id === 'mine')).toMatchObject({
+          shadowedCommands: [reserved],
+        });
+        expect(
+          listServerPlugins(runtime).find((item) => item.id === 'builtin-commands'),
+        ).not.toHaveProperty('shadowedCommands');
+      } finally {
+        await disposeServerPlugins(runtime);
+        await runtime.stop();
+      }
+    },
+  );
 
   it('serves /review as a read-only prompt that names the Git tools and the four aspects', async () => {
     const runtime = createServerRuntime();
@@ -365,9 +426,10 @@ describe('GET /commands', () => {
 
     try {
       await createServerAgentRunner(runtime);
-      const [review] = await getCommands(runtime);
+      const review = (await getCommands(runtime)).find((command) => command.name === 'review');
 
-      expect(review).toMatchObject({ name: 'review', pluginId: 'builtin-commands' });
+      expect(review).toMatchObject({ name: 'review', source: 'builtin', kind: 'prompt' });
+      expect(review).not.toHaveProperty('pluginId');
       expect(review!.prompt).toContain('git_status');
       expect(review!.prompt).toContain('git_diff');
       expect(review!.prompt).toContain('不要修改任何文件');

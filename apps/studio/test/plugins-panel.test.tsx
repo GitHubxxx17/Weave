@@ -415,6 +415,24 @@ describe('local plugin management panel', () => {
     await waitFor(() => expect(screen.queryByText(/订阅了未声明的高风险钩子/)).toBeNull());
   });
 
+  it('tells that a command named like a built-in only works with its qualified name', async () => {
+    const shadowed = { ...localPlugin('loaded'), shadowedCommands: ['review', 'status'] };
+    stubCatalog(catalog([shadowed]));
+    renderPluginPanel();
+    fireEvent.click(await screen.findByText('local-echo', { selector: '.plugin-name' }));
+    const note = screen.getByRole('note');
+    expect(note.textContent).toContain('/review、/status');
+    expect(note.textContent).toContain('只能用限定名调用');
+    expect(note.textContent).toContain('/local-echo:review、/local-echo:status');
+  });
+
+  it('shows no command note for a plugin without shadowed commands', async () => {
+    stubCatalog(catalog([localPlugin('loaded')]));
+    renderPluginPanel();
+    fireEvent.click(await screen.findByText('local-echo', { selector: '.plugin-name' }));
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('keeps cached rows visible and blocks all writes during a shared reload', async () => {
     const store = createPluginCatalogStore();
     const fetchMock = stubCatalog(catalog([localPlugin(), localPlugin('loaded', 'ready')]));

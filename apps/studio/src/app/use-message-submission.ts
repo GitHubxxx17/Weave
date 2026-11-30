@@ -154,12 +154,12 @@ export function useMessageSubmission({
     if (!canCompose) return;
     const submittedDraft = resend?.submittedDraft ?? composerDraft.capture();
     const typed = messageInput.trim();
-    // Built-in commands (/compact, /status) are handled here and never sent to the model.
+    // Built-in actions (/compact, /status) are handled here and never sent to the model.
     if (
       retry === undefined &&
       !composerDraft.draft.literalSend &&
       pendingImages.length === 0 &&
-      commandPicker.runBuiltin(typed)
+      commandPicker.runCommand(typed)
     ) {
       return;
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { SlashCommand } from '../src/features/commands/command-types.js';
+import type { PickerCommand, SlashCommand } from '../src/features/commands/command-types.js';
 import {
   argumentsPlaceholder,
   expandCommand,
@@ -11,11 +11,15 @@ import {
   slashQuery,
 } from '../src/features/commands/slash-commands.js';
 
-function command(name: string, over: Partial<SlashCommand> = {}): SlashCommand {
+function command(name: string, over: Partial<SlashCommand> = {}): PickerCommand {
   return {
     name,
+    qualifiedName: `kit:${name}`,
+    label: name,
     title: `Title of ${name}`,
     prompt: `Do ${name}: $ARGUMENTS`,
+    source: 'plugin',
+    kind: 'prompt',
     pluginId: 'kit',
     ...over,
   };
