@@ -1,0 +1,61 @@
+.status-card {
+  margin: 8px 24px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 12px;
+}
+.status-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.status-card-header h3 {
+  margin: 0;
+  font-size: 13px;
+}
+.status-card-header button {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.status-card-header button svg {
+  width: 14px;
+  height: 14px;
+}
+.status-card-header button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.status-card-rows {
+  display: grid;
+  gap: 4px 12px;
+  margin: 0;
+}
+.status-card-rows > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 8px;
+}
+.status-card-rows dt {
+  color: var(--muted);
+}
+.status-card-rows dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.status-card-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+.status-card-progress {
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+}

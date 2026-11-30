@@ -26,6 +26,10 @@ import { registerProviderRoutes, type ProviderAppOptions } from './provider-api.
 import type { Runtime } from '@weave/runtime';
 import { registerApprovalRoutes, type ApprovalAppOptions } from './approval-api.js';
 import { registerSessionRoutes, type SessionAppOptions } from './session-api.js';
+import {
+  registerSessionCompactRoutes,
+  type SessionCompactAppOptions,
+} from './session-compact-api.js';
 import { registerWorkspaceRoutes, type WorkspaceAppOptions } from './workspace-api.js';
 import { createProjectFolderAuthority } from './project-folder-authority.js';
 import { registerSkillRoutes, type SkillAppOptions } from './skill-api.js';
@@ -63,6 +67,7 @@ export interface AppOptions
     AgentTaskAppOptions,
     ExecutionHistoryAppOptions,
     SessionAppOptions,
+    SessionCompactAppOptions,
     WorkspaceAppOptions,
     FileAppOptions,
     GitAppOptions,
@@ -164,6 +169,7 @@ export function createApp(runtime: Runtime, options?: AppOptions): Hono {
   registerFileRoutes(app, options ?? {});
   registerGitRoutes(app, options ?? {});
   registerSessionRoutes(app, options ?? {});
+  registerSessionCompactRoutes(app, options ?? {});
   registerAgentExecutionRoutes(app, options ?? {});
   registerAgentTaskRoutes(app, options ?? {});
   registerExecutionHistoryRoutes(app, options ?? {});

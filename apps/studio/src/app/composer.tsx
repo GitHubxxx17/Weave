@@ -27,6 +27,7 @@ import type { useExecutionQueues } from '../features/agent/use-execution-queues.
 import {
   CommandPickerList,
   commandOptionId,
+  commandOptionKey,
   commandPickerListId,
 } from '../features/commands/command-picker-list.js';
 import type { useCommandPicker } from '../features/commands/use-command-picker.js';
@@ -275,7 +276,9 @@ export function Composer({
               ? {
                   'aria-controls': commandPickerListId,
                   'aria-activedescendant': commandOptionId(
-                    commandPicker.items[commandPicker.activeIndex]?.name ?? '',
+                    ((active) => (active === undefined ? '' : commandOptionKey(active)))(
+                      commandPicker.items[commandPicker.activeIndex],
+                    ),
                   ),
                 }
               : {})}
