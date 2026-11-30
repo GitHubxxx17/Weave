@@ -141,6 +141,10 @@ const toolResultCreatedPayloadSchema = z
     truncated: z.boolean(),
     status: z.enum(['completed', 'failed']),
     errorCode: nonEmptyStringSchema.optional(),
+    /** Only with `tool-not-permitted`: which rule refused the call. */
+    errorReason: z.enum(['agent-allowlist', 'task-scope', 'run-authority']).optional(),
+    errorAgentId: nonEmptyStringSchema.optional(),
+    errorAgentName: nonEmptyStringSchema.optional(),
   })
   .passthrough();
 

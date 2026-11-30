@@ -148,6 +148,7 @@ export type {
   ToolApprovalSummary,
   RegisteredToolDefinition,
   ToolExecutionContext,
+  ToolDenialReason,
   ToolExecutionErrorCode,
   ToolExecutionRequest,
   ToolExecutionResult,

@@ -11,7 +11,9 @@ import {
   contextBreakdownSchema,
   planSchema,
   type AgentPlan,
+  toolDenialReasonSchema,
   type ContextBreakdown,
+  type ToolDenialReason,
 } from '../workspace/workspace-types.js';
 
 const nonEmptyStringSchema = z.string().min(1);
@@ -82,6 +84,9 @@ export type AgentRuntimeEvent =
       };
       readonly status?: 'completed' | 'failed' | undefined;
       readonly errorCode?: string | undefined;
+      readonly errorReason?: ToolDenialReason | undefined;
+      readonly errorAgentId?: string | undefined;
+      readonly errorAgentName?: string | undefined;
     }
   | { readonly type: 'completed'; readonly turnId: string }
   | {
@@ -180,6 +185,9 @@ export const agentRuntimeEventSchema: z.ZodType<AgentRuntimeEvent> = z.discrimin
     }),
     status: z.enum(['completed', 'failed']).optional(),
     errorCode: z.string().min(1).optional(),
+    errorReason: toolDenialReasonSchema.optional(),
+    errorAgentId: nonEmptyStringSchema.optional(),
+    errorAgentName: nonEmptyStringSchema.optional(),
   }),
   z.object({ type: z.literal('completed'), turnId: nonEmptyStringSchema }),
   z.object({

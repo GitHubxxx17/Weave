@@ -79,6 +79,9 @@ export function executionTurnView(snapshot: AgentExecutionSnapshot): {
           toolCallId: event.result.toolCallId,
           status: event.status ?? 'completed',
           ...(event.errorCode === undefined ? {} : { errorCode: event.errorCode }),
+          ...(event.errorReason === undefined ? {} : { errorReason: event.errorReason }),
+          ...(event.errorAgentId === undefined ? {} : { errorAgentId: event.errorAgentId }),
+          ...(event.errorAgentName === undefined ? {} : { errorAgentName: event.errorAgentName }),
         });
         break;
       case 'usage': {

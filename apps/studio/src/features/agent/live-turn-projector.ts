@@ -1,6 +1,6 @@
 import type { AgentExecutionSnapshot } from './agent-execution-types.js';
 import type { AgentRuntimeEvent } from './agent-types.js';
-import type { TurnSummary } from '../workspace/workspace-types.js';
+import type { ToolDenialReason, TurnSummary } from '../workspace/workspace-types.js';
 import type {
   ConversationProjection,
   ConversationRow,
@@ -104,6 +104,9 @@ export function createLiveTurnProjector(
       readonly content: string;
       readonly status: 'completed' | 'failed';
       readonly errorCode?: string;
+      readonly errorReason?: ToolDenialReason;
+      readonly errorAgentId?: string;
+      readonly errorAgentName?: string;
     }
   >();
   const statuses = new Map<string, ToolStepStatus>();
@@ -163,6 +166,9 @@ export function createLiveTurnProjector(
           content: event.result.content,
           status: event.status ?? 'completed',
           ...(event.errorCode === undefined ? {} : { errorCode: event.errorCode }),
+          ...(event.errorReason === undefined ? {} : { errorReason: event.errorReason }),
+          ...(event.errorAgentId === undefined ? {} : { errorAgentId: event.errorAgentId }),
+          ...(event.errorAgentName === undefined ? {} : { errorAgentName: event.errorAgentName }),
         });
         statuses.set(event.result.toolCallId, event.status ?? 'completed');
         toolsDirty = true;
@@ -215,6 +221,17 @@ export function createLiveTurnProjector(
             arguments: call.arguments,
             status: statuses.get(call.id) ?? 'called',
             ...(result === undefined ? {} : { result: result.content }),
+            ...(result?.errorReason === undefined
+              ? {}
+              : {
+                  denial: {
+                    reason: result.errorReason,
+                    ...(result.errorAgentId === undefined ? {} : { agentId: result.errorAgentId }),
+                    ...(result.errorAgentName === undefined
+                      ? {}
+                      : { agentName: result.errorAgentName }),
+                  },
+                }),
           };
         });
         toolOwnerByKey = new Map(
@@ -243,6 +260,9 @@ export function createLiveTurnProjector(
           toolCallId,
           status: result.status,
           ...(result.errorCode === undefined ? {} : { errorCode: result.errorCode }),
+          ...(result.errorReason === undefined ? {} : { errorReason: result.errorReason }),
+          ...(result.errorAgentId === undefined ? {} : { errorAgentId: result.errorAgentId }),
+          ...(result.errorAgentName === undefined ? {} : { errorAgentName: result.errorAgentName }),
         }));
         turn = {
           ...turn,

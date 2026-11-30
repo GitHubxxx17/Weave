@@ -202,14 +202,31 @@ export type ToolExecutionErrorCode =
   | 'tool-execution-failed'
   | 'tool-result-serialization-failed';
 
+/** Why a `tool-not-permitted` call was refused; the code itself stays the same. */
+export type ToolDenialReason = 'agent-allowlist' | 'task-scope' | 'run-authority';
+
+export interface ToolExecutionErrorOptions extends ErrorOptions {
+  /** Only set with `tool-not-permitted`. */
+  readonly reason?: ToolDenialReason | undefined;
+  /** The custom Agent whose whitelist or task scope applied, when there was one. */
+  readonly agentId?: string | undefined;
+  readonly agentName?: string | undefined;
+}
+
 /** Error raised when a Tool Pipeline invocation cannot continue. */
 export class ToolExecutionError extends Error {
   readonly code: ToolExecutionErrorCode;
+  readonly reason?: ToolDenialReason;
+  readonly agentId?: string;
+  readonly agentName?: string;
 
-  constructor(code: ToolExecutionErrorCode, message: string, options?: ErrorOptions) {
+  constructor(code: ToolExecutionErrorCode, message: string, options?: ToolExecutionErrorOptions) {
     super(message, options);
     this.name = 'ToolExecutionError';
     this.code = code;
+    if (options?.reason !== undefined) this.reason = options.reason;
+    if (options?.agentId !== undefined) this.agentId = options.agentId;
+    if (options?.agentName !== undefined) this.agentName = options.agentName;
   }
 }
 

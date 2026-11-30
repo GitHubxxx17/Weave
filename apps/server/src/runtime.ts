@@ -449,7 +449,9 @@ export async function assembleServerGeneration(
               rootOnlyTool: (definition) =>
                 options.memory?.rootOnlyTool(definition) === true ||
                 options.retrieval?.rootOnlyTool(definition) === true,
-              ...(agent === undefined ? {} : { allowTool: agent.allowTool }),
+              ...(agent === undefined
+                ? {}
+                : { allowTool: agent.allowTool, agentName: agent.definition.displayName }),
             });
             if (agent !== undefined) bindAgentPrompt(token, taskAgentOf(agent));
             authorityScopes.set(token, scope);

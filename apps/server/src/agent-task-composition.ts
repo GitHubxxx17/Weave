@@ -144,7 +144,9 @@ export function createAgentTaskHost(options: AgentTaskHostOptions): AgentTaskHos
           binding: captured,
           identity: child,
           access,
-          ...(agent === undefined ? {} : { agent: agent.ref, allowTool: agent.allowTool }),
+          ...(agent === undefined
+            ? {}
+            : { agent: agent.ref, allowTool: agent.allowTool, agentName: agent.displayName }),
           ...(worktree === undefined ? {} : { worktreeRoot: worktree.workspaceRoot }),
           isLive: () =>
             !released &&

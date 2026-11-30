@@ -121,6 +121,9 @@ export interface SessionTurnSummary {
     readonly toolCallId: string;
     readonly status: 'completed' | 'failed';
     readonly errorCode?: string;
+    readonly errorReason?: 'agent-allowlist' | 'task-scope' | 'run-authority';
+    readonly errorAgentId?: string;
+    readonly errorAgentName?: string;
   }[];
   readonly toolCalls: number;
   readonly failedToolCalls: number;
@@ -252,6 +255,9 @@ export function turnSummaryFor(turn: SessionProjection['turns'][number]): Sessio
       toolCallId: result.toolCallId,
       status: result.status,
       ...(result.errorCode === undefined ? {} : { errorCode: result.errorCode }),
+      ...(result.errorReason === undefined ? {} : { errorReason: result.errorReason }),
+      ...(result.errorAgentId === undefined ? {} : { errorAgentId: result.errorAgentId }),
+      ...(result.errorAgentName === undefined ? {} : { errorAgentName: result.errorAgentName }),
     })),
     toolCalls: turn.toolCalls.length,
     failedToolCalls: turn.toolResults.filter((result) => result.status === 'failed').length,

@@ -13,7 +13,7 @@ import type {
   DurableMessageIdentity,
   ToolIdentity,
 } from './conversation-types.js';
-import type { ToolStepData } from './tool-step.js';
+import type { ToolDenial, ToolStepData } from './tool-step.js';
 
 export const toolIdentityKey = (identity: ToolIdentity): string =>
   JSON.stringify([identity.sessionId, identity.turnId, identity.toolCallId]);
@@ -157,16 +157,22 @@ export function projectConversation(
 ): ConversationSnapshot {
   const results = new Map<string, string>();
   const statuses = new Map<string, 'completed' | 'failed'>();
+  const denials = new Map<string, ToolDenial>();
   for (const turn of detail.turns)
-    for (const result of turn.toolResults)
-      statuses.set(
-        toolIdentityKey({
-          sessionId: detail.id,
-          turnId: turn.turnId,
-          toolCallId: result.toolCallId,
-        }),
-        result.status,
-      );
+    for (const result of turn.toolResults) {
+      const key = toolIdentityKey({
+        sessionId: detail.id,
+        turnId: turn.turnId,
+        toolCallId: result.toolCallId,
+      });
+      statuses.set(key, result.status);
+      if (result.errorReason !== undefined)
+        denials.set(key, {
+          reason: result.errorReason,
+          ...(result.errorAgentId === undefined ? {} : { agentId: result.errorAgentId }),
+          ...(result.errorAgentName === undefined ? {} : { agentName: result.errorAgentName }),
+        });
+    }
   for (const message of detail.messages)
     if (message.role === 'tool' && message.turnId !== undefined)
       results.set(
@@ -274,6 +280,7 @@ export function projectConversation(
             (key === undefined ? undefined : statuses.get(key)) ??
             (result === undefined ? 'called' : 'completed'),
           ...(result === undefined ? {} : { result }),
+          ...(key === undefined || !denials.has(key) ? {} : { denial: denials.get(key) }),
         });
       }
     }

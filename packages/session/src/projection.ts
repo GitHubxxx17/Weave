@@ -114,6 +114,9 @@ export interface SessionToolResult {
   readonly truncated: boolean;
   readonly status: 'completed' | 'failed';
   readonly errorCode?: string | undefined;
+  readonly errorReason?: 'agent-allowlist' | 'task-scope' | 'run-authority' | undefined;
+  readonly errorAgentId?: string | undefined;
+  readonly errorAgentName?: string | undefined;
 }
 
 /**
@@ -594,6 +597,15 @@ export function applyEvent(state: ProjectionState, event: SessionEvent): void {
       truncated: event.payload.truncated,
       status: event.payload.status,
       ...(event.payload.errorCode === undefined ? {} : { errorCode: event.payload.errorCode }),
+      ...(event.payload.errorReason === undefined
+        ? {}
+        : { errorReason: event.payload.errorReason }),
+      ...(event.payload.errorAgentId === undefined
+        ? {}
+        : { errorAgentId: event.payload.errorAgentId }),
+      ...(event.payload.errorAgentName === undefined
+        ? {}
+        : { errorAgentName: event.payload.errorAgentName }),
     });
   }
 
