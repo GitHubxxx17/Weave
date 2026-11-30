@@ -139,6 +139,8 @@ const impacts: Readonly<
     'weave.tools.around': { level: 'high', description: '能改写工具调用的参数和结果' },
     'weave.tools.result': { level: 'medium', description: '能读到每次工具调用的结果' },
     'weave.tools.policy': { level: 'low', description: '只能拒绝或要求确认工具调用，不能放行' },
+    'weave.prompt.submit': { level: 'high', description: '能拒绝用户消息，并向每个回合附加指令' },
+    'weave.turn.context': { level: 'medium', description: '能向每个回合的指令附加文本' },
     'weave.turn.start': { level: 'low', description: '知道回合何时开始和结束' },
     'weave.turn.end': { level: 'low', description: '知道回合何时开始和结束' },
   },

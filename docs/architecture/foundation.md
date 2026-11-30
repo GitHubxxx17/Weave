@@ -907,6 +907,18 @@ the working tree with `git_status` and `git_diff` and review correctness,
 security, maintainability and tests. Design:
 `docs/superpowers/specs/2026-11-30-review-command-design.md`.
 
+User-configured Hooks (`userPromptSubmit`, `preToolUse`, `postToolUse`, `stop`,
+`agentSpawn`) run shell commands around conversation events. They are one
+builtin plugin, `builtin-user-hooks` (`packages/plugin-builtins/src/user-hooks`),
+that reaches the Runner and Tool Pipeline only through kernel hook points:
+`weave.prompt.submit` (refuse a message or attach turn context, called by the
+Server before it accepts an execution), `weave.turn.context` (extra
+instructions for one turn), `weave.tools.around` (runs before Approval, in
+every permission mode) and `weave.turn.end`. Configuration is user state in the
+shared SQLite file (`user_hooks`, updated in place); each run is recorded as
+`builtin-user-hooks/hook-run`. Design:
+`docs/superpowers/specs/2026-11-30-user-hooks-design.md`.
+
 `GET /commands` is the one list of slash commands. Each entry has `source`
 (`builtin`, `plugin`, reserved `mcp`), `kind` (`prompt`, or `action` that Studio
 runs itself: `/compact`, `/status`) and a `qualifiedName`

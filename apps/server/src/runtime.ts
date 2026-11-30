@@ -1,8 +1,10 @@
 import { createLlmProviderRegistry } from '@weave/llm';
+import type { UserHooksPluginOptions } from '@weave/plugin-builtins';
 import type { ServerRetrievalTools } from './retrieval-composition.js';
 import type { ServerMemoryTools } from './memory-composition.js';
 import {
   llmRequestHook,
+  turnContextHook,
   turnEndHook,
   turnStartHook,
   type KernelPlugin,
@@ -21,6 +23,8 @@ import {
   createToolRegistry,
   createRuntime,
   createSessionEventStoreService,
+  cachedLoginShellEnvironment,
+  defaultCommandShell,
   type AgentRunner,
   type AgentRunRequest,
   type AgentRuntimeEvent,
@@ -106,6 +110,11 @@ export interface ServerAgentRunnerOptions {
    * `PluginKernelOptions.hookConfirmation`.
    */
   readonly hookConfirmation?: PluginKernelOptions['hookConfirmation'];
+  /**
+   * The user's Hook configuration. `environment` and `resolveProjectDir`
+   * default to the `run_command` environment and the Session's Workspace.
+   */
+  readonly userHooks?: Pick<UserHooksPluginOptions, 'source'> | undefined;
 }
 
 /**
@@ -259,6 +268,18 @@ export async function assembleServerGeneration(
     registeredPlugins: host.registeredPlugins(),
     kernelPlugins: options.kernelPlugins,
     hookConfirmation: options.hookConfirmation,
+    ...(options.userHooks === undefined
+      ? {}
+      : {
+          userHooks: {
+            source: options.userHooks.source,
+            environment:
+              options.commandEnvironment ??
+              (() => cachedLoginShellEnvironment(defaultCommandShell())),
+            resolveProjectDir: (sessionId: string) =>
+              Promise.resolve(resolveWorkspaceRoot?.(sessionId)),
+          },
+        }),
   });
   try {
     options.memory?.install(assembled.registerHostTool);
@@ -332,7 +353,18 @@ export async function assembleServerGeneration(
         await promptAudit.record(context);
         const base = await baseInstructions(context);
         const prepared = await skillController.prepare(context);
-        return `${base}\n\n${prepared.text}`;
+        // Plugins (user Hooks among them) may add text for this turn only.
+        const turnContext =
+          hooks.count(turnContextHook) === 0
+            ? []
+            : await hooks
+                .runWrap(
+                  turnContextHook,
+                  { sessionId: context.sessionId, turnId: context.turnId },
+                  () => Promise.resolve<readonly string[]>([]),
+                )
+                .catch((): readonly string[] => []);
+        return [base, prepared.text, ...turnContext].join('\n\n');
       },
     });
     let disposal: Promise<void> | undefined;

@@ -250,6 +250,7 @@ export type AgentExecutionErrorCode =
   | 'execution-file-unavailable'
   | 'execution-file-invalid-utf8'
   | 'execution-file-changed'
+  | 'execution-hook-blocked'
   | 'execution-file-capture-timeout'
   | 'execution-file-capture-failed'
   | 'execution-context-unavailable'

@@ -72,6 +72,8 @@ import {
 import type { ExtensionCoordinator } from './extension-coordinator.js';
 import { assertManualPluginIdSync } from './local-extension-source.js';
 import { createSqlitePluginHookConfirmationStore } from './plugin-hook-confirmation-store.js';
+import { submitPromptToHooks } from './prompt-submit.js';
+import { createSqliteUserHookStore } from './user-hook-store.js';
 import type { ManagedPluginInstaller } from './managed-plugin-installer.js';
 import { createManagedPluginUpdater } from './managed-plugin-updater.js';
 import {
@@ -423,8 +425,10 @@ export async function startServer(
     runtime.serverHost.hostTools().register(taskChangesTools.apply);
     runtime.serverHost.hostTools().register(taskChangesTools.discard);
     runtime.serverHost.hostTools().register(createReadMcpResourceTool(mcpResources.port));
+    const userHookStore = createSqliteUserHookStore({ filename: databaseFile });
     const runnerOptions = Object.freeze({
       hostVersion: serverHostVersion,
+      userHooks: { source: userHookStore },
       skillsDirectory: resolveSkillsDirectory({ ...options, databaseFile }),
       agentTaskWorkspace,
       memory,
@@ -531,11 +535,13 @@ export async function startServer(
       sessionStore,
       captureFiles: createFileContextCapture(projects),
       captureContexts: createWorkspaceContextCapture(projects, mcpResources.reader),
-      resolveInput: async (_sessionId, input) =>
-        freezeExecutionInput(
+      resolveInput: async (sessionId, input) => {
+        await submitPromptToHooks(runtime, sessionId, input);
+        return freezeExecutionInput(
           input,
           runtime.serverHost.providerRegistry.getDescriptor(input.provider),
-        ),
+        );
+      },
       admit: async (sessionId) => {
         await sessionService.assertRunnable(sessionId);
         const allProjects = await projects.listProjects();

@@ -15,6 +15,14 @@ export const hookImpacts: Readonly<Record<string, HookImpact>> = Object.freeze({
     level: 'high',
     description: '能看到并改写发给模型的全部内容',
   }),
+  'weave.prompt.submit': Object.freeze({
+    level: 'high',
+    description: '能拒绝用户消息，并向每个回合附加指令',
+  }),
+  'weave.turn.context': Object.freeze({
+    level: 'medium',
+    description: '能向每个回合的指令附加文本',
+  }),
   'weave.tools.around': Object.freeze({ level: 'high', description: '能改写工具调用的参数和结果' }),
   'weave.tools.result': Object.freeze({ level: 'medium', description: '能读到每次工具调用的结果' }),
   'weave.tools.policy': Object.freeze({

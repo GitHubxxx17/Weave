@@ -380,3 +380,38 @@ export const turnEndHook: Hook<TurnEndInfo> = defineHook({
   id: 'weave.turn.end',
   mode: 'observe',
 });
+
+/** A user message the host is about to accept, as `weave.prompt.submit` handlers see it. */
+export interface PromptSubmitInfo {
+  readonly sessionId: string;
+  /** The text parts of the message, joined; empty when the message has none. */
+  readonly text: string;
+}
+
+/**
+ * What a `weave.prompt.submit` chain decides: let the message in, with extra
+ * context for the Agent, or refuse it with a reason shown to the user.
+ */
+export type PromptSubmitOutcome =
+  | { readonly action: 'allow'; readonly context: readonly string[] }
+  | { readonly action: 'block'; readonly reason: string };
+
+/**
+ * Middleware around the acceptance of one user message, before anything is
+ * recorded. A handler can refuse the message or attach context for the turn
+ * that will run it; it cannot change the message.
+ */
+export const promptSubmitHook: Hook<PromptSubmitInfo, PromptSubmitOutcome> = defineHook({
+  id: 'weave.prompt.submit',
+  mode: 'wrap',
+});
+
+/**
+ * Middleware around the extra instruction text of one turn, collected before
+ * its first model request. Each handler returns the text it adds; the host
+ * appends it to the turn's instructions.
+ */
+export const turnContextHook: Hook<TurnInfo, readonly string[]> = defineHook({
+  id: 'weave.turn.context',
+  mode: 'wrap',
+});
