@@ -1,6 +1,6 @@
 # 用户配置的 Hooks 设计
 
-状态：实现中（R10-11，PR A `feat/user-hooks-runtime` 与 PR B `feat/user-hooks-settings`）。
+状态：已实现（R10-11，PR A #193 运行时，PR B `feat/user-hooks-settings` 设置页与接口）。
 
 ## 评审结论
 
@@ -109,6 +109,31 @@ Hook 以用户权限运行任意命令，只能由本机用户配置。PR A 只�
 - `apps/server/test/user-hooks-integration.test.ts`：五个事件的顺序与 stdin、环境过滤、`preToolUse` 在 ask、trust、yolo 下的阻止、`onError`、拒绝消息、上下文标注与 8 KB 上限、`agentSpawn` 只在首轮、配置修改立即生效。
 - `apps/server/test/user-hook-store.test.ts`：存储读写、上限、坏行。
 - `apps/studio/test/tool-step-hook-tag.test.tsx`：工具卡片的 Hook 阻止标签。
+
+## 设置页与接口（PR B）
+
+### HTTP 契约
+
+| 路由 | 说明 |
+| --- | --- |
+| `GET /settings/hooks` | `{ hooks: UserHook[] }`，按创建顺序 |
+| `POST /settings/hooks` | 请求体为不含 `id` 的 `UserHook`（`strict`），201 返回带 `id` 的 Hook |
+| `PUT /settings/hooks/:id` | 整体替换除 `id` 外的字段；未知 id 返回 404 |
+| `DELETE /settings/hooks/:id` | `{ deleted: true }`；未知 id 返回 404 |
+| `POST /settings/hooks/:id/test` | 请求体为空或 `{}`。用该事件的示例输入运行一次，返回 `{ input, exitCode, timedOut, durationMs, stdout, stderr, truncated, spawnError?, outcome, reason }` |
+
+错误统一为 `{ error: { code, message } }`：`user-hook-invalid`（400）、`user-hook-not-found`（404）、`user-hook-limit`（409，最多 100 条）、`user-hook-local-only`（403）、`user-hook-unavailable`（503）。
+
+- 全部路由受全局本地准入守卫覆盖：伪造 `Host`/`Origin`、跨站请求返回 403，`text/plain` 请求体返回 415（见 `local-request-guard.test.ts` 与 `user-hook-api.test.ts`）。
+- Server 开放局域网时，`POST`、`PUT`、`DELETE` 与试运行只接受回环地址的对端（`user-hook-local-only`，参照 `storage-local-only`）。`GET` 对持有访问令牌的 LAN 客户端开放，因为它只返回配置。
+- 试运行在用户主目录下运行，环境与过滤规则同真实运行，超时用该 Hook 自己的设置。试运行不写任何会话事件。可以试运行已停用的 Hook。
+- 契约夹具 `test/fixtures/http-contract/hooks.json` 由 Server 测试生成，Studio 的真实客户端解析它。
+
+### Studio
+
+设置页新增分类“钩子”（配置组，`hooks`）：列表显示名称、事件、工具匹配、超时、命令，可以启用或停用、试运行、编辑、删除（需二次确认）。表单字段：名称、事件、工具名匹配（只对工具事件显示）、命令、超时秒数、出错或超时时的处理、启用。页面顶部与表单内都写明“Hook 以你的用户权限运行命令”。试运行结果显示退出码、耗时、标准输出、标准错误与判定（通过、会阻止动作、失败但放行）。
+
+取舍：试运行只对已保存的 Hook 开放（路由带 `:id`），编辑未保存的内容需要先保存。删除用行内二次确认，不弹对话框。
 
 ## 后续项
 

@@ -3,12 +3,14 @@ import commandsFixture from '../../../test/fixtures/http-contract/commands.json'
 import approvalsFixture from '../../../test/fixtures/http-contract/approvals.json';
 import executionFixture from '../../../test/fixtures/http-contract/execution.json';
 import gitFixture from '../../../test/fixtures/http-contract/git.json';
+import hooksFixture from '../../../test/fixtures/http-contract/hooks.json';
 import historyFixture from '../../../test/fixtures/http-contract/history.json';
 import searchFixture from '../../../test/fixtures/http-contract/search.json';
 import queueFixture from '../../../test/fixtures/http-contract/queue.json';
 import forkFixture from '../../../test/fixtures/http-contract/fork.json';
 import tasksFixture from '../../../test/fixtures/http-contract/tasks.json';
 import workspaceFixture from '../../../test/fixtures/http-contract/workspace.json';
+import { createHook, deleteHook, listHooks, trialRunHook } from '../src/features/hooks/hook-api.js';
 import { fetchCommands } from '../src/features/commands/command-api.js';
 import {
   getAgentExecution,
@@ -366,5 +368,47 @@ describe('contract drift is rejected', () => {
     delete projects.projects[0]!.sessions[0]!.title;
     serve({ '/projects?includeArchived=false': () => Response.json(projects) });
     await expect(createWorkspaceApi().listProjects()).rejects.toThrow();
+  });
+});
+
+describe('user Hook settings contract', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('parses what the real Server sends for the Hook routes', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET';
+        if (input.endsWith('/test')) return Promise.resolve(Response.json(hooksFixture.test));
+        if (method === 'GET') return Promise.resolve(Response.json(hooksFixture.list));
+        if (method === 'DELETE') return Promise.resolve(Response.json({ deleted: true }));
+        const failing = (init?.body as string).includes('nope');
+        return Promise.resolve(
+          failing
+            ? Response.json(hooksFixture.invalid, { status: 400 })
+            : Response.json(hooksFixture.created, { status: 201 }),
+        );
+      }),
+    );
+    expect(await listHooks()).toEqual(hooksFixture.list.hooks);
+    const draft = {
+      name: '检查',
+      event: 'preToolUse' as const,
+      matcher: 'git_*',
+      command: 'echo done',
+      timeoutSeconds: 10,
+      onError: 'allow' as const,
+      enabled: true,
+    };
+    expect(await createHook(draft)).toEqual(hooksFixture.created);
+    expect(await trialRunHook(hooksFixture.created.id)).toMatchObject({
+      exitCode: 0,
+      stdout: 'done\n',
+      outcome: 'ok',
+    });
+    await expect(deleteHook(hooksFixture.created.id)).resolves.toBeUndefined();
+    await expect(createHook({ ...draft, name: 'nope' })).rejects.toMatchObject({
+      code: 'user-hook-invalid',
+    });
   });
 });
