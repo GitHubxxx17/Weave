@@ -9,7 +9,8 @@
 .task-disclosure {
   border-bottom: 1px solid var(--line);
   overflow: auto;
-  max-height: min(48vh, 420px);
+  flex: 0 1 auto;
+  max-height: min(40%, 420px);
   scrollbar-gutter: stable;
 }
 .task-disclosure summary {
