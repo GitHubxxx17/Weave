@@ -143,12 +143,14 @@ describe('retrieval chunk preparation', () => {
     expect(Object.isFrozen(result.sources[0]?.source)).toBe(true);
   });
 
+  // Builds and measures 16 MiB of document text: under 0.2 s when idle, but it timed out
+  // once on a loaded CI runner.
   it('rejects an over-budget batch without returning a partial preparation', () => {
     const body = 'a'.repeat(262_144);
     expect(() =>
       prepareDocuments(Array.from({ length: 65 }, (_, index) => file(`d${index}.txt`, body))),
     ).toThrow(expect.objectContaining({ code: 'retrieval-limit' }));
-  });
+  }, 30_000);
 });
 
 describe('retrieval lexical matching', () => {
