@@ -4,7 +4,7 @@ import { usePluginCatalogState, usePluginCatalogStore } from '../plugins/plugin-
 import type { PluginCatalog, PluginListItem } from '../plugins/plugin-types.js';
 import { McpConfigDialog } from './mcp-config-dialog.js';
 import { McpDecisionDialog } from './mcp-decision-dialog.js';
-import { createMcpReview, type McpReview } from './mcp-review.js';
+import { createMcpReview, mcpHostLabel, type McpReview } from './mcp-review.js';
 import { McpTrustDialog } from './mcp-trust-dialog.js';
 import type {
   ExtensionGeneration,
@@ -184,7 +184,13 @@ function McpItem({
       <details className="plugin-item mcp-item">
         <summary className="plugin-summary">
           <span className="plugin-name">{label}</span>
-          <span className="plugin-chip">{record === undefined ? 'MCP' : 'MCP · stdio'}</span>
+          <span className="plugin-chip">
+            {record === undefined
+              ? 'MCP'
+              : record.config.transport === 'http'
+                ? `MCP · 远程 · ${mcpHostLabel(record.config.url)}`
+                : 'MCP · stdio'}
+          </span>
           <span className={`plugin-chip plugin-state plugin-state-${record?.state ?? 'unknown'}`}>
             {record === undefined ? 'MCP 状态待同步' : stateLabels[record.state]}
           </span>
@@ -209,30 +215,49 @@ function McpItem({
           ) : (
             <>
               <dl className="plugin-facts">
-                <div className="plugin-fact">
-                  <dt>启动程序</dt>
-                  <dd>
-                    <code>{record.config.command}</code>
-                  </dd>
-                </div>
-                <div className="plugin-fact">
-                  <dt>参数 argv</dt>
-                  <dd>
-                    <pre>{JSON.stringify(record.config.args, null, 2)}</pre>
-                  </dd>
-                </div>
-                <div className="plugin-fact">
-                  <dt>工作目录</dt>
-                  <dd>
-                    <code>{record.config.cwd}</code>
-                  </dd>
-                </div>
-                <div className="plugin-fact">
-                  <dt>环境变量引用</dt>
-                  <dd>
-                    <pre>{JSON.stringify(record.config.env, null, 2)}</pre>
-                  </dd>
-                </div>
+                {record.config.transport === 'http' ? (
+                  <>
+                    <div className="plugin-fact">
+                      <dt>服务地址</dt>
+                      <dd>
+                        <code>{record.config.url}</code>
+                      </dd>
+                    </div>
+                    <div className="plugin-fact">
+                      <dt>请求头引用</dt>
+                      <dd>
+                        <pre>{JSON.stringify(record.config.headers, null, 2)}</pre>
+                      </dd>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="plugin-fact">
+                      <dt>启动程序</dt>
+                      <dd>
+                        <code>{record.config.command}</code>
+                      </dd>
+                    </div>
+                    <div className="plugin-fact">
+                      <dt>参数 argv</dt>
+                      <dd>
+                        <pre>{JSON.stringify(record.config.args, null, 2)}</pre>
+                      </dd>
+                    </div>
+                    <div className="plugin-fact">
+                      <dt>工作目录</dt>
+                      <dd>
+                        <code>{record.config.cwd}</code>
+                      </dd>
+                    </div>
+                    <div className="plugin-fact">
+                      <dt>环境变量引用</dt>
+                      <dd>
+                        <pre>{JSON.stringify(record.config.env, null, 2)}</pre>
+                      </dd>
+                    </div>
+                  </>
+                )}
                 <div className="plugin-fact">
                   <dt>当前配置摘要</dt>
                   <dd>
