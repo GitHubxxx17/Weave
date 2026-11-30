@@ -5888,10 +5888,6 @@ body:has(.panel-resizer-active) {
 }
 
 @media (max-width: 1180px) {
-  .studio-shell {
-    grid-template-columns: 60px 228px minmax(0, 1fr) var(--panel-col);
-  }
-
   .studio-shell-settings {
     grid-template-columns: 60px 228px minmax(0, 1fr);
   }
@@ -5907,9 +5903,14 @@ body:has(.panel-resizer-active) {
   }
 }
 
-@media (max-width: 960px) {
+/*
+ * Below 1180px the right panel is an overlay (kept in sync with
+ * narrowPanelBreakpoint in use-responsive-panel.ts): it takes no grid column,
+ * starts closed, and a scrim dims the conversation while it is open.
+ */
+@media (max-width: 1179.98px) {
   .studio-shell {
-    grid-template-columns: 60px 224px minmax(0, 1fr);
+    grid-template-columns: 60px 228px minmax(0, 1fr);
   }
 
   .activity-panel {
@@ -5928,6 +5929,22 @@ body:has(.panel-resizer-active) {
 
   .activity-panel .activity-body {
     overscroll-behavior: contain;
+  }
+
+  .activity-panel-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    padding: 0;
+    background: var(--overlay-backdrop);
+    border: 0;
+    cursor: default;
+  }
+}
+
+@media (max-width: 960px) {
+  .studio-shell {
+    grid-template-columns: 60px 224px minmax(0, 1fr);
   }
 }
 
@@ -6202,11 +6219,13 @@ body:has(.panel-resizer-active) {
   -webkit-app-region: no-drag;
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1179.98px) {
   [data-window-chrome='hidden-inset'] .studio-shell {
-    grid-template-columns: 76px 228px minmax(0, 1fr) var(--panel-col);
+    grid-template-columns: 76px 228px minmax(0, 1fr);
   }
+}
 
+@media (max-width: 1180px) {
   [data-window-chrome='hidden-inset'] .studio-shell-context-collapsed,
   [data-window-chrome='hidden-inset'] .studio-shell-settings {
     grid-template-columns: 76px 228px minmax(0, 1fr);
