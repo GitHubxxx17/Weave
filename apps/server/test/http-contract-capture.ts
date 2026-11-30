@@ -361,6 +361,9 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
         { cwd: repository, env: gitEnvironment, encoding: 'utf8' },
       );
     runGit('init', '-q', '-b', 'main');
+    // The Server's own commit runs with the host environment, so the identity lives in the repository.
+    runGit('config', 'user.name', 'Contract');
+    runGit('config', 'user.email', 'contract@example.com');
     await writeFile(join(repository, 'a.txt'), 'one\n');
     await writeFile(join(repository, 'b.txt'), 'two\n');
     runGit('add', '.');
