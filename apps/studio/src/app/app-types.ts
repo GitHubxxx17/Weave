@@ -48,7 +48,7 @@ export type ProductView =
   | 'marketplace'
   | 'memory'
   | 'retrieval';
-export type OpenMenu = 'project' | 'more' | 'context' | 'permission' | 'model' | null;
+export type OpenMenu = 'project' | 'more' | 'context' | 'permission' | 'agent' | 'model' | null;
 
 export type AgentSubmissionSnapshot = CapturedSubmission;
 export type ChatMessage = ConversationRow;
@@ -65,6 +65,8 @@ export type StudioSession = {
   readonly detailKnown: boolean;
   readonly durableSequence?: number;
   readonly taskOrigin?: SessionDetail['taskOrigin'];
+  /** Custom Agent the Session selected; absent means the default Weave Agent. */
+  readonly agentId?: string;
 };
 
 export type TaskTranscriptTarget =

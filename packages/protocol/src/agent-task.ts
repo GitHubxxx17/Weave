@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { agentIdSchema } from './custom-agent.js';
 
 const encoder = new TextEncoder();
 export const taskIdentifierSchema = z
@@ -59,6 +60,8 @@ export const agentTaskSpawnInputSchema = z
     access: taskAccessSchema.default('read-only'),
     // Optional without a default so that tasks accepted before this field existed keep their request digest.
     isolation: taskIsolationSchema.optional(),
+    // Optional for the same reason: omitted means the default Agent and keeps old digests.
+    agent: agentIdSchema.optional(),
   })
   .refine(({ isolation, access }) => isolation !== 'worktree' || access === 'workspace', {
     message: 'isolation "worktree" requires access "workspace"',

@@ -291,6 +291,8 @@ Project's monotonic folderRevision; Runner and Pipeline enforce the same exact
 tool subset, including after LLM middleware and after approval. Children default
 to read-only access; explicit workspace access shares the Project folder and its
 existing approval policy by default. Access is distinct from ask/trust/yolo approval mode.
+`agent_spawn` may name a custom Agent; the child's tools are the parent's current
+tools intersected with that Agent's whitelist.
 With `isolation: "worktree"` (see the [worktree design](../superpowers/specs/2026-11-30-task-worktree-isolation-design.md))
 the child works in its own Git worktree under the data directory; the Project
 binding stays the authority and only the resolved workspace root moves. A
@@ -972,6 +974,13 @@ them, describe the host (OS, shell, date) and the Session's Project folder and
 Git branch (or that no folder is set), and include the first 32 KB of the
 Project's root `AGENTS.md`. Only facts that rarely change are included, so the
 request prefix stays stable for provider prompt caching.
+
+A run may use a [custom Agent](../superpowers/specs/2026-11-30-custom-agents-design.md)
+(user definitions in SQLite, project files in `.weave/agents/*.md`). It only
+narrows: its tool whitelist filters the run's tool authority, so a tool outside
+it is neither listed to the model nor executable, and its prompt is appended
+after every other section. The Turn request snapshot records the Agent id and
+definition digest; `agent.selected` records a Session's choice.
 
 Approval does not replace Workspace policy or filesystem validation. The file
 tool still resolves the real root and target after approval, so a stale or

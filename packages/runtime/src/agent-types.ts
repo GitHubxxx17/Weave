@@ -1,5 +1,6 @@
 import type { LlmClient, LlmProviderRegistry } from '@weave/llm';
 import {
+  agentRefSchema,
   contextBreakdownSchema,
   planSchema,
   toolCallSchema,
@@ -7,6 +8,7 @@ import {
   skillRefsSchema,
   executionContextsSchema,
   fileReferencesSchema,
+  type AgentRef,
   type ExecutionContext,
   type FileReference,
   type SkillRef,
@@ -56,6 +58,8 @@ export interface AgentRunRequest {
   readonly reasoningEffort?: string | undefined;
   /** Tools available to this run; defaults to `workspace`. */
   readonly permissionMode?: ToolPermissionMode | undefined;
+  /** Custom Agent for this run; absent means the default Weave Agent. */
+  readonly agent?: AgentRef | undefined;
   readonly signal?: AbortSignal | undefined;
   /**
    * Host hook called at a step boundary: the model reply and all its tool
@@ -101,6 +105,7 @@ export const agentRunRequestSchema: z.ZodType<AgentRunRequest> = z
     maxTokens: z.number().finite().nonnegative().optional(),
     reasoningEffort: nonEmptyStringSchema.optional(),
     permissionMode: toolPermissionModeSchema.optional(),
+    agent: agentRefSchema.optional(),
     skills: skillRefsSchema.optional(),
     files: fileReferencesSchema.optional(),
     contexts: executionContextsSchema.optional(),
@@ -380,6 +385,8 @@ export interface AgentRunnerOptions {
 export interface AgentInstructionsContext {
   readonly sessionId: string;
   readonly permissionMode: ToolPermissionMode;
+  /** Custom Agent of this run, when one is selected. */
+  readonly agent?: AgentRef | undefined;
   readonly turnId: string;
   readonly executionId?: string | undefined;
   readonly toolAuthority?: AgentToolAuthority | undefined;

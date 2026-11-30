@@ -20,6 +20,7 @@ import {
   type SessionEventStore,
 } from '@weave/session';
 import type { BoundTaskExecutionPort } from './agent-task-execution.js';
+import type { ResolvedTaskAgent } from './agent-task-host.js';
 import {
   AgentTaskIsolationError,
   type AgentTaskHost,
@@ -62,7 +63,8 @@ export type AgentTaskErrorCode =
   | 'agent-task-closed'
   | 'agent-task-busy'
   | 'agent-task-persistence-error'
-  | 'agent-task-isolation-unavailable';
+  | 'agent-task-isolation-unavailable'
+  | 'agent-task-agent-unavailable';
 
 export class AgentTaskError extends Error {
   constructor(
@@ -86,6 +88,13 @@ export interface AgentTaskServiceOptions {
   readonly sessionStore: SessionEventStore;
   readonly execution: BoundTaskExecutionPort;
   readonly host: AgentTaskHost;
+  /**
+   * Resolves the custom Agent a spawn names. Absent means no custom Agents exist,
+   * so a spawn that names one is refused.
+   */
+  readonly resolveAgent?:
+    | ((agentId: string, context: ToolExecutionContext) => Promise<ResolvedTaskAgent | undefined>)
+    | undefined;
 }
 
 export interface AgentTaskService {
@@ -790,8 +799,34 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
         requestId: `agent-task:${taskId}`,
       };
       const { access, isolation } = parsed.data;
+      let agent: ResolvedTaskAgent | undefined;
+      if (parsed.data.agent !== undefined) {
+        try {
+          agent = await options.resolveAgent?.(parsed.data.agent, context);
+        } catch (cause: unknown) {
+          throw new AgentTaskError(
+            'agent-task-agent-unavailable',
+            `Agent "${parsed.data.agent}" could not be read`,
+            { cause },
+          );
+        }
+        if (agent === undefined)
+          throw new AgentTaskError(
+            'agent-task-agent-unavailable',
+            `Agent "${parsed.data.agent}" was not found`,
+          );
+      }
+      // A child runs the Agent the spawn named, never its parent's.
+      const { agent: _parentAgent, ...inheritedSettings } = caller.settings;
+      void _parentAgent;
+      const childSettings =
+        agent === undefined ? inheritedSettings : { ...inheritedSettings, agent: agent.ref };
       const tools = describeAgentToolAuthority(
-        deriveAgentToolAuthority(context, { identity: child, access }),
+        deriveAgentToolAuthority(context, {
+          identity: child,
+          access,
+          ...(agent === undefined ? {} : { agent: agent.ref, allowTool: agent.allowTool }),
+        }),
       ).tools;
       let record: TaskRecord | undefined;
       const control = makeControl(() => record);
@@ -802,6 +837,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
           child,
           access,
           ...(isolation === 'worktree' ? { isolation } : {}),
+          ...(agent === undefined ? {} : { agent }),
           lifetime: control.lifetime,
         });
         if (closed) throw new AgentTaskError('agent-task-closed', 'Task admission is closed');
@@ -829,7 +865,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
           prompt: parsed.data.prompt,
           access,
           ...(isolation === 'worktree' ? { isolation } : {}),
-          settings: caller.settings,
+          settings: childSettings,
           tools,
           project: reservation.project,
         });

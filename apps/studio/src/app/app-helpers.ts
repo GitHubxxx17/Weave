@@ -117,6 +117,7 @@ export function toStudioSession(session: SessionSummary | SessionDetail): Studio
     detailKnown: 'messages' in session,
     durableSequence: session.lastSequence,
     ...('taskOrigin' in session ? { taskOrigin: session.taskOrigin } : {}),
+    ...('agentId' in session && session.agentId !== undefined ? { agentId: session.agentId } : {}),
   };
 }
 

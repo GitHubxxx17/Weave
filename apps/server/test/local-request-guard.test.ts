@@ -19,6 +19,7 @@ const reads = [
   '/sessions/s1/skills',
   '/executions',
   '/search/sessions?q=ab',
+  '/agents',
 ] as const;
 
 const writes = [
@@ -36,6 +37,10 @@ const writes = [
   ['POST', '/sessions/s1/archive'],
   ['POST', '/sessions/s1/compact'],
   ['DELETE', '/sessions/s1'],
+  ['PUT', '/sessions/s1/agent'],
+  ['POST', '/settings/agents'],
+  ['PUT', '/settings/agents/x'],
+  ['DELETE', '/settings/agents/x'],
 ] as const;
 
 const forged: readonly (readonly [string, Record<string, string>])[] = [
