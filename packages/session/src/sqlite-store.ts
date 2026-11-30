@@ -275,6 +275,7 @@ function createExecutionHistoryReader(
                 json_extract(payload_json, '$.turnId') AS turn_id,
                 json_extract(payload_json, '$.userMessageId') AS user_message_id,
                 json_extract(payload_json, '$.dispatch') AS dispatch,
+                json_extract(payload_json, '$.forkCopy') AS fork_copy,
                 json_extract(payload_json, '$.input.provider') AS provider,
                 json_extract(payload_json, '$.input.model') AS model,
                 (SELECT substr(group_concat(json_extract(part.value, '$.text'), char(10)), 1, ${executionPreviewLimit})
@@ -309,6 +310,7 @@ function createExecutionHistoryReader(
               turnId: row.turn_id,
               userMessageId: row.user_message_id,
               ...(row.dispatch === 'queued' ? { dispatch: 'queued' as const } : {}),
+              ...(row.fork_copy === 1 ? { forkCopy: true as const } : {}),
               provider: row.provider,
               model: row.model,
               preview:

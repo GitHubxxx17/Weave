@@ -101,6 +101,29 @@ it('forks a finished turn into a new Session through the real composition', asyn
     });
     // The source Session is unchanged.
     expect(await get(`/sessions/${session.id}`)).toEqual(sourceBefore);
+    // The history lists each execution once: the fork shows only the one it started itself.
+    const history = (await get(`/executions?projectId=${project.id}`)) as {
+      items: { executionId: string; sessionId: string }[];
+    };
+    expect(history.items.map((item) => item.executionId).sort()).toEqual(
+      [first.executionId, second.executionId, forked.execution.executionId].sort(),
+    );
+    expect(
+      history.items
+        .filter((item) => item.sessionId === forked.session.id)
+        .map((i) => i.executionId),
+    ).toEqual([forked.execution.executionId]);
+    // A message copied into the fork is found in the source Session only.
+    const copiedHits = (await get(
+      `/search/sessions?q=${encodeURIComponent('first question')}`,
+    )) as {
+      results: { sessionId: string }[];
+    };
+    expect(copiedHits.results.map((item) => item.sessionId)).toEqual([session.id]);
+    const ownHits = (await get(`/search/sessions?q=${encodeURIComponent('edited second')}`)) as {
+      results: { sessionId: string }[];
+    };
+    expect(ownHits.results.map((item) => item.sessionId)).toEqual([forked.session.id]);
     // The new Session belongs to the same Project.
     const listed = (await get(`/projects/${project.id}/sessions`)) as {
       sessions: { id: string }[];

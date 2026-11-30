@@ -175,7 +175,7 @@ export function planSessionFork(
     emit(
       {
         type: 'execution.accepted',
-        payload: structuredClone(accepted.payload),
+        payload: { ...structuredClone(accepted.payload), forkCopy: true },
       } as NewSessionEvent,
       accepted.occurredAt,
     );

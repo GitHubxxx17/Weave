@@ -59,25 +59,6 @@
         "children": []
       },
       {
-        "executionId": "00000000-0000-4000-8000-000000000038",
-        "sessionId": "00000000-0000-4000-8000-000000000007",
-        "turnId": "00000000-0000-4000-8000-000000000039",
-        "userMessageId": "00000000-0000-4000-8000-000000000040",
-        "projectId": "00000000-0000-4000-8000-000000000001",
-        "projectName": "Contract",
-        "sessionTitle": "未命名会话（分叉）",
-        "sessionArchived": false,
-        "createdAt": "2026-11-24T00:00:00.000Z",
-        "preview": "First fork question.",
-        "status": "completed",
-        "durationMs": 1000,
-        "provider": "contract",
-        "model": "contract",
-        "toolCalls": 0,
-        "failedToolCalls": 0,
-        "children": []
-      },
-      {
         "executionId": "00000000-0000-4000-8000-000000000026",
         "sessionId": "00000000-0000-4000-8000-000000000005",
         "turnId": "00000000-0000-4000-8000-000000000028",

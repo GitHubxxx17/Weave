@@ -56,6 +56,8 @@ export const executionAcceptedPayloadSchema = z
     runInput: agentExecutionInputSchema.optional(),
     fileContext: capturedFileContextSchema.optional(),
     workspaceContext: capturedWorkspaceContextSchema.optional(),
+    /** Set on the copy a forked Session makes of an execution its source started. */
+    forkCopy: z.literal(true).optional(),
   })
   .strict()
   .refine(({ input, fileContext, workspaceContext, dispatch, runInput }) => {

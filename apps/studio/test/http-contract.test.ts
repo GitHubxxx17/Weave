@@ -235,7 +235,6 @@ describe('execution history responses', () => {
       'completed',
       'completed',
       'completed',
-      'completed',
       'queued',
       'running',
       'completed',

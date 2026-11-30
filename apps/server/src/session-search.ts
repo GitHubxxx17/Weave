@@ -179,9 +179,28 @@ export function createSessionSearchService(options: SessionSearchOptions): Sessi
         ) {
           continue;
         }
+        // A fork repeats the messages before the edit. The source Session keeps them in its
+        // results; the fork lists only messages of its own, unless the source is gone.
+        let copiedMessageIds: ReadonlySet<string> = new Set();
+        if (projection.forkedFrom !== undefined) {
+          let source: SessionProjection | undefined;
+          try {
+            source = await options.projectionCache.project(projection.forkedFrom.sessionId);
+          } catch (error) {
+            if (!(error instanceof SessionProjectionError)) throw error;
+          }
+          if (source !== undefined && source.deletedAt === undefined)
+            copiedMessageIds = new Set(
+              source.messages.flatMap((entry) =>
+                entry.messageId === undefined ? [] : [entry.messageId],
+              ),
+            );
+        }
         const hits: SessionSearchHit[] = [];
         for (const document of group) {
           if (hits.length === maxHitsPerSession) break;
+          if (document.messageId !== undefined && copiedMessageIds.has(document.messageId))
+            continue;
           const snippet = buildSnippet(document.text, query.q);
           if (snippet === undefined) continue;
           const turnId =

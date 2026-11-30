@@ -215,6 +215,22 @@ export function createExecutionHistoryService(
         return value;
       };
 
+      /**
+       * A forked Session copies the executions that came before the edited message. The copy
+       * is marked when it is made; a fork made before the mark existed is recognized by its
+       * Turn also being in the source Session, which the fork shows under its own name.
+       */
+      async function isForkCopy(row: ExecutionAcceptance, session: SessionProjection) {
+        if (row.forkCopy === true) return true;
+        if (session.forkedFrom === undefined) return false;
+        const source = await projectionOf(session.forkedFrom.sessionId);
+        return (
+          source !== undefined &&
+          source.deletedAt === undefined &&
+          source.turns.some((entry) => entry.turnId === row.turnId)
+        );
+      }
+
       async function childrenOf(
         parent: SessionProjection,
         parentTurnId: string,
@@ -283,6 +299,8 @@ export function createExecutionHistoryService(
           ) {
             continue;
           }
+          // Only executions this Session started itself; copies stay in its conversation.
+          if (await isForkCopy(row, session)) continue;
           const turn = session.turns.find((entry) => entry.turnId === row.turnId);
           const status = statusFor(
             row.executionId,
