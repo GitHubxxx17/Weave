@@ -1100,6 +1100,10 @@ MCP resources are listed per connected service and can be attached to a message 
 frozen, untrusted `mcp-resource` context or read by the Agent through
 `read_mcp_resource` under the same high-risk approval as MCP tools; see the
 [MCP resources design](../superpowers/specs/2026-11-30-mcp-resources-design.md).
+Prompts of trusted, connected MCP services appear in the unified slash-command list as
+`source: 'mcp'` commands (`<service id>:<prompt>`); choosing one asks for its arguments and
+puts the returned text into the composer draft without sending it; see the
+[MCP prompts design](../superpowers/specs/2026-11-30-mcp-prompts-as-commands-design.md).
 All MCP tools use the
 shared Pipeline with explicit high-risk approval metadata. Stages 5.1a–5.3 are
 merged; the verified Studio implementation is delivered through
