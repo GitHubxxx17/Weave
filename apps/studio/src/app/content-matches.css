@@ -1,0 +1,121 @@
+/* Sidebar “内容匹配” group and the brief highlight of a revealed search hit. */
+.content-matches {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.content-match-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.content-match-heading {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 7px 2px;
+  color: var(--ink-soft);
+  font-size: 0.7rem;
+}
+
+.content-match-heading strong {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content-match-heading small {
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+
+.content-match-archived {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  color: var(--status-called-text);
+  background: var(--status-called-bg);
+  border-radius: 999px;
+  font-size: 0.6rem;
+}
+
+.content-match-archived svg {
+  width: 10px;
+  height: 10px;
+}
+
+.content-match-hit {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+  padding: 5px 7px;
+  color: var(--ink-soft);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+
+.content-match-hit:hover,
+.content-match-hit:focus-visible {
+  background: var(--surface-hover);
+}
+
+.content-match-hit small {
+  color: var(--muted);
+  font-size: 0.6rem;
+  line-height: 1.9;
+}
+
+.content-match-hit span {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow-wrap: anywhere;
+}
+
+.content-match-mark {
+  padding: 0 1px;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  border-radius: 3px;
+  font-weight: 650;
+}
+
+@keyframes search-hit-flash {
+  from {
+    background-color: var(--accent-soft);
+  }
+
+  to {
+    background-color: transparent;
+  }
+}
+
+.search-hit-flash {
+  animation: search-hit-flash 1.8s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-hit-flash {
+    animation: none;
+    background-color: var(--accent-soft);
+  }
+}

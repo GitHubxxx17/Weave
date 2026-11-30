@@ -36,6 +36,7 @@ import {
   type SessionEventStore,
 } from '@weave/session';
 import { createExecutionHistoryService } from './execution-history.js';
+import { createSessionSearchService } from './session-search.js';
 import type { WeavePlugin } from '@weave/plugin';
 import { createSqliteProjectStore, type ProjectStore } from '@weave/workspace';
 import { z } from 'zod';
@@ -559,6 +560,11 @@ export async function startServer(
         sessionStore,
         projectionCache,
       }),
+      sessionSearchService: createSessionSearchService({
+        projectStore: projects,
+        sessionStore,
+        projectionCache,
+      }),
       memoryService: memory.service,
       retrievalService: retrieval.service,
       retrievalEmbedding: retrieval.embedding,
@@ -633,6 +639,10 @@ export async function startServer(
 
     await listening;
     createdServer.off('error', onError);
+    // Backfill the derived search index in the background; startup never waits for it.
+    setTimeout(() => {
+      void sessionStore.searchIndex?.catchUp().catch(() => undefined);
+    }, 0);
     const address = createdServer.address();
     if (address === null || typeof address === 'string') {
       throw new Error('Expected the server to have a TCP address after listening');

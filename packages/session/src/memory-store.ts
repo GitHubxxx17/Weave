@@ -13,6 +13,12 @@ import {
   type ExecutionAcceptance,
 } from './execution-history.js';
 import {
+  containsText,
+  maxSearchDocuments,
+  searchOperationFor,
+  type SearchDocument,
+} from './search-index.js';
+import {
   readSessionEventsOptionsSchema,
   sessionIdSchema,
   SessionStoreError,
@@ -60,6 +66,52 @@ export function createInMemorySessionEventStore(): SessionEventStore {
       async readExecutionLifecycle(sessionId, afterSequence = 0) {
         requireOpen(closed);
         return lifecycleFromEvents(eventsBySession.get(sessionId) ?? [], afterSequence);
+      },
+    },
+
+    searchIndex: {
+      mode: 'scan',
+      async search(query) {
+        requireOpen(closed);
+        const limit = Math.min(Math.max(1, Math.trunc(query.limit)), maxSearchDocuments);
+        const allowed = new Set(query.sessionIds);
+        const found: { readonly at: string; readonly document: SearchDocument }[] = [];
+        for (const [sessionId, events] of eventsBySession) {
+          if (!allowed.has(sessionId)) continue;
+          const titles = new Map<string, number>();
+          for (const event of events) {
+            const operation = searchOperationFor(event);
+            if (operation?.op === 'title') titles.set('title', event.sequence);
+          }
+          for (const event of events) {
+            const operation = searchOperationFor(event);
+            if (operation === undefined || operation.op === 'delete') continue;
+            if (!containsText(operation.text, query.text)) continue;
+            if (operation.op === 'title') {
+              if (titles.get('title') === event.sequence)
+                found.push({
+                  at: event.occurredAt,
+                  document: { sessionId, kind: 'title', text: operation.text },
+                });
+              continue;
+            }
+            found.push({
+              at: event.occurredAt,
+              document: {
+                sessionId,
+                kind: operation.role,
+                messageId: operation.messageId,
+                text: operation.text,
+              },
+            });
+          }
+        }
+        found.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+        return found.slice(0, limit).map((entry) => entry.document);
+      },
+      async catchUp() {
+        requireOpen(closed);
+        return { sessions: 0, documents: 0 };
       },
     },
 

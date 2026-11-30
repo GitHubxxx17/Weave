@@ -84,6 +84,8 @@ import { useSessionExecutions } from './use-session-executions.js';
 import { ArchivedView } from './archived-view.js';
 import { HistoryView } from './history-view.js';
 import type { HistoryEntry } from '../features/history/history-types.js';
+import type { SearchHit, SearchResult } from '../features/search/search-types.js';
+import { useContentSearch } from '../features/search/use-content-search.js';
 import { ProjectsView } from './projects-view.js';
 import { ProviderSettingsView } from './provider-settings-view.js';
 import { ImagePreviewDialog } from './image-preview-dialog.js';
@@ -628,6 +630,15 @@ function StudioApp(): ReactElement {
         kind: 'row' as const,
         sessionId: taskTranscriptTarget.sessionId,
         rowId: taskTranscriptTarget.rowId,
+        ...(taskTranscriptTarget.highlight === true ? { highlight: true } : {}),
+      };
+    if ('messageId' in taskTranscriptTarget)
+      return {
+        kind: 'durable-message' as const,
+        sessionId: taskTranscriptTarget.sessionId,
+        turnId: taskTranscriptTarget.turnId,
+        messageId: taskTranscriptTarget.messageId,
+        ...(taskTranscriptTarget.highlight === true ? { highlight: true } : {}),
       };
     return 'result' in taskTranscriptTarget
       ? {
@@ -651,6 +662,7 @@ function StudioApp(): ReactElement {
     timelineRef,
     clearTranscriptTarget,
   );
+  const contentSearch = useContentSearch(searchQuery);
   const normalizedSearchQuery = searchQuery.trim().toLocaleLowerCase();
   const visibleProjects = projects
     .map((project) => ({
@@ -823,10 +835,14 @@ function StudioApp(): ReactElement {
     }
   }
 
-  /** Opens the session of a history row and scrolls to the Turn that execution ran. */
-  async function openHistoryExecution(entry: HistoryEntry): Promise<void> {
-    const project = projects.find((candidate) => candidate.id === entry.projectId);
-    const session = project?.sessions.find((candidate) => candidate.id === entry.sessionId);
+  /** Opens a session from the history page or content search, then reveals `target`. */
+  async function openSessionAt(
+    projectId: string,
+    sessionId: string,
+    target?: TaskTranscriptTarget,
+  ): Promise<void> {
+    const project = projects.find((candidate) => candidate.id === projectId);
+    const session = project?.sessions.find((candidate) => candidate.id === sessionId);
     if (project === undefined || session === undefined) {
       setNotice('该会话已不存在或尚未加载，请刷新后重试');
       return;
@@ -840,23 +856,45 @@ function StudioApp(): ReactElement {
     const ticket = ++navigationTicket.current;
     const stillCurrent = () =>
       mounted.current &&
-      !deletedSessionIds.current.has(entry.sessionId) &&
+      !deletedSessionIds.current.has(sessionId) &&
       navigationTicket.current === ticket;
     try {
-      const detail = await workspaceApi.getSession(entry.sessionId);
+      const detail = await workspaceApi.getSession(sessionId);
       if (!stillCurrent()) return;
-      if (detail.id !== entry.sessionId) throw new Error('会话不匹配');
+      if (detail.id !== sessionId) throw new Error('会话不匹配');
       if (!hasSessionHandles(detail.id) || !session.detailKnown)
         applySessionDetail(project.id, detail, true);
       activateSession(project.id, toStudioSession(detail));
       resetTransientState();
-      // A queued execution has not written its user message yet; just open the session.
-      if (entry.status !== 'queued')
-        setTaskTranscriptTarget({ sessionId: detail.id, rowId: entry.userMessageId });
+      setTaskTranscriptTarget(target);
       void recoverSessionExecution(project.id, detail.id, detail.lastSequence);
     } catch {
       if (stillCurrent()) setNotice('无法打开该会话，请稍后重试');
     }
+  }
+
+  /** Opens the session of a history row and scrolls to the Turn that execution ran. */
+  function openHistoryExecution(entry: HistoryEntry): void {
+    // A queued execution has not written its user message yet; just open the session.
+    void openSessionAt(
+      entry.projectId,
+      entry.sessionId,
+      entry.status === 'queued'
+        ? undefined
+        : { sessionId: entry.sessionId, rowId: entry.userMessageId },
+    );
+  }
+
+  /** Opens a content-search hit and briefly highlights the matching message. */
+  function openContentHit(result: SearchResult, hit: SearchHit): void {
+    const { sessionId } = result;
+    const target: TaskTranscriptTarget | undefined =
+      hit.messageId === undefined
+        ? undefined
+        : hit.turnId === undefined
+          ? { sessionId, rowId: hit.messageId, highlight: true }
+          : { sessionId, turnId: hit.turnId, messageId: hit.messageId, highlight: true };
+    void openSessionAt(result.projectId, sessionId, target);
   }
 
   function inspectApproval(approval: ApprovalRequest): void {
@@ -999,6 +1037,8 @@ function StudioApp(): ReactElement {
           selectProjectSession={selectProjectSession}
           openSessionEditor={openSessionEditor}
           archiveSession={archiveSession}
+          contentSearch={contentSearch}
+          openContentHit={openContentHit}
         />
       )}
 
@@ -1181,7 +1221,7 @@ function StudioApp(): ReactElement {
                 title={viewLabels[activeView].title}
                 description={viewLabels[activeView].description}
                 projects={projects}
-                onOpenExecution={(entry) => void openHistoryExecution(entry)}
+                onOpenExecution={openHistoryExecution}
               />
             )}
           </div>

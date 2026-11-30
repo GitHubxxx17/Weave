@@ -17,6 +17,11 @@ import {
   type SessionExecutionHistoryReader,
 } from './execution-history.js';
 import {
+  createSqliteSearchIndex,
+  ensureSearchTables,
+  indexSessionEvents,
+} from './sqlite-search.js';
+import {
   readSessionEventsOptionsSchema,
   sessionIdSchema,
   SessionStoreError,
@@ -65,6 +70,12 @@ const schemaMigrations: readonly ((database: DatabaseSync) => void)[] = [
       `CREATE INDEX IF NOT EXISTS session_events_session_type
          ON session_events (session_id, type, sequence)`,
     );
+  },
+  // Migration 2 adds the derived search index tables. The index is rebuilt from
+  // events by `searchIndex.catchUp()`; creation never touches event rows, and a
+  // build without FTS5 simply keeps the scan fallback.
+  (database) => {
+    ensureSearchTables(database);
   },
 ];
 
@@ -135,6 +146,8 @@ export interface SqliteSessionEventStoreOptions {
   readonly filename: string;
   /** Milliseconds a blocked connection waits before `SQLITE_BUSY`. Defaults to 5000. */
   readonly busyTimeoutMs?: number;
+  /** Use the bounded event scan for search even when FTS5 is available (tests, diagnosis). */
+  readonly forceScanSearch?: boolean;
 }
 
 /**
@@ -143,6 +156,7 @@ export interface SqliteSessionEventStoreOptions {
 export const sqliteSessionEventStoreOptionsSchema = z.object({
   filename: z.string().min(1),
   busyTimeoutMs: z.number().int().positive().safe().optional(),
+  forceScanSearch: z.boolean().optional(),
 });
 
 interface StoredEventRow {
@@ -364,6 +378,7 @@ export function createSqliteSessionEventStore(
   }
 
   let database: DatabaseSync;
+  let searchable = false;
   try {
     database = new DatabaseSync(optionsResult.data.filename);
   } catch (error) {
@@ -373,6 +388,7 @@ export function createSqliteSessionEventStore(
   try {
     configureConnection(database, optionsResult.data.busyTimeoutMs ?? defaultBusyTimeoutMs);
     migrate(database);
+    searchable = ensureSearchTables(database) && optionsResult.data.forceScanSearch !== true;
   } catch (error) {
     try {
       database.close();
@@ -389,6 +405,10 @@ export function createSqliteSessionEventStore(
 
   return {
     executionHistory: createExecutionHistoryReader(database, () => requireOpen(closed)),
+    searchIndex: createSqliteSearchIndex(database, {
+      fts: searchable,
+      assertOpen: () => requireOpen(closed),
+    }),
 
     async append(
       sessionIdInput: string,
@@ -456,6 +476,8 @@ export function createSqliteSessionEventStore(
               JSON.stringify(persistedEvent.payload),
             );
         }
+
+        if (searchable) indexSessionEvents(database, sessionIdInput, nextEvents);
 
         database.exec('COMMIT');
         transactionStarted = false;

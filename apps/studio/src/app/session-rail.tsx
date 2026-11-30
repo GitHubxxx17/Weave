@@ -10,6 +10,9 @@ import {
 } from 'lucide-react';
 import type { ReactElement } from 'react';
 
+import type { SearchHit, SearchResult } from '../features/search/search-types.js';
+import type { ContentSearchState } from '../features/search/use-content-search.js';
+import { ContentMatches } from './content-matches.js';
 import type { OpenMenu, ProductView, StudioProject } from './app-types.js';
 
 export type SessionRailProps = {
@@ -36,6 +39,9 @@ export type SessionRailProps = {
   readonly selectProjectSession: (projectId: string, sessionId: string) => void;
   readonly openSessionEditor: (projectId: string, sessionId: string) => void;
   readonly archiveSession: (projectId: string, sessionId: string) => Promise<void>;
+  /** Content search state for the current query; `idle` hides the group. */
+  readonly contentSearch: ContentSearchState;
+  readonly openContentHit: (result: SearchResult, hit: SearchHit) => void;
 };
 
 /** Project switcher, session search and the project/session tree. */
@@ -63,6 +69,8 @@ export function SessionRail({
   selectProjectSession,
   openSessionEditor,
   archiveSession,
+  contentSearch,
+  openContentHit,
 }: SessionRailProps): ReactElement {
   return (
     <aside
@@ -264,6 +272,7 @@ export function SessionRail({
           );
         })}
         {visibleProjects.length === 0 ? <p className="session-empty">没有匹配的会话</p> : null}
+        <ContentMatches state={contentSearch} onOpen={openContentHit} />
       </nav>
       <div className="rail-footer">
         <span className="connection-dot" aria-hidden="true" />

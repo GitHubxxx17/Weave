@@ -1,6 +1,7 @@
 import type { NewSessionEvent, SessionEvent } from './events.js';
 import { z } from 'zod';
 import type { SessionExecutionHistoryReader } from './execution-history.js';
+import type { SessionSearchIndex } from './search-index.js';
 
 /**
  * Stable error categories exposed by Session Event Store implementations.
@@ -63,6 +64,9 @@ export interface SessionEventStore {
    * doubles that do not index executions stay valid; wrappers forward it.
    */
   readonly executionHistory?: SessionExecutionHistoryReader;
+
+  /** Derived full-text index over message text and titles; optional like `executionHistory`. */
+  readonly searchIndex?: SessionSearchIndex;
 
   /**
    * Releases resources. Repeated calls must be safe.

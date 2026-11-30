@@ -18,6 +18,7 @@ const reads = [
   '/sessions/s1',
   '/sessions/s1/skills',
   '/executions',
+  '/search/sessions?q=ab',
 ] as const;
 
 const writes = [
