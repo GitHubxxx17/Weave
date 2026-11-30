@@ -8,6 +8,15 @@ import {
   type SessionEvent,
 } from './events.js';
 import {
+  boundCodePoints,
+  executionAcceptanceCursorSchema,
+  executionPreviewLimit,
+  maxExecutionAcceptancePage,
+  type ExecutionAcceptance,
+  type ExecutionFinishedFact,
+  type SessionExecutionHistoryReader,
+} from './execution-history.js';
+import {
   readSessionEventsOptionsSchema,
   sessionIdSchema,
   SessionStoreError,
@@ -44,6 +53,18 @@ const defaultBusyTimeoutMs = 5000;
 const schemaMigrations: readonly ((database: DatabaseSync) => void)[] = [
   (database) => {
     database.exec(createTableSql);
+  },
+  // Migration 1 only adds indexes for cross-session execution history. It does
+  // not touch rows and is safe to repeat (`IF NOT EXISTS`).
+  (database) => {
+    database.exec(
+      `CREATE INDEX IF NOT EXISTS session_events_type_time
+         ON session_events (type, occurred_at, event_id)`,
+    );
+    database.exec(
+      `CREATE INDEX IF NOT EXISTS session_events_session_type
+         ON session_events (session_id, type, sequence)`,
+    );
   },
 ];
 
@@ -184,6 +205,153 @@ function readPersistedEvent(row: Record<string, unknown>): SessionEvent {
   }
 }
 
+const finishedStatuses = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
+
+/**
+ * Reads execution metadata with SQL JSON functions so large accepted inputs
+ * (image data) never leave SQLite. Uses the `session_events_type_time` and
+ * `session_events_session_type` indexes.
+ */
+function createExecutionHistoryReader(
+  database: DatabaseSync,
+  assertOpen: () => void,
+): SessionExecutionHistoryReader {
+  function guard<T>(operation: () => T): T {
+    assertOpen();
+    try {
+      return operation();
+    } catch (error) {
+      if (error instanceof SessionStoreError) throw error;
+      throw new SessionStoreError('session-store-io', ioMessage, { cause: error });
+    }
+  }
+
+  return {
+    async listExecutionAcceptances(queryInput) {
+      const limit = Math.min(Math.max(1, Math.trunc(queryInput.limit)), maxExecutionAcceptancePage);
+      const before =
+        queryInput.before === undefined
+          ? undefined
+          : executionAcceptanceCursorSchema.safeParse(queryInput.before);
+      if (before !== undefined && !before.success) {
+        throw new SessionStoreError('session-store-invalid-input', invalidInputMessage);
+      }
+      if (queryInput.since !== undefined && !z.iso.datetime().safeParse(queryInput.since).success) {
+        throw new SessionStoreError('session-store-invalid-input', invalidInputMessage);
+      }
+      const conditions = ["type = 'execution.accepted'"];
+      const parameters: (string | number)[] = [];
+      if (before?.success === true) {
+        conditions.push('(occurred_at < ? OR (occurred_at = ? AND event_id < ?))');
+        parameters.push(before.data.occurredAt, before.data.occurredAt, before.data.eventId);
+      }
+      if (queryInput.since !== undefined) {
+        conditions.push('occurred_at >= ?');
+        parameters.push(queryInput.since);
+      }
+      parameters.push(limit);
+      return guard(() =>
+        database
+          .prepare(
+            `SELECT session_id, sequence, event_id, occurred_at,
+                json_extract(payload_json, '$.executionId') AS execution_id,
+                json_extract(payload_json, '$.turnId') AS turn_id,
+                json_extract(payload_json, '$.userMessageId') AS user_message_id,
+                json_extract(payload_json, '$.dispatch') AS dispatch,
+                json_extract(payload_json, '$.input.provider') AS provider,
+                json_extract(payload_json, '$.input.model') AS model,
+                (SELECT substr(group_concat(json_extract(part.value, '$.text'), char(10)), 1, ${executionPreviewLimit})
+                   FROM json_each(payload_json, '$.input.userMessage.content') AS part
+                  WHERE json_extract(part.value, '$.type') = 'text') AS preview
+             FROM session_events
+             WHERE ${conditions.join(' AND ')}
+             ORDER BY occurred_at DESC, event_id DESC
+             LIMIT ?`,
+          )
+          .all(...parameters)
+          .map((row): ExecutionAcceptance => {
+            if (
+              typeof row.session_id !== 'string' ||
+              typeof row.sequence !== 'number' ||
+              typeof row.event_id !== 'string' ||
+              typeof row.occurred_at !== 'string' ||
+              typeof row.execution_id !== 'string' ||
+              typeof row.turn_id !== 'string' ||
+              typeof row.user_message_id !== 'string' ||
+              typeof row.provider !== 'string' ||
+              typeof row.model !== 'string'
+            ) {
+              throw new SessionStoreError('session-store-protocol', protocolMessage);
+            }
+            return {
+              sessionId: row.session_id,
+              sequence: row.sequence,
+              eventId: row.event_id,
+              occurredAt: row.occurred_at,
+              executionId: row.execution_id,
+              turnId: row.turn_id,
+              userMessageId: row.user_message_id,
+              ...(row.dispatch === 'queued' ? { dispatch: 'queued' as const } : {}),
+              provider: row.provider,
+              model: row.model,
+              preview:
+                typeof row.preview === 'string'
+                  ? boundCodePoints(row.preview, executionPreviewLimit)
+                  : '',
+            };
+          }),
+      );
+    },
+
+    async readExecutionLifecycle(sessionIdInput, afterSequence = 0) {
+      if (!sessionIdSchema.safeParse(sessionIdInput).success) {
+        throw new SessionStoreError('session-store-invalid-input', invalidInputMessage);
+      }
+      return guard(() => {
+        const rows = database
+          .prepare(
+            `SELECT type, sequence, occurred_at,
+                json_extract(payload_json, '$.executionId') AS execution_id,
+                json_extract(payload_json, '$.status') AS status,
+                json_extract(payload_json, '$.reason') AS reason
+             FROM session_events
+             WHERE session_id = ? AND type IN ('execution.claimed', 'execution.finished')
+               AND sequence > ?
+             ORDER BY sequence ASC`,
+          )
+          .all(sessionIdInput, afterSequence);
+        const claimed: string[] = [];
+        const finished: ExecutionFinishedFact[] = [];
+        for (const row of rows) {
+          if (typeof row.execution_id !== 'string') {
+            throw new SessionStoreError('session-store-protocol', protocolMessage);
+          }
+          if (row.type === 'execution.claimed') {
+            claimed.push(row.execution_id);
+            continue;
+          }
+          if (
+            typeof row.status !== 'string' ||
+            !finishedStatuses.has(row.status) ||
+            typeof row.sequence !== 'number' ||
+            typeof row.occurred_at !== 'string'
+          ) {
+            throw new SessionStoreError('session-store-protocol', protocolMessage);
+          }
+          finished.push({
+            executionId: row.execution_id,
+            status: row.status as ExecutionFinishedFact['status'],
+            ...(typeof row.reason === 'string' ? { reason: row.reason } : {}),
+            sequence: row.sequence,
+            occurredAt: row.occurred_at,
+          });
+        }
+        return { claimed, finished };
+      });
+    },
+  };
+}
+
 /**
  * Creates a file-backed append-only Session Event Store using Node's built-in SQLite API.
  */
@@ -220,6 +388,8 @@ export function createSqliteSessionEventStore(
   let closed = false;
 
   return {
+    executionHistory: createExecutionHistoryReader(database, () => requireOpen(closed)),
+
     async append(
       sessionIdInput: string,
       eventsInput: readonly NewSessionEvent[],

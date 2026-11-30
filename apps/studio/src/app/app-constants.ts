@@ -22,7 +22,7 @@ export const viewLabels: Record<
   },
   history: {
     title: '历史',
-    description: '运行记录和会话时间线将在这里统一展示',
+    description: '按时间查看所有项目的运行记录，点击即可回到对应会话',
   },
   archived: {
     title: '归档',

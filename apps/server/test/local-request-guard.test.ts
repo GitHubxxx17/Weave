@@ -16,6 +16,7 @@ const reads = [
   '/settings/providers',
   '/sessions/s1',
   '/sessions/s1/skills',
+  '/executions',
 ] as const;
 
 const writes = [

@@ -315,6 +315,14 @@ server restart interrupts all unfinished entries without replaying tools. Studio
 separates admission from observation and reconciles exact Turns while the next
 execution is already live. Tool Pipeline and plugin authority remain unchanged.
 
+The Studio history page reads `GET /executions`, a read-only, cursor-paged timeline of
+accepted executions across Projects (see the
+[history page design](../superpowers/specs/2026-11-30-studio-history-page-design.md)).
+It is derived from the append-only `execution.*` facts through two SQLite indexes
+(schema `user_version` 2, non-destructive) and the shared projection cache, examines
+at most 1000 acceptances per request and returns summaries only. Deleted Sessions are
+hidden; sub-task executions nest under their parent execution.
+
 ## Project file context contract
 
 The [project file context design](../superpowers/specs/2026-11-23-file-context-design.md)

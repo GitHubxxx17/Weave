@@ -1,5 +1,6 @@
 import type { NewSessionEvent, SessionEvent } from './events.js';
 import { z } from 'zod';
+import type { SessionExecutionHistoryReader } from './execution-history.js';
 
 /**
  * Stable error categories exposed by Session Event Store implementations.
@@ -56,6 +57,12 @@ export interface SessionEventStore {
       readonly afterSequence?: number;
     },
   ): Promise<readonly SessionEvent[]>;
+
+  /**
+   * Bounded cross-session execution metadata. Optional so wrappers and test
+   * doubles that do not index executions stay valid; wrappers forward it.
+   */
+  readonly executionHistory?: SessionExecutionHistoryReader;
 
   /**
    * Releases resources. Repeated calls must be safe.

@@ -10,6 +10,7 @@ import type {
 import {
   createSessionProjectionCache,
   SessionProjectionError,
+  type SessionProjectionCache,
   sumTokenUsage,
   type SessionEventStore,
   type SessionProjection,
@@ -116,6 +117,8 @@ export interface SessionListResult {
 export interface SessionServiceOptions {
   readonly projectStore: ProjectStore;
   readonly sessionStore: SessionEventStore;
+  /** Shared incremental projection cache; created from `sessionStore` when omitted. */
+  readonly projectionCache?: SessionProjectionCache;
   readonly withMemoryMembershipMutation?: WithMemoryMembershipMutation;
   /** Serializes lifecycle mutation with durable execution admission. */
   readonly withSessionIdle?: <T>(sessionId: string, operation: () => Promise<T>) => Promise<T>;
@@ -180,7 +183,7 @@ function detailFor(sessionId: string, projection: SessionProjection): SessionDet
 }
 
 /** Collapses one projected Turn into the numbers Studio shows per reply. */
-function turnSummaryFor(turn: SessionProjection['turns'][number]): SessionTurnSummary {
+export function turnSummaryFor(turn: SessionProjection['turns'][number]): SessionTurnSummary {
   const modelSteps = turn.steps.filter((step) => step.kind === 'model');
   const lastModelStep = modelSteps.at(-1);
   const usage = sumTokenUsage(modelSteps.map((step) => step.usage));
@@ -256,7 +259,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
   // Read-through incremental projection: a Session's history is parsed once and
   // later reads fold only new events, instead of replaying the whole log on
   // every get, lifecycle transition, and project-list entry.
-  const projectionCache = createSessionProjectionCache(sessionStore);
+  const projectionCache = options.projectionCache ?? createSessionProjectionCache(sessionStore);
 
   async function readProjection(sessionId: string): Promise<SessionProjection> {
     let projection: SessionProjection | undefined;

@@ -70,6 +70,7 @@ import { useProviderSettings } from './use-provider-settings.js';
 import { useSessionExecutions } from './use-session-executions.js';
 import { ArchivedView } from './archived-view.js';
 import { HistoryView } from './history-view.js';
+import type { HistoryEntry } from '../features/history/history-types.js';
 import { ProjectsView } from './projects-view.js';
 import { ProviderSettingsView } from './provider-settings-view.js';
 import { ImagePreviewDialog } from './image-preview-dialog.js';
@@ -550,6 +551,12 @@ function StudioApp(): ReactElement {
   );
   const pendingConversationTarget = useMemo(() => {
     if (taskTranscriptTarget === undefined) return undefined;
+    if ('rowId' in taskTranscriptTarget)
+      return {
+        kind: 'row' as const,
+        sessionId: taskTranscriptTarget.sessionId,
+        rowId: taskTranscriptTarget.rowId,
+      };
     return 'result' in taskTranscriptTarget
       ? {
           kind: 'durable-message' as const,
@@ -741,6 +748,42 @@ function StudioApp(): ReactElement {
       void recoverSessionExecution(project.id, detail.id, detail.lastSequence);
     } catch {
       if (stillCurrent()) setNotice('无法打开子会话，请稍后重试');
+    }
+  }
+
+  /** Opens the session of a history row and scrolls to the Turn that execution ran. */
+  async function openHistoryExecution(entry: HistoryEntry): Promise<void> {
+    const project = projects.find((candidate) => candidate.id === entry.projectId);
+    const session = project?.sessions.find((candidate) => candidate.id === entry.sessionId);
+    if (project === undefined || session === undefined) {
+      setNotice('该会话已不存在或尚未加载，请刷新后重试');
+      return;
+    }
+    if (session.archivedAt !== null) {
+      // The conversation view only opens runnable sessions; archived ones are restored first.
+      selectProductView('archived');
+      setNotice(`会话“${session.title}”已归档，请先恢复后再查看。`);
+      return;
+    }
+    const ticket = ++navigationTicket.current;
+    const stillCurrent = () =>
+      mounted.current &&
+      !deletedSessionIds.current.has(entry.sessionId) &&
+      navigationTicket.current === ticket;
+    try {
+      const detail = await workspaceApi.getSession(entry.sessionId);
+      if (!stillCurrent()) return;
+      if (detail.id !== entry.sessionId) throw new Error('会话不匹配');
+      if (!hasSessionHandles(detail.id) || !session.detailKnown)
+        applySessionDetail(project.id, detail, true);
+      activateSession(project.id, toStudioSession(detail));
+      resetTransientState();
+      // A queued execution has not written its user message yet; just open the session.
+      if (entry.status !== 'queued')
+        setTaskTranscriptTarget({ sessionId: detail.id, rowId: entry.userMessageId });
+      void recoverSessionExecution(project.id, detail.id, detail.lastSequence);
+    } catch {
+      if (stillCurrent()) setNotice('无法打开该会话，请稍后重试');
     }
   }
 
@@ -1057,6 +1100,8 @@ function StudioApp(): ReactElement {
               <HistoryView
                 title={viewLabels[activeView].title}
                 description={viewLabels[activeView].description}
+                projects={projects}
+                onOpenExecution={(entry) => void openHistoryExecution(entry)}
               />
             )}
           </div>
