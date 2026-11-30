@@ -862,6 +862,13 @@ operations; the write routes accept loopback peers only (`git-local-only`) and
 sit behind the global local request guard. Design:
 `docs/superpowers/specs/2026-11-30-studio-git-panel-design.md`.
 
+`/review` is a builtin slash command contributed by the `builtin-commands`
+plugin (`packages/plugin-builtins`) through the ordinary `weave.commands`
+extension point. It expands to a read-only prompt that asks the Agent to read
+the working tree with `git_status` and `git_diff` and review correctness,
+security, maintainability and tests. Design:
+`docs/superpowers/specs/2026-11-30-review-command-design.md`.
+
 `ToolApprovalRequirement.summarize(input, context)` may be asynchronous and
 receives the execution context, so protected tools can validate their input and
 build the summary from the filesystem before the Approval exists; an error

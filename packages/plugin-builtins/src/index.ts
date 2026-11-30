@@ -9,3 +9,4 @@ export type { ToolRegistryPluginOptions } from './tool-registry.js';
 export { createMcpPlugin } from './mcp-plugin.js';
 export type { McpPluginOptions } from './mcp-plugin.js';
 export { McpToolError } from './mcp-result.js';
+export { builtinCommandsPlugin, reviewCommand, reviewCommandPrompt } from './builtin-commands.js';
