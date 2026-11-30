@@ -37,10 +37,11 @@ export interface DurableMessageIdentity {
   readonly turnId: string;
   readonly messageId: string;
 }
-export type ConversationTarget =
+export type ConversationTarget = { readonly highlight?: boolean } & (
   | { readonly kind: 'row'; readonly sessionId: string; readonly rowId: string }
   | ({ readonly kind: 'durable-message' } & DurableMessageIdentity)
-  | ({ readonly kind: 'tool' } & ToolIdentity);
+  | ({ readonly kind: 'tool' } & ToolIdentity)
+);
 export type ConversationAction =
   | { readonly type: 'quote'; readonly sessionId: string; readonly rowId: string }
   | { readonly type: 'retry'; readonly sessionId: string; readonly turnId: string }

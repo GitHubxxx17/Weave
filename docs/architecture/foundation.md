@@ -323,6 +323,14 @@ It is derived from the append-only `execution.*` facts through two SQLite indexe
 at most 1000 acceptances per request and returns summaries only. Deleted Sessions are
 hidden; sub-task executions nest under their parent execution.
 
+Session content search (`GET /search/sessions`, see the
+[content search design](../superpowers/specs/2026-11-30-session-content-search-design.md))
+covers titles and user/assistant message text only. Its index is a derived SQLite FTS5
+`trigram` table maintained by the Session Store inside `append` (schema `user_version` 3),
+rebuilt from events by a background catch-up, and removed per Session on deletion. Queries
+under 3 characters use a bounded `LIKE` window and builds without FTS5 fall back to a bounded
+event scan. Snippets are plain text with structured highlight ranges, never markup.
+
 ## Project file context contract
 
 The [project file context design](../superpowers/specs/2026-11-23-file-context-design.md)

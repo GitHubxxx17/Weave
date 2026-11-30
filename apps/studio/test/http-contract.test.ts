@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import approvalsFixture from '../../../test/fixtures/http-contract/approvals.json';
 import executionFixture from '../../../test/fixtures/http-contract/execution.json';
 import historyFixture from '../../../test/fixtures/http-contract/history.json';
+import searchFixture from '../../../test/fixtures/http-contract/search.json';
 import queueFixture from '../../../test/fixtures/http-contract/queue.json';
 import tasksFixture from '../../../test/fixtures/http-contract/tasks.json';
 import workspaceFixture from '../../../test/fixtures/http-contract/workspace.json';
@@ -19,6 +20,7 @@ import {
   type ApprovalRequest,
 } from '../src/features/approvals/approval-api.js';
 import { listExecutionHistory } from '../src/features/history/history-api.js';
+import { searchSessions, searchUrl } from '../src/features/search/search-api.js';
 import { getAgentTask, getAgentTaskTree } from '../src/features/tasks/task-api.js';
 import { createWorkspaceApi } from '../src/features/workspace/workspace-api.js';
 
@@ -67,6 +69,8 @@ function serve(extra: Routes = {}): void {
     [`/sessions/${parentId}/tasks`]: () => Response.json(tasksFixture.tree),
     [`/sessions/${parentId}/tasks/${task.taskId}`]: () => Response.json(task),
     '/executions': () => Response.json(historyFixture.page),
+    [searchUrl({ q: searchFixture.page.query })]: () => Response.json(searchFixture.page),
+    [searchUrl({ q: searchFixture.empty.query })]: () => Response.json(searchFixture.empty),
     [`/executions?limit=5&projectId=${historyFixture.filtered.items[0]!.projectId}&status=queued`]:
       () => Response.json(historyFixture.filtered),
     ...extra,
@@ -180,6 +184,32 @@ describe('execution history responses', () => {
       status: 'queued',
     });
     expect(filtered.items.map((entry) => entry.status)).toEqual(['queued']);
+  });
+});
+
+describe('session search responses', () => {
+  it('parse the real hits (ids, structured ranges) and the empty page', async () => {
+    serve();
+    const page = await searchSessions({ q: searchFixture.page.query });
+    expect(page.mode).toBe('fts5');
+    const [entry] = page.results;
+    expect(entry!.hits[0]).toMatchObject({
+      kind: 'user',
+      snippet: { text: 'Delegate one review.' },
+    });
+    expect(entry!.hits[0]!.messageId).toBeDefined();
+    expect(entry!.hits[0]!.turnId).toBeDefined();
+    expect(entry!.hits[0]!.snippet.ranges).toEqual([{ start: 0, end: 12 }]);
+    expect((await searchSessions({ q: searchFixture.empty.query })).results).toEqual([]);
+  });
+
+  it('rejects a hit that carries markup instead of structured ranges', async () => {
+    const broken = structuredClone(searchFixture.page) as {
+      results: { hits: { snippet: Record<string, unknown> }[] }[];
+    };
+    broken.results[0]!.hits[0]!.snippet.html = '<mark>Delegate</mark>';
+    serve({ [searchUrl({ q: searchFixture.page.query })]: () => Response.json(broken) });
+    await expect(searchSessions({ q: searchFixture.page.query })).rejects.toThrow();
   });
 });
 

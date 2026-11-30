@@ -1,0 +1,40 @@
+{
+  "page": {
+    "query": "Delegate one",
+    "mode": "fts5",
+    "truncated": false,
+    "results": [
+      {
+        "sessionId": "00000000-0000-4000-8000-000000000002",
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "projectName": "Contract",
+        "sessionTitle": "未命名会话",
+        "archived": false,
+        "hits": [
+          {
+            "kind": "user",
+            "messageId": "00000000-0000-4000-8000-000000000005",
+            "turnId": "00000000-0000-4000-8000-000000000006",
+            "snippet": {
+              "text": "Delegate one review.",
+              "ranges": [
+                {
+                  "start": 0,
+                  "end": 12
+                }
+              ],
+              "leadingEllipsis": false,
+              "trailingEllipsis": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "empty": {
+    "query": "no-such-text-anywhere",
+    "mode": "fts5",
+    "truncated": false,
+    "results": []
+  }
+}

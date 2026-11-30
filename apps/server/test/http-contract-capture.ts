@@ -20,6 +20,7 @@ export interface HttpContractFixtures {
   readonly approvals: Record<string, unknown>;
   readonly tasks: Record<string, unknown>;
   readonly history: Record<string, unknown>;
+  readonly search: Record<string, unknown>;
 }
 
 /** Durations vary with the wall clock; the contract only needs a stable number. */
@@ -336,6 +337,10 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
         queue: { snapshot: queue, frames: frames(queueFrames) },
         approvals: { list: await getJson('/approvals'), frames: frames(approvalFrames) },
         tasks: { tree: tasks, task: await getJson(`/sessions/${parent.id}/tasks/${taskId}`) },
+        search: {
+          page: await getJson('/search/sessions?q=Delegate%20one'),
+          empty: await getJson('/search/sessions?q=no-such-text-anywhere'),
+        },
         history: {
           page: withStableDurations(await getJson('/executions')),
           filtered: withStableDurations(

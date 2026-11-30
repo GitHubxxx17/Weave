@@ -48,6 +48,12 @@ export interface ConversationTimelineProps {
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const noPins: readonly string[] = [];
 
+/** Briefly highlights a revealed row; the class is removed once the animation has run. */
+function flashRow(row: HTMLElement): void {
+  row.classList.add('search-hit-flash');
+  setTimeout(() => row.classList.remove('search-hit-flash'), 1900);
+}
+
 export const ConversationTimeline = forwardRef<TimelineHandle, ConversationTimelineProps>(
   function ConversationTimeline(
     {
@@ -280,6 +286,7 @@ export const ConversationTimeline = forwardRef<TimelineHandle, ConversationTimel
             viewport.captureAnchor();
             refreshInteractionPins();
             setRevealPin(undefined);
+            if (target.highlight === true) flashRow(row);
             return 'revealed';
           } finally {
             if (

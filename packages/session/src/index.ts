@@ -40,6 +40,14 @@ export type { SessionEventStore, SessionStoreErrorCode } from './store.js';
 
 export { createInMemorySessionEventStore } from './memory-store.js';
 
+export { codePointLength, maxIndexedTextLength, maxSearchDocuments } from './search-index.js';
+export type {
+  SearchDocument,
+  SearchDocumentKind,
+  SessionSearchIndex,
+  SessionSearchQuery,
+} from './search-index.js';
+
 export {
   boundCodePoints,
   executionAcceptanceCursorSchema,

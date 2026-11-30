@@ -642,6 +642,121 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('Content search in the sidebar', () => {
+  function hit(sessionId: string, title: string, overrides: Record<string, unknown> = {}) {
+    return {
+      sessionId,
+      projectId,
+      projectName: 'Weave',
+      sessionTitle: title,
+      archived: false,
+      hits: [
+        {
+          kind: 'assistant',
+          messageId: `${sessionId}-message-4`,
+          turnId: 'turn-foundation',
+          snippet: {
+            text: '历史项目回答',
+            ranges: [{ start: 0, end: 2 }],
+            leadingEllipsis: false,
+            trailingEllipsis: false,
+          },
+        },
+      ],
+      ...overrides,
+    };
+  }
+
+  function serveSearch(results: readonly Record<string, unknown>[]) {
+    const workspace = fetchMock;
+    const searches: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).startsWith('/search/sessions')) {
+          searches.push(String(input));
+          return Response.json({
+            query: new URL(String(input), 'http://x').searchParams.get('q'),
+            mode: 'fts5',
+            truncated: false,
+            results,
+          });
+        }
+        return workspace(input, init);
+      }),
+    );
+    return searches;
+  }
+
+  async function typeQuery(value: string): Promise<void> {
+    fireEvent.click(screen.getByRole('button', { name: /搜索会话/ }));
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索会话' }), {
+      target: { value },
+    });
+  }
+
+  it('keeps the instant title filter and searches content after 2 characters and 300 ms', async () => {
+    const searches = serveSearch([hit(sessionIds.foundation, 'Foundation 设计')]);
+    await renderApp();
+    await typeQuery('F');
+    // One character: instant title filter only, no content request.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(searches).toEqual([]);
+    expect(screen.queryByLabelText('内容匹配')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: '搜索会话' }), {
+      target: { value: '历史' },
+    });
+    // Title filter responds immediately; content search has not fired yet.
+    expect(screen.getByText('没有匹配的会话')).toBeTruthy();
+    expect(searches).toEqual([]);
+    const group = await screen.findByLabelText('内容匹配');
+    expect(searches).toHaveLength(1);
+    expect(searches[0]).toContain('q=%E5%8E%86%E5%8F%B2');
+    expect(within(group).getByText('Foundation 设计')).toBeTruthy();
+    expect(group.querySelector('mark')?.textContent).toBe('历史');
+  });
+
+  it('opens the session of a hit, reveals the message and flashes it', async () => {
+    serveSearch([hit(sessionIds.foundation, 'Foundation 设计')]);
+    await renderApp();
+    await typeQuery('历史');
+    const group = await screen.findByLabelText('内容匹配');
+    fireEvent.click(within(group).getByRole('button', { name: /打开会话 Foundation 设计/ }));
+    await waitFor(() => {
+      const row = document.querySelector('[data-message-id].search-hit-flash');
+      expect(row?.textContent).toContain('历史项目回答');
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/sessions/${sessionIds.foundation}`,
+      expect.objectContaining({ method: 'GET' }),
+    );
+  });
+
+  it('sends a hit in an archived session to the archive page', async () => {
+    await renderApp();
+    const sessionRow = screen
+      .getByRole('button', { name: /Session event store/ })
+      .closest('.session-tree-item');
+    fireEvent.click(within(sessionRow as HTMLElement).getByRole('button', { name: '归档会话' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Session event store/ })).toBeNull();
+    });
+    serveSearch([hit(sessionIds.eventStore, 'Session event store', { archived: true })]);
+    await typeQuery('事件');
+    const group = await screen.findByLabelText('内容匹配');
+    expect(within(group).getByText('已归档')).toBeTruthy();
+    fireEvent.click(within(group).getByRole('button', { name: /打开会话 Session event store/ }));
+    expect(await screen.findByRole('region', { name: '归档' })).toBeTruthy();
+    expect(screen.getByText(/已归档，请先恢复后再查看/)).toBeTruthy();
+  });
+
+  it('still opens the search box with Ctrl/⌘+K', async () => {
+    await renderApp();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(await screen.findByRole('searchbox', { name: '搜索会话' })).toBeTruthy();
+  });
+});
+
 describe('History page navigation', () => {
   function historyRow(
     sessionId: string,

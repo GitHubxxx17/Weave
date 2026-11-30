@@ -208,7 +208,7 @@ describe('SQLite execution-history migration', () => {
 
     expect(indexNames(file)).toEqual(['session_events_session_type', 'session_events_type_time']);
     const check = new DatabaseSync(file);
-    expect(check.prepare('PRAGMA user_version').get()?.user_version).toBe(2);
+    expect(check.prepare('PRAGMA user_version').get()?.user_version).toBe(3);
     check.close();
 
     // Opening again is a no-op and keeps every row.

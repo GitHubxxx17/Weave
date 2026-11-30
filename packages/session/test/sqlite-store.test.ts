@@ -194,7 +194,7 @@ describe('SQLite Session Event Store hardening', () => {
 
     const reader = new DatabaseSync(filename);
     try {
-      expect(reader.prepare('PRAGMA user_version').get()?.user_version).toBe(2);
+      expect(reader.prepare('PRAGMA user_version').get()?.user_version).toBe(3);
     } finally {
       reader.close();
     }
@@ -251,7 +251,7 @@ describe('SQLite Session Event Store hardening', () => {
 
     const reader = new DatabaseSync(filename);
     try {
-      expect(reader.prepare('PRAGMA user_version').get()?.user_version).toBe(2);
+      expect(reader.prepare('PRAGMA user_version').get()?.user_version).toBe(3);
     } finally {
       reader.close();
     }

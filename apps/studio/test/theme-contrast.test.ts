@@ -93,6 +93,11 @@ export const pairs: readonly Pair[] = [
   { fg: '--nav-text', bg: '--nav', level: 'secondary' },
   { fg: '--ink-soft', bg: '--nav-hover', level: 'text' },
   { fg: '--muted', bg: '--surface', level: 'secondary' },
+  // Sidebar “内容匹配” group.
+  { fg: '--ink-soft', bg: '--rail-bg', level: 'text' },
+  { fg: '--muted', bg: '--rail-bg', level: 'secondary' },
+  { fg: '--ink-soft', bg: '--surface-hover', level: 'text' },
+  { fg: '--muted', bg: '--surface-hover', level: 'secondary' },
   { fg: '--muted', bg: '--app-bg', level: 'secondary' },
   { fg: '--muted', bg: '--surface-soft', level: 'secondary' },
   { fg: '--subtle', bg: '--surface', level: 'secondary' },

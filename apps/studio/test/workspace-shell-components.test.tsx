@@ -48,6 +48,8 @@ function railProps(overrides: Partial<SessionRailProps> = {}): SessionRailProps 
     selectProjectSession: vi.fn(),
     openSessionEditor: vi.fn(),
     archiveSession: vi.fn(async () => undefined),
+    contentSearch: { status: 'idle' } as const,
+    openContentHit: vi.fn(),
     ...overrides,
   };
 }
