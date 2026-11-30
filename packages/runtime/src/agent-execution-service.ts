@@ -24,6 +24,7 @@ import {
   agentRuntimeEventSchema,
   type AgentRunner,
   type AgentRuntimeEvent,
+  type AgentStepBoundary,
 } from './agent-types.js';
 import {
   boundTaskLaunchSchema,
@@ -239,6 +240,10 @@ export function createAgentExecutionService(
       active: state.active === null ? null : summary(state.active),
       queued: state.queued.map((item) => ({
         ...summary(item),
+        delivery:
+          item.delivery === 'insert' && item.insertTarget === state.active?.executionId
+            ? ('insert' as const)
+            : ('queue' as const),
         preview: item.preview,
         provider: item.provider,
         model: item.model,
@@ -566,6 +571,65 @@ export function createAgentExecutionService(
     { type: 'turn.completed', payload: { turnId: turn.turnId, status: 'failed', reason } },
   ];
 
+  /**
+   * Step-boundary hand-off for one running root execution: durably moves the
+   * earliest eligible queued insert into this Turn as a user message. Message
+   * and finish are one append, so a crash leaves it either queued or delivered.
+   */
+  const claimInsertion =
+    (state: LiveExecution): AgentStepBoundary =>
+    (signal) =>
+      gate(state.accepted.sessionId, async () => {
+        const sessionId = state.accepted.sessionId;
+        if (signal.aborted || closed || queues.get(sessionId)?.error !== undefined)
+          return undefined;
+        const { events, projection } = await load(sessionId);
+        if (projection.active?.executionId !== state.accepted.executionId) return undefined;
+        const head = projection.queued.find(
+          (item) => item.delivery === 'insert' && item.insertTarget === state.accepted.executionId,
+        );
+        if (head === undefined) return undefined;
+        const accepted = projectAgentExecutions(events).find(
+          (item) => item.executionId === head.executionId,
+        );
+        if (accepted === undefined) throw new Error('Missing accepted insert');
+        let appended: readonly SessionEvent[];
+        try {
+          appended = await append(sessionId, [
+            {
+              type: 'message.created',
+              payload: {
+                messageId: accepted.userMessageId,
+                message: structuredClone(accepted.input.userMessage),
+              },
+            },
+            {
+              type: 'execution.finished',
+              payload: {
+                executionId: accepted.executionId,
+                status: 'completed',
+                reason: 'inserted',
+                insertedInto: {
+                  executionId: state.accepted.executionId,
+                  turnId: state.accepted.turnId,
+                },
+              },
+            },
+          ]);
+        } catch (error: unknown) {
+          if (error instanceof AppendFailure && !error.uncertain) return undefined;
+          throw error;
+        }
+        sync(sessionId, [...events, ...appended]);
+        notifyQueue(sessionId);
+        const content = accepted.input.userMessage.content;
+        return {
+          executionId: accepted.executionId,
+          userMessageId: accepted.userMessageId,
+          text: content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join(''),
+          imageCount: content.filter((part) => part.type === 'image').length,
+        };
+      });
   const pump = async (state: LiveExecution): Promise<void> => {
     let failure: unknown;
     let hasFailure = false;
@@ -602,6 +666,7 @@ export function createAgentExecutionService(
             userMessageId: state.accepted.userMessageId,
           },
           signal: state.controller.signal,
+          ...(state.task === undefined ? { stepBoundary: claimInsertion(state) } : {}),
         });
         for await (const incoming of stream) {
           if (incoming.type === 'completed') completion = incoming;
@@ -1102,7 +1167,14 @@ export function createAgentExecutionService(
       if (!parsed.success)
         throw new AgentExecutionError('execution-invalid-input', 'Execution input is invalid');
       const frozen = structuredClone(parsed.data);
-      const requestDigest = digest(frozen.input);
+      if (frozen.delivery === 'insert' && (frozen.input.skills?.length ?? 0) > 0)
+        throw new AgentExecutionError(
+          'execution-invalid-input',
+          'A message inserted into a running turn cannot request skills',
+        );
+      const requestDigest = digest(
+        frozen.delivery === 'insert' ? { input: frozen.input, delivery: 'insert' } : frozen.input,
+      );
       const replay = (
         existing: readonly SessionExecution[],
         observedLive = new Map(live),
@@ -1305,6 +1377,10 @@ export function createAgentExecutionService(
           requestDigest,
           input: frozen.input,
           dispatch: 'queued',
+          // Only a message that actually waits behind a running execution can join it.
+          ...(frozen.delivery === 'insert' && !immediate && projection.active !== null
+            ? { delivery: 'insert' as const, insertTarget: projection.active.executionId }
+            : {}),
           runInput: structuredClone(effective.data),
           ...(fileContext === undefined ? {} : { fileContext }),
           ...(workspaceContext === undefined ? {} : { workspaceContext }),

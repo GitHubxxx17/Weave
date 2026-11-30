@@ -7,7 +7,11 @@ export { AgentStreamError, parseSseFrame } from './agent-stream-error.js';
 export function streamAgentRun(
   request: AgentRunRequestInput,
   handlers: AgentStreamHandlers,
-  options?: { readonly signal?: AbortSignal; readonly requestId?: string | undefined },
+  options?: {
+    readonly signal?: AbortSignal;
+    readonly requestId?: string | undefined;
+    readonly delivery?: 'insert' | undefined;
+  },
 ): Promise<void> {
   return launchAgentExecution(request, handlers, options).then(() => undefined);
 }

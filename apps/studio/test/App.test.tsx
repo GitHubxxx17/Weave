@@ -3165,6 +3165,7 @@ describe('Studio Agent Chat', () => {
             userMessageId: 'u1',
             status: 'queued',
             cursor: 'epoch:queued-1:0',
+            delivery: 'queue',
             preview: 'queued first',
             provider: 'mock',
             model: 'demo',
@@ -3185,6 +3186,108 @@ describe('Studio Agent Chat', () => {
     fireEvent.click(screen.getByRole('button', { name: '加入队列' }));
     expect(streamAgentRunMock).toHaveBeenCalledTimes(2);
     await act(async () => release());
+  });
+
+  it('inserts the draft into the running turn from the button and ⌥Enter, and labels waiting inserts', async () => {
+    const baseFetch = fetchMock;
+    let publish: (state: unknown) => void = () => undefined;
+    const active = {
+      executionId: 'active-q',
+      requestId: 'active-r',
+      sessionId: sessionIds.local,
+      turnId: 'active-t',
+      userMessageId: 'active-u',
+      createdAt: '2026-11-23T00:00:00.000Z',
+      status: 'running',
+      cursor: 'epoch:active-q:1',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith(`/executions/queue/events`) && url.includes(sessionIds.local))
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                publish = (state) =>
+                  controller.enqueue(
+                    new TextEncoder().encode(`event: queue\ndata: ${JSON.stringify(state)}\n\n`),
+                  );
+              },
+            }),
+            { headers: { 'Content-Type': 'text/event-stream' } },
+          );
+        if (url.endsWith('/executions/active-q'))
+          return Response.json({
+            ...active,
+            events: [{ type: 'text-delta', text: 'current answer' }],
+            input: {
+              provider: 'mock',
+              model: 'demo',
+              permissionMode: 'ask',
+              userMessage: { role: 'user', content: [{ type: 'text', text: 'active question' }] },
+            },
+          });
+        if (url.includes('/active-q/events'))
+          return new Response(new ReadableStream(), {
+            headers: { 'Content-Type': 'text/event-stream' },
+          });
+        return baseFetch(input, init);
+      }),
+    );
+    await renderApp();
+    const entry = (executionId: string, delivery: 'queue' | 'insert') => ({
+      ...active,
+      executionId,
+      requestId: executionId,
+      turnId: `t-${executionId}`,
+      userMessageId: `u-${executionId}`,
+      status: 'queued',
+      cursor: `epoch:${executionId}:0`,
+      delivery,
+      preview: executionId,
+      provider: 'mock',
+      model: 'demo',
+      imageCount: 0,
+      skillCount: 0,
+      fileCount: 0,
+    });
+    const state = {
+      sessionId: sessionIds.local,
+      revision: 2,
+      cursor: `epoch:${sessionIds.local}:2`,
+      active,
+      queued: [entry('plain', 'queue'), entry('ins', 'insert')],
+      scheduler: 'ready',
+      limits: { sessionQueued: 10, globalQueued: 100 },
+    };
+    act(() => publish(state));
+    await screen.findByText('current answer');
+    const list = await screen.findByRole('region', { name: '待执行消息' });
+    expect(within(list).getByText('排队中')).toBeTruthy();
+    expect(within(list).getByText('待插入')).toBeTruthy();
+    streamAgentRunMock.mockImplementation(() => Promise.resolve());
+    const input = screen.getByLabelText('发送消息');
+    const insert = screen.getByRole('button', { name: '插入当前一轮' }) as HTMLButtonElement;
+    expect(insert.disabled).toBe(true);
+    expect(insert.title).toContain('当前步骤结束后交给 Agent');
+    expect(insert.title).toContain('这一轮结束后再发');
+    fireEvent.change(input, { target: { value: 'use the other file' } });
+    expect(insert.disabled).toBe(false);
+    fireEvent.click(insert);
+    await waitFor(() => expect(streamAgentRunMock).toHaveBeenCalledTimes(1));
+    expect(streamAgentRunMock.mock.calls[0]?.[2]).toMatchObject({ delivery: 'insert' });
+    streamAgentRunMock.mockClear();
+    // ⌥Enter inserts; plain Enter keeps queueing.
+    fireEvent.change(input, { target: { value: 'second insert' } });
+    fireEvent.keyDown(input, { key: 'Enter', altKey: true });
+    await waitFor(() => expect(streamAgentRunMock).toHaveBeenCalledTimes(1));
+    expect(streamAgentRunMock.mock.calls[0]?.[2]).toMatchObject({ delivery: 'insert' });
+    streamAgentRunMock.mockClear();
+    fireEvent.change(input, { target: { value: 'queue this' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(streamAgentRunMock).toHaveBeenCalledTimes(1));
+    expect(streamAgentRunMock.mock.calls[0]?.[2]?.delivery).toBeUndefined();
   });
 
   it('preserves the next execution overlay and exact Stop target while the previous terminal history read is pending', async () => {
@@ -3804,6 +3907,7 @@ describe('Studio Agent Chat', () => {
           queued: [
             {
               ...summary,
+              delivery: 'queue',
               preview: 'copied queue text',
               provider: 'mock',
               model: 'weave-local-demo',
@@ -6418,6 +6522,7 @@ describe('explicit project file context', () => {
             queued: [
               {
                 ...summary,
+                delivery: 'queue',
                 preview: 'queued files',
                 provider: 'mock',
                 model: 'm',

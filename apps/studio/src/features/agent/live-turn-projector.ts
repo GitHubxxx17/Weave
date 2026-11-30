@@ -78,8 +78,20 @@ export function createLiveTurnProjector(
     toolCalls: 0,
     failedToolCalls: 0,
   };
-  let text = '';
-  let reasoning = '';
+  /**
+   * Assistant output is split at every message inserted into the Turn, so each
+   * inserted user message sits between the replies before and after it. The
+   * first segment keeps the Turn id; later ones match the durable row ids.
+   */
+  interface Segment {
+    readonly id: string;
+    text: string;
+    reasoning: string;
+    readonly callIds: string[];
+  }
+  const segments: Segment[] = [{ id: source.turnId, text: '', reasoning: '', callIds: [] }];
+  const insertedRows: ConversationRow[] = [];
+  const current = (): Segment => segments[segments.length - 1]!;
   /** A model summary of older history is being generated for this turn. */
   let compacting = false;
   const calls = new Map<
@@ -100,11 +112,10 @@ export function createLiveTurnProjector(
   let turnDirty = true;
   let projection: ConversationProjection | undefined;
   let tools: readonly ToolStepData[] = [];
+  let toolsBySegment: ReadonlyMap<string, readonly ToolStepData[]> = new Map();
   let toolOwnerByKey: ReadonlyMap<string, string> = new Map();
   let turnById: ReadonlyMap<string, TurnSummary> = new Map();
-  const rowIds = [user.id, source.turnId];
   const userByTurn = new Map([[source.turnId, user]]);
-  const lastReplyIdByTurn = new Map([[source.turnId, source.turnId]]);
   const retryByTurn = new Map([[source.turnId, captured]]);
   const durableOwnerByKey = new Map([
     [
@@ -115,13 +126,34 @@ export function createLiveTurnProjector(
   const append = (event: AgentRuntimeEvent): void => {
     switch (event.type) {
       case 'text-delta':
-        text += event.text;
+        current().text += event.text;
         break;
       case 'reasoning-delta':
-        reasoning += event.text;
+        current().reasoning += event.text;
+        break;
+      case 'message-inserted':
+        if (insertedRows.some((row) => row.id === event.userMessageId)) break;
+        insertedRows.push({
+          id: event.userMessageId,
+          role: 'user',
+          text: event.text,
+          reasoning: '',
+          tools: [],
+          occurredAt: new Date().toISOString(),
+          turnId: source.turnId,
+          delivery: 'insert',
+        });
+        segments.push({
+          id: `${source.turnId}:${event.userMessageId}`,
+          text: '',
+          reasoning: '',
+          callIds: [],
+        });
+        toolsDirty = true;
         break;
       case 'tool-call':
       case 'tool-executing':
+        if (!calls.has(event.toolCall.id)) current().callIds.push(event.toolCall.id);
         calls.set(event.toolCall.id, event.toolCall);
         statuses.set(event.toolCall.id, event.type === 'tool-call' ? 'called' : 'executing');
         toolsDirty = true;
@@ -192,7 +224,16 @@ export function createLiveTurnProjector(
               turnId: owner.turnId,
               toolCallId: tool.toolCallId,
             }),
-            source.turnId,
+            segments.find((segment) => segment.callIds.includes(tool.toolCallId))?.id ??
+              source.turnId,
+          ]),
+        );
+        toolsBySegment = new Map(
+          segments.map((segment) => [
+            segment.id,
+            segments.length === 1
+              ? tools
+              : tools.filter((tool) => segment.callIds.includes(tool.toolCallId)),
           ]),
         );
         toolsDirty = false;
@@ -212,31 +253,47 @@ export function createLiveTurnProjector(
         turnById = new Map([[source.turnId, turn]]);
         turnDirty = false;
       }
-      const assistant: ConversationRow = {
-        id: source.turnId,
+      const assistants: ConversationRow[] = segments.map((segment, index) => ({
+        id: segment.id,
         role: 'assistant',
-        text,
-        reasoning,
-        tools,
+        text: segment.text,
+        reasoning: segment.reasoning,
+        tools: toolsBySegment.get(segment.id) ?? [],
         occurredAt: source.createdAt,
         turnId: source.turnId,
         durableMessageIds: [],
-        ...(compacting ? { compacting: true } : {}),
-      };
+        ...(compacting && index === segments.length - 1 ? { compacting: true } : {}),
+      }));
+      const latest = assistants[assistants.length - 1]!;
+      const orderedRows: ConversationRow[] = [user];
+      assistants.forEach((assistant, index) => {
+        if (index > 0) orderedRows.push(insertedRows[index - 1]!);
+        orderedRows.push(assistant);
+      });
       projection = {
         sessionId: owner.sessionId,
-        rowIds,
-        rowsById: new Map([
-          [user.id, user],
-          [assistant.id, assistant],
-        ]),
+        rowIds: orderedRows.map((row) => row.id),
+        rowsById: new Map(orderedRows.map((row) => [row.id, row])),
         turnById,
         userByTurn,
-        lastReplyIdByTurn,
+        lastReplyIdByTurn: new Map([[source.turnId, latest.id]]),
         retryByTurn,
         toolOwnerByKey,
-        durableOwnerByKey,
-        latestAssistantId: assistant.id,
+        durableOwnerByKey: new Map([
+          ...durableOwnerByKey,
+          ...insertedRows.map(
+            (row) =>
+              [
+                durableMessageKey({
+                  sessionId: owner.sessionId,
+                  turnId: source.turnId,
+                  messageId: row.id,
+                }),
+                row.id,
+              ] as const,
+          ),
+        ]),
+        latestAssistantId: latest.id,
       };
       dirty = false;
       return projection;

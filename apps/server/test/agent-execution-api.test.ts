@@ -132,6 +132,34 @@ describe('background execution HTTP adapter', () => {
     expect(service.launch.mock.calls[0]).toHaveLength(2);
   });
 
+  it('passes an insert delivery through strictly and rejects unknown delivery values', async () => {
+    const { app, service } = await fixture();
+    const post = (body: unknown, extra: Record<string, string> = {}) =>
+      app.request('/sessions/s1/executions', {
+        method: 'POST',
+        headers: { ...headers, ...extra },
+        body: JSON.stringify(body),
+      });
+    expect((await post({ requestId: 'r', input, delivery: 'insert' })).status).toBe(202);
+    expect(service.launch).toHaveBeenCalledWith('s1', {
+      requestId: 'r',
+      input,
+      delivery: 'insert',
+    });
+    service.launch.mockClear();
+    expect((await post({ requestId: 'r', input, delivery: 'steer' })).status).toBe(400);
+    for (const extra of [
+      { Host: 'evil.test' },
+      { Origin: 'https://evil.test' },
+      { 'Sec-Fetch-Site': 'cross-site' },
+      { 'Content-Type': 'text/plain' },
+    ]) {
+      const response = await post({ requestId: 'r', input, delivery: 'insert' }, extra);
+      expect([403, 415]).toContain(response.status);
+    }
+    expect(service.launch).not.toHaveBeenCalled();
+  });
+
   it('rejects untrusted writes before reaching Runtime', async () => {
     const { app, service } = await fixture();
     for (const extra of [

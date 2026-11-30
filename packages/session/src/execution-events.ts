@@ -47,6 +47,12 @@ export const executionAcceptedPayloadSchema = z
     userMessageId: identifierSchema,
     input: agentExecutionInputSchema,
     dispatch: z.literal('queued').optional(),
+    /**
+     * `insert` asks to join the running Turn `insertTarget` at its next step
+     * boundary. If that run ends first, the message is an ordinary queued one.
+     */
+    delivery: z.literal('insert').optional(),
+    insertTarget: identifierSchema.optional(),
     runInput: agentExecutionInputSchema.optional(),
     fileContext: capturedFileContextSchema.optional(),
     workspaceContext: capturedWorkspaceContextSchema.optional(),
@@ -74,6 +80,12 @@ export const executionAcceptedPayloadSchema = z
           workspaceContextMatches(input.contexts, workspaceContext);
     return filesMatch && contextsMatch;
   }, 'File references and contexts require a matching captured batch and queued effective input')
+  .refine(
+    ({ delivery, insertTarget, dispatch, input }) =>
+      (delivery === undefined) === (insertTarget === undefined) &&
+      (delivery === undefined || (dispatch === 'queued' && (input.skills?.length ?? 0) === 0)),
+    'Inserted messages must be queued and cannot request skills',
+  )
   .refine(({ dispatch, input, runInput }) => {
     if (dispatch !== 'queued') return true;
     if (runInput === undefined || runInput.useProviderDefaults !== false) return false;
@@ -122,8 +134,19 @@ export const executionFinishedPayloadSchema = z
     status: z.enum(['completed', 'failed', 'cancelled', 'interrupted']),
     reason: z.string().optional(),
     queueRequest: executionQueueRequestSchema.optional(),
+    /** The running Turn that took this queued message at a step boundary (reason `inserted`). */
+    insertedInto: z
+      .object({ executionId: identifierSchema, turnId: identifierSchema })
+      .strict()
+      .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ insertedInto, status, reason, queueRequest }) =>
+      insertedInto === undefined ||
+      (status === 'completed' && reason === 'inserted' && queueRequest === undefined),
+    'An inserted message finishes as completed with reason inserted',
+  );
 
 export type SessionExecution = z.infer<typeof executionAcceptedPayloadSchema> & {
   readonly sessionId: string;
@@ -219,7 +242,17 @@ function projectExecutions(events: readonly SessionEvent[]) {
         (accepted.status !== 'accepted' && accepted.status !== 'queued')
       )
         throw new Error('Invalid execution completion');
-      if (accepted.status === 'queued' && event.payload.status === 'completed')
+      const insertedInto = event.payload.insertedInto;
+      if (insertedInto !== undefined) {
+        if (
+          accepted.status !== 'queued' ||
+          accepted.delivery !== 'insert' ||
+          active !== insertedInto.executionId ||
+          accepted.insertTarget !== insertedInto.executionId ||
+          executions.get(insertedInto.executionId)?.turnId !== insertedInto.turnId
+        )
+          throw new Error('Invalid inserted execution');
+      } else if (accepted.status === 'queued' && event.payload.status === 'completed')
         throw new Error('Unclaimed execution cannot complete');
       if (event.payload.queueRequest !== undefined) {
         if (
@@ -282,6 +315,8 @@ export function projectAgentExecutionQueue(events: readonly SessionEvent[]): Ses
       createdAt: execution.createdAt,
       status: execution.status,
       ...(execution.dispatch === undefined ? {} : { dispatch: execution.dispatch }),
+      ...(execution.delivery === undefined ? {} : { delivery: execution.delivery }),
+      ...(execution.insertTarget === undefined ? {} : { insertTarget: execution.insertTarget }),
       ...(execution.durableThroughSequence === undefined
         ? {}
         : { durableThroughSequence: execution.durableThroughSequence }),

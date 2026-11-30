@@ -57,7 +57,24 @@ export interface AgentRunRequest {
   /** Tools available to this run; defaults to `workspace`. */
   readonly permissionMode?: ToolPermissionMode | undefined;
   readonly signal?: AbortSignal | undefined;
+  /**
+   * Host hook called at a step boundary: the model reply and all its tool
+   * calls have finished and no model call is in flight. The host may durably
+   * add one queued user message to this Turn and report it; the Runner then
+   * builds the next model request from the updated history.
+   */
+  readonly stepBoundary?: AgentStepBoundary | undefined;
 }
+
+/** One user message a host added to the running Turn at a step boundary. */
+export interface AgentInsertedMessage {
+  readonly executionId: string;
+  readonly userMessageId: string;
+  readonly text: string;
+  readonly imageCount: number;
+}
+
+export type AgentStepBoundary = (signal: AbortSignal) => Promise<AgentInsertedMessage | undefined>;
 
 /**
  * Input contract for one provider-independent Agent Runner execution.
@@ -88,6 +105,7 @@ export const agentRunRequestSchema: z.ZodType<AgentRunRequest> = z
     files: fileReferencesSchema.optional(),
     contexts: executionContextsSchema.optional(),
     signal: z.instanceof(AbortSignal).optional(),
+    stepBoundary: z.custom<AgentStepBoundary>((value) => typeof value === 'function').optional(),
   })
   .passthrough();
 
@@ -139,6 +157,14 @@ export type AgentRuntimeEvent =
       /** Current task plan after an `update_plan` tool call. */
       readonly type: 'plan';
       readonly plan: AgentPlan;
+    }
+  | {
+      /** A queued user message joined the running Turn at a step boundary. */
+      readonly type: 'message-inserted';
+      readonly executionId: string;
+      readonly userMessageId: string;
+      readonly text: string;
+      readonly imageCount: number;
     }
   | {
       /** A model summary of older history is being generated. */
@@ -219,6 +245,13 @@ export const agentRuntimeEventSchema: z.ZodType<AgentRuntimeEvent> = z.discrimin
   z.object({
     type: z.literal('plan'),
     plan: planSchema,
+  }),
+  z.object({
+    type: z.literal('message-inserted'),
+    executionId: nonEmptyStringSchema,
+    userMessageId: nonEmptyStringSchema,
+    text: z.string(),
+    imageCount: tokenCountSchema,
   }),
   z.object({ type: z.literal('context-compacting'), trigger: compactionTriggerSchema }),
   z.object({

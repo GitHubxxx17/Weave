@@ -97,6 +97,8 @@ export function executionTurnView(snapshot: AgentExecutionSnapshot): {
       case 'plan':
         turn = { ...turn, plan: event.plan };
         break;
+      case 'message-inserted':
+        break; // The inserted user message itself is durable Session history.
       case 'context-compacting':
       case 'context-compacted':
       case 'context-compact-failed':

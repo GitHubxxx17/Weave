@@ -56,6 +56,8 @@ export interface SessionMessage {
   /** Explicit user Turn, or legacy Turn inferred when the message was created. */
   readonly turnId?: string | undefined;
   readonly fileAttachments?: readonly FileAttachmentSummary[] | undefined;
+  /** `insert`: the user message joined an already running Turn at a step boundary. */
+  readonly delivery?: 'insert' | undefined;
 }
 
 /**
@@ -200,6 +202,8 @@ export interface ProjectionState {
   messages: SessionMessage[];
   messageIds: Set<string>;
   boundUserMessageIds: Set<string>;
+  /** User message of each accepted `insert` execution, by execution id. */
+  insertions: Map<string, string>;
   turns: MutableTurn[];
   turnById: Map<string, MutableTurn>;
   compactions: SessionCompaction[];
@@ -230,6 +234,7 @@ export function createProjectionState(): ProjectionState {
     messages: [],
     messageIds: new Set<string>(),
     boundUserMessageIds: new Set<string>(),
+    insertions: new Map<string, string>(),
     turns: [],
     turnById: new Map<string, MutableTurn>(),
     compactions: [],
@@ -290,6 +295,9 @@ export function applyEvent(state: ProjectionState, event: SessionEvent): void {
     throw invalidOrder(error instanceof Error ? error.message : 'Invalid captured message binding');
   }
 
+  if (event.type === 'execution.accepted' && event.payload.delivery === 'insert') {
+    state.insertions.set(event.payload.executionId, event.payload.userMessageId);
+  }
   if (event.type === 'session.created') {
     throw invalidOrder('session.created can only appear once as the first event');
   } else if (event.type === 'session.renamed') {
@@ -321,6 +329,28 @@ export function applyEvent(state: ProjectionState, event: SessionEvent): void {
       occurredAt: event.occurredAt,
       ...(state.activeTurnId === undefined ? {} : { turnId: state.activeTurnId }),
     });
+  } else if (event.type === 'execution.finished' && event.payload.insertedInto !== undefined) {
+    const target = state.turnById.get(event.payload.insertedInto.turnId);
+    const accepted = state.insertions.get(event.payload.executionId);
+    const index = state.messages.findIndex((item) => item.messageId === accepted);
+    const message = state.messages[index];
+    if (
+      target === undefined ||
+      target.status !== 'running' ||
+      message === undefined ||
+      message.message.role !== 'user' ||
+      message.turnId !== target.turnId ||
+      state.boundUserMessageIds.has(message.messageId)
+    )
+      throw missingReference('Inserted message must be a user message of the running Turn');
+    state.boundUserMessageIds.add(message.messageId);
+    state.messages[index] = {
+      ...message,
+      delivery: 'insert',
+      ...(fileBinding === undefined || fileBinding.summaries.length === 0
+        ? {}
+        : { fileAttachments: fileBinding.summaries }),
+    };
   } else if (event.type === 'context.compacted') {
     if (state.archivedAt !== undefined) {
       throw invalidOrder('An archived Session cannot be compacted');
