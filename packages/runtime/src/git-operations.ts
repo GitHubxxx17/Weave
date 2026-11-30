@@ -602,7 +602,18 @@ export async function commitGit(
   const paths = input.paths === undefined ? [] : normalizeGitPaths(input.paths);
   await assertGitRepository(options);
 
-  await runChecked(options, ['add', '-A', '--', ...(paths.length === 0 ? ['.'] : paths)]);
+  if (paths.length === 0) {
+    await runChecked(options, ['add', '-A', '--', '.']);
+  } else {
+    // A path whose only change is already staged (for example `git rm`) no
+    // longer exists in the work tree, so `git add` would reject it as an
+    // unknown pathspec. Stage only the paths that still differ in the work tree.
+    const pending = await readGitStatus(options, paths);
+    const toStage = pending.entries.filter((entry) => entry.workTree !== '.').map((e) => e.path);
+    if (toStage.length > 0) {
+      await runChecked(options, ['add', '-A', '--', ...toStage]);
+    }
+  }
   const staged = await runGit(options, [
     'diff',
     '--cached',
