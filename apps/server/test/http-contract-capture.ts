@@ -41,6 +41,31 @@ function withStableDurations(value: unknown): unknown {
   );
 }
 
+/**
+ * A forked Session copies its source's executions with their original time (#197), so the
+ * source and the copy share `createdAt` and the history API orders them by random event id.
+ * Put each such adjacent pair in a fixed order (source title first) so the fixture is stable.
+ */
+function withStableForkCopies(value: unknown): unknown {
+  const page = value as {
+    items?: { executionId: string; createdAt: string; sessionTitle: string }[];
+  };
+  if (!Array.isArray(page.items)) return value;
+  const items = [...page.items];
+  for (let index = 0; index + 1 < items.length; index++) {
+    const [a, b] = [items[index]!, items[index + 1]!];
+    if (
+      a.executionId === b.executionId &&
+      a.createdAt === b.createdAt &&
+      a.sessionTitle > b.sessionTitle
+    ) {
+      items[index] = b;
+      items[index + 1] = a;
+    }
+  }
+  return { ...page, items };
+}
+
 function parseFrame(text: string): ContractFrame {
   let id: string | undefined;
   let event = 'message';
@@ -421,9 +446,11 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
         empty: await getJson('/search/sessions?q=no-such-text-anywhere'),
       },
       history: {
-        page: withStableDurations(await getJson('/executions')),
+        page: withStableDurations(withStableForkCopies(await getJson('/executions'))),
         filtered: withStableDurations(
-          await getJson(`/executions?projectId=${project.id}&status=queued&limit=5`),
+          withStableForkCopies(
+            await getJson(`/executions?projectId=${project.id}&status=queued&limit=5`),
+          ),
         ),
       },
       fork,
