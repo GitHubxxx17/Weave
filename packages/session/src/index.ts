@@ -47,7 +47,10 @@ export {
 export type { SqliteSessionEventStoreOptions } from './sqlite-store.js';
 
 export { projectSession, SessionProjectionError, sumTokenUsage } from './projection.js';
+export { compactionTriggerSchema } from './context-compaction-events.js';
+export type { CompactionTrigger } from './context-compaction-events.js';
 export type {
+  SessionCompaction,
   SessionMessage,
   SessionProjection,
   SessionProjectionErrorCode,

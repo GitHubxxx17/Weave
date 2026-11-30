@@ -18,7 +18,11 @@ import {
   type ToolCall,
   type UserMessage,
 } from '@weave/protocol';
-import type { SessionEventStore } from '@weave/session';
+import {
+  compactionTriggerSchema,
+  type CompactionTrigger,
+  type SessionEventStore,
+} from '@weave/session';
 import { z } from 'zod';
 import type { AgentToolAuthority } from './agent-tool-authority.js';
 import {
@@ -135,7 +139,36 @@ export type AgentRuntimeEvent =
       /** Current task plan after an `update_plan` tool call. */
       readonly type: 'plan';
       readonly plan: AgentPlan;
+    }
+  | {
+      /** A model summary of older history is being generated. */
+      readonly type: 'context-compacting';
+      readonly trigger: CompactionTrigger;
+    }
+  | {
+      /** The summary was recorded; later model requests send it instead of the history. */
+      readonly type: 'context-compacted';
+      readonly compaction: AgentCompactionNotice;
+    }
+  | {
+      /** The summary failed; the run continues with deterministic compression only. */
+      readonly type: 'context-compact-failed';
+      readonly trigger: CompactionTrigger;
+      readonly reason: string;
     };
+
+/** What the `context-compacted` runtime event reports; the summary text stays in the Session. */
+export interface AgentCompactionNotice {
+  readonly compactionId: string;
+  readonly trigger: CompactionTrigger;
+  readonly coveredThroughMessageId: string;
+  readonly coveredThroughSequence: number;
+  readonly provider: string;
+  readonly model: string;
+  readonly tokensBefore: number;
+  readonly tokensAfter: number;
+  readonly usage?: AgentTokenUsage | undefined;
+}
 
 /** Token usage carried by the `usage` runtime event. */
 export type AgentTokenUsage = { readonly [Field in keyof TokenUsage]?: number | undefined };
@@ -186,6 +219,26 @@ export const agentRuntimeEventSchema: z.ZodType<AgentRuntimeEvent> = z.discrimin
   z.object({
     type: z.literal('plan'),
     plan: planSchema,
+  }),
+  z.object({ type: z.literal('context-compacting'), trigger: compactionTriggerSchema }),
+  z.object({
+    type: z.literal('context-compacted'),
+    compaction: z.object({
+      compactionId: nonEmptyStringSchema,
+      trigger: compactionTriggerSchema,
+      coveredThroughMessageId: nonEmptyStringSchema,
+      coveredThroughSequence: tokenCountSchema,
+      provider: nonEmptyStringSchema,
+      model: nonEmptyStringSchema,
+      tokensBefore: tokenCountSchema,
+      tokensAfter: tokenCountSchema,
+      usage: agentTokenUsageSchema.optional(),
+    }),
+  }),
+  z.object({
+    type: z.literal('context-compact-failed'),
+    trigger: compactionTriggerSchema,
+    reason: nonEmptyStringSchema,
   }),
 ]);
 
@@ -314,4 +367,14 @@ export interface AgentContextOptions {
   readonly marginRatio?: number | undefined;
   /** A single tool result above this many tokens is head/tail truncated. */
   readonly maxToolResultTokens?: number | undefined;
+  /** Model-summary compaction before requests; defaults to on. */
+  readonly autoCompact?: boolean | undefined;
+  /** Share of the usable window above which a summary is made; defaults to 0.85. */
+  readonly compactThresholdRatio?: number | undefined;
+  /** Earlier user turns kept verbatim besides the current one; defaults to 2. */
+  readonly keepRecentTurns?: number | undefined;
+  /** Summary size as a share of the window; defaults to 0.1. */
+  readonly summaryWindowRatio?: number | undefined;
+  /** Upper bound for the summary size in tokens; defaults to 4000. */
+  readonly summaryMaxTokens?: number | undefined;
 }

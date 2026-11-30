@@ -177,10 +177,32 @@ export const turnSummarySchema = z.object({
   failedToolCalls: z.number().int().nonnegative().default(0),
 });
 
+/**
+ * One model summary that stands in for earlier history. The covered messages
+ * stay in the Session; the divider appears before the first message after
+ * `coveredThroughSequence`.
+ */
+export const sessionCompactionSchema = z.object({
+  compactionId: nonEmptyStringSchema,
+  sequence: z.number().int().positive(),
+  occurredAt: z.string().datetime(),
+  trigger: z.enum(['auto', 'overflow', 'manual']),
+  turnId: nonEmptyStringSchema.optional(),
+  summary: z.string(),
+  coveredThroughMessageId: nonEmptyStringSchema,
+  coveredThroughSequence: z.number().int().positive(),
+  provider: nonEmptyStringSchema,
+  model: nonEmptyStringSchema,
+  tokensBefore: tokenCountSchema,
+  tokensAfter: tokenCountSchema,
+  usage: turnUsageSchema.optional(),
+});
+
 /** A complete Session returned by `GET /sessions/:sessionId`. */
 export const sessionDetailSchema = sessionSummarySchema.extend({
   messages: z.array(messageSchema),
   turns: z.array(turnSummarySchema).default([]),
+  compactions: z.array(sessionCompactionSchema).default([]),
   taskOrigin: z
     .strictObject({
       taskId: z.uuid(),
@@ -193,6 +215,7 @@ export const sessionDetailSchema = sessionSummarySchema.extend({
 
 export type TurnUsage = z.infer<typeof turnUsageSchema>;
 export type TurnSummary = z.infer<typeof turnSummarySchema>;
+export type SessionCompaction = z.infer<typeof sessionCompactionSchema>;
 export type ContextCategories = z.infer<typeof contextCategoriesSchema>;
 export type ContextBreakdown = z.infer<typeof contextBreakdownSchema>;
 export type PlanItem = z.infer<typeof planItemSchema>;

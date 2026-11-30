@@ -36,6 +36,13 @@ This is a heuristic estimate, not a provider tokenizer guarantee. The revised
 [context contract](../superpowers/specs/2026-11-18-agent-context-management-design.md)
 defines the accounting and minimum-candidate behavior.
 
+When that estimate passes 85% of the usable window, or the provider reports
+`context-overflow`, Runner first replaces older history with a model summary
+made by the Session's own model, appended as a `context.compacted` fact. Covered
+events stay in the log and `recall` still reads them; a failed summary falls back
+to the deterministic path. See the
+[model summary design](../superpowers/specs/2026-11-30-context-model-summary-design.md).
+
 Weave-maintained Skills ship as self-contained schema-2 instruction data. Server
 assigns official discovery attribution only to code-owned exact GitHub source and
 full manifest identities; operator index metadata grants no maintainership or
