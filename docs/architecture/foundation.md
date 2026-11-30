@@ -840,6 +840,13 @@ consistent with every other Runtime tool. The design is in
   panel can reuse them. Design:
   `docs/superpowers/specs/2026-11-30-agent-git-tools-design.md`.
 
+Studio's optional Git panel (`apps/studio/src/features/git`) reads and writes
+through `GET /projects/:id/git/status`, `POST /projects/:id/git/commit` and
+`POST /projects/:id/git/branches`. The routes call the same Runtime Git
+operations; the write routes accept loopback peers only (`git-local-only`) and
+sit behind the global local request guard. Design:
+`docs/superpowers/specs/2026-11-30-studio-git-panel-design.md`.
+
 `ToolApprovalRequirement.summarize(input, context)` may be asynchronous and
 receives the execution context, so protected tools can validate their input and
 build the summary from the filesystem before the Approval exists; an error
