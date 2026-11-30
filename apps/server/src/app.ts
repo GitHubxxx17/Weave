@@ -5,6 +5,10 @@ import {
 } from './agent-execution-api.js';
 import { registerAgentTaskRoutes, type AgentTaskAppOptions } from './agent-task-api.js';
 import {
+  registerExecutionHistoryRoutes,
+  type ExecutionHistoryAppOptions,
+} from './execution-history-api.js';
+import {
   registerPanelGuards,
   registerPanelRoutes,
   type PanelAppOptions,
@@ -56,6 +60,7 @@ export interface AppOptions
     ApprovalAppOptions,
     AgentExecutionAppOptions,
     AgentTaskAppOptions,
+    ExecutionHistoryAppOptions,
     SessionAppOptions,
     WorkspaceAppOptions,
     FileAppOptions,
@@ -158,6 +163,7 @@ export function createApp(runtime: Runtime, options?: AppOptions): Hono {
   registerSessionRoutes(app, options ?? {});
   registerAgentExecutionRoutes(app, options ?? {});
   registerAgentTaskRoutes(app, options ?? {});
+  registerExecutionHistoryRoutes(app, options ?? {});
   registerSkillRoutes(app, options ?? {});
   registerProviderRoutes(app, options ?? {});
   registerStorageRoutes(app, options ?? {});

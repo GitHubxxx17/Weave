@@ -20,6 +20,7 @@ export interface TurnObserver {
  */
 export function observeTurns(store: SessionEventStore, observer: TurnObserver): SessionEventStore {
   return {
+    ...(store.executionHistory === undefined ? {} : { executionHistory: store.executionHistory }),
     async append(sessionId, events) {
       const stored = await store.append(sessionId, events);
       for (const event of events) {

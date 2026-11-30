@@ -41,6 +41,20 @@ export type { SessionEventStore, SessionStoreErrorCode } from './store.js';
 export { createInMemorySessionEventStore } from './memory-store.js';
 
 export {
+  boundCodePoints,
+  executionAcceptanceCursorSchema,
+  maxExecutionAcceptancePage,
+} from './execution-history.js';
+export type {
+  ExecutionAcceptance,
+  ExecutionAcceptanceCursor,
+  ExecutionAcceptanceQuery,
+  ExecutionFinishedFact,
+  ExecutionLifecycleFacts,
+  SessionExecutionHistoryReader,
+} from './execution-history.js';
+
+export {
   createSqliteSessionEventStore,
   sqliteSessionEventStoreOptionsSchema,
 } from './sqlite-store.js';

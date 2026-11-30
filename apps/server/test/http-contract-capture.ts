@@ -19,6 +19,19 @@ export interface HttpContractFixtures {
   readonly queue: Record<string, unknown>;
   readonly approvals: Record<string, unknown>;
   readonly tasks: Record<string, unknown>;
+  readonly history: Record<string, unknown>;
+}
+
+/** Durations vary with the wall clock; the contract only needs a stable number. */
+function withStableDurations(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withStableDurations);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, child]) => [
+      key,
+      key === 'durationMs' && typeof child === 'number' ? 1000 : withStableDurations(child),
+    ]),
+  );
 }
 
 function parseFrame(text: string): ContractFrame {
@@ -300,6 +313,9 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
     // Queue promotion is asynchronous: wait until the next entry is running so
     // the Session summary below does not depend on how fast the host promotes it.
     await poll(() => gates.length === 2);
+    await poll(async () =>
+      (await store.read(second.id)).some((event) => event.type === 'execution.finished'),
+    );
 
     const taskId = (tasks as { tasks: { taskId: string }[] }).tasks[0]!.taskId;
     const frames = (texts: readonly string[]) => texts.map(parseFrame);
@@ -320,6 +336,12 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
         queue: { snapshot: queue, frames: frames(queueFrames) },
         approvals: { list: await getJson('/approvals'), frames: frames(approvalFrames) },
         tasks: { tree: tasks, task: await getJson(`/sessions/${parent.id}/tasks/${taskId}`) },
+        history: {
+          page: withStableDurations(await getJson('/executions')),
+          filtered: withStableDurations(
+            await getJson(`/executions?projectId=${project.id}&status=queued&limit=5`),
+          ),
+        },
       },
       directory,
     );

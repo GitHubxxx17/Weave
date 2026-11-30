@@ -29,7 +29,12 @@ import { mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { serve, type ServerType } from '@hono/node-server';
 import { ExplicitLocalAuthorityError } from '@weave/plugin-host';
-import { createSqliteSessionEventStore, type SessionEventStore } from '@weave/session';
+import {
+  createSessionProjectionCache,
+  createSqliteSessionEventStore,
+  type SessionEventStore,
+} from '@weave/session';
+import { createExecutionHistoryService } from './execution-history.js';
 import type { WeavePlugin } from '@weave/plugin';
 import { createSqliteProjectStore, type ProjectStore } from '@weave/workspace';
 import { z } from 'zod';
@@ -331,9 +336,11 @@ export async function startServer(
       ...(options.embeddingFetch ? { embeddingFetch: options.embeddingFetch } : {}),
       ...(options.retrievalIndexFactory ? { indexFactory: options.retrievalIndexFactory } : {}),
     });
+    const projectionCache = createSessionProjectionCache(sessionStore);
     const sessionService = createSessionService({
       projectStore: projects,
       sessionStore,
+      projectionCache,
       withMemoryMembershipMutation: memory.scopes.withMemoryMembershipMutation,
       withSessionIdle: (sessionId, operation) =>
         agentTaskService === undefined
@@ -522,6 +529,11 @@ export async function startServer(
         skillsDirectory: resolveSkillsDirectory({ ...options, databaseFile }),
       }),
       sessionService,
+      executionHistoryService: createExecutionHistoryService({
+        projectStore: projects,
+        sessionStore,
+        projectionCache,
+      }),
       memoryService: memory.service,
       retrievalService: retrieval.service,
       retrievalEmbedding: retrieval.embedding,
