@@ -205,6 +205,13 @@ describe('custom Agents end to end', () => {
         expect(result?.type === 'tool-result.created' && result.payload.status).toBe('failed');
         expect(await readdir(workspace)).toEqual([]);
 
+        const tools = (await (await fetch(`${base}/agents/tools`)).json()) as {
+          tools: { name: string; readOnly: boolean }[];
+        };
+        expect(tools.tools).toContainEqual(
+          expect.objectContaining({ name: 'read_file', readOnly: true }),
+        );
+        expect(tools.tools.map((tool) => tool.name)).toContain('agent_spawn');
         const listed = (await (await fetch(`${base}/agents`)).json()) as {
           agents: { id: string; digest: string }[];
         };

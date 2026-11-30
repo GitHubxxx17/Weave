@@ -13,6 +13,14 @@ export interface AgentAppOptions {
   readonly agentStore?: AgentStore | undefined;
   readonly agentCatalog?: AgentCatalog | undefined;
   readonly projectStore?: ProjectStore | undefined;
+  /** Tools of the current Generation, offered as whitelist choices in Settings. */
+  readonly agentTools?:
+    | (() => readonly {
+        readonly name: string;
+        readonly description: string;
+        readonly readOnly: boolean;
+      }[])
+    | undefined;
   /** Test seam: resolves the peer address of a request. Defaults to the Node connection info. */
   readonly agentRemoteAddress?: ((context: Context) => string | undefined) | undefined;
 }
@@ -89,6 +97,17 @@ export function registerAgentRoutes(app: Hono, options: AgentAppOptions): void {
     } catch (error) {
       return mapError(context, error);
     }
+  });
+
+  app.get('/agents/tools', (context) => {
+    context.header('Cache-Control', 'no-store');
+    if (options.agentTools === undefined)
+      return jsonError(context, 503, 'agent-unavailable', 'Agent 服务不可用');
+    const tools = options
+      .agentTools()
+      .map(({ name, description, readOnly }) => ({ name, description, readOnly }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return context.json({ tools });
   });
 
   app.post('/settings/agents', async (context) => {

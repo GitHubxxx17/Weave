@@ -622,6 +622,14 @@ export async function startServer(
     const appOptions = {
       agentStore,
       agentCatalog,
+      agentTools: () =>
+        (runtime.serverHost.controller()?.current().resources.toolRegistry.list() ?? []).map(
+          (tool) => ({
+            name: tool.name,
+            description: tool.description,
+            readOnly: tool.readOnly === true,
+          }),
+        ),
       approvalBrokerService,
       panelService,
       agentExecutionService,

@@ -110,6 +110,7 @@ import { TaskDisclosure } from './task-disclosure.js';
 import { SettingsSidebar } from './settings-sidebar.js';
 import type { SettingsCategoryId } from './settings-categories.js';
 import { PermissionSettingsView } from './permission-settings-view.js';
+import { AgentSettingsView } from '../features/agents/agent-settings-view.js';
 import { StorageSettingsView } from './storage-settings-view.js';
 import { HookSettingsView } from './hook-settings-view.js';
 import { AppearanceSettingsView } from './appearance-settings-view.js';
@@ -1272,6 +1273,12 @@ function StudioApp(): ReactElement {
                 sessionHasWork={sessionHasWork}
                 restoreSession={restoreSession}
                 setSessionToDelete={setSessionToDelete}
+              />
+            ) : activeView === 'settings' && settingsCategory === 'agents' ? (
+              <AgentSettingsView
+                projectId={activeProjectId}
+                providers={providerSettings.providers}
+                onChanged={sessionAgent.reload}
               />
             ) : activeView === 'settings' && settingsCategory === 'permissions' ? (
               <PermissionSettingsView />

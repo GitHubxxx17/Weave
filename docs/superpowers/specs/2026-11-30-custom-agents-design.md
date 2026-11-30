@@ -27,9 +27,11 @@
 - **最小写接口放在 PR A，PR B 只做设置页。** 运行时的测试需要能创建用户级 Agent，所以 `POST/PUT/DELETE /settings/agents` 随 PR A 一起交付；PR B 在其上增加设置页界面。
 - **项目级文件格式不引入 YAML 依赖。** 前置块只接受 `name`、`display-name`、`description`、`tools`、`provider`、`model`、`reasoning-effort` 七个键；未知键、重复键或名称与文件名不一致都会让该文件被拒绝并出现在 `GET /agents` 的 `invalid` 列表里，避免拼错 `tools` 后静默变成"全部工具"。`tools` 可写成 `a, b`、`[a, b]` 或 `- a` 列表；空表示不允许任何工具。
 
+- **设置页需要"当前可用工具"清单（PR B）**：现有接口没有列出工具的路由，新增只读 `GET /agents/tools`，返回当前 Generation 工具注册表的 `{ name, description, readOnly }`（按名称排序）。白名单多选从中列出；不在清单里的名字或前缀（如 `mcp_*`）用文本框补充。编辑器放在页面内，不另开对话框；删除需要二次点击确认。用户级可编辑；项目级只读，显示文件路径与"覆盖同名用户 Agent"提示；无效文件单独列出原因。
+
 ## 契约变化
 
-- HTTP：`GET /agents?projectId=`、`POST /settings/agents`、`PUT /settings/agents/:id`、`DELETE /settings/agents/:id`、`PUT /sessions/:id/agent`；`GET /sessions/:id` 增加可选 `agentId`。
+- HTTP：`GET /agents?projectId=`、`GET /agents/tools`（PR B）、`POST /settings/agents`、`PUT /settings/agents/:id`、`DELETE /settings/agents/:id`、`PUT /sessions/:id/agent`；`GET /sessions/:id` 增加可选 `agentId`。
 - 会话事件：新增核心事件 `agent.selected`。`turn.started.request`、`execution.accepted.input`、`agent.task.accepted.settings` 增加可选 `agent`。
 - 工具：`agent_spawn` 增加可选参数 `agent`（Agent id）；找不到时返回 `agent-task-agent-unavailable` 错误结果。
 - Runtime：`AgentRunRequest.agent`、`AgentInstructionsContext.agent`、`createAgentToolAuthority({ allowTool })`、`deriveAgentToolAuthority({ agent, allowTool })`、`AgentTaskServiceOptions.resolveAgent`。

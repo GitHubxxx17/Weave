@@ -1,10 +1,11 @@
-import { Bot, FolderOpen, Search, Settings, ShieldCheck, Webhook } from 'lucide-react';
+import { Bot, FolderOpen, Search, Settings, ShieldCheck, UserCog, Webhook } from 'lucide-react';
 import { useState, type ReactElement } from 'react';
 
 import { filterSettingsCategories, type SettingsCategoryId } from './settings-categories.js';
 
 const categoryIcons = {
   providers: Bot,
+  agents: UserCog,
   permissions: ShieldCheck,
   hooks: Webhook,
   storage: FolderOpen,
