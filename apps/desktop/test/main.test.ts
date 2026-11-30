@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
     readonly isDestroyed = vi.fn(() => false);
     readonly setBackgroundColor = vi.fn();
     readonly loadURL = vi.fn(async () => undefined);
+    readonly maximize = vi.fn();
 
     constructor(readonly options: unknown) {
       FakeBrowserWindow.instances.push(this);
@@ -53,6 +54,10 @@ const mocks = vi.hoisted(() => {
       on: vi.fn(),
     },
     shell: { openPath: vi.fn() },
+    screen: {
+      getAllDisplays: vi.fn(() => [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }]),
+      getPrimaryDisplay: vi.fn(() => ({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } })),
+    },
     FakeBrowserWindow,
     startServer: vi.fn(),
     readDesktopState: vi.fn(async () => ({ version: 1 })),
@@ -70,6 +75,7 @@ vi.mock('electron', () => ({
   ipcMain: mocks.ipcMain,
   nativeTheme: mocks.nativeTheme,
   safeStorage: mocks.safeStorage,
+  screen: mocks.screen,
   shell: mocks.shell,
 }));
 
@@ -246,6 +252,31 @@ describe('desktop main process', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it('opens a centered 1280x820 window with a 960x640 minimum on first launch', () => {
+    createMainWindow(config, 'http://127.0.0.1:46321', 'native');
+    const instance = mocks.FakeBrowserWindow.instances[0];
+
+    expect(instance?.options).toMatchObject({
+      width: 1280,
+      height: 820,
+      minWidth: 960,
+      minHeight: 640,
+      center: true,
+    });
+    expect(instance?.maximize).not.toHaveBeenCalled();
+  });
+
+  it('restores a saved position, size and maximized flag', () => {
+    createMainWindow(config, 'http://127.0.0.1:46321', 'native', {
+      windowState: { x: 100, y: 80, width: 1400, height: 900, maximized: true },
+    });
+    const instance = mocks.FakeBrowserWindow.instances[0];
+
+    expect(instance?.options).toMatchObject({ x: 100, y: 80, width: 1400, height: 900 });
+    expect(instance?.options).not.toHaveProperty('center');
+    expect(instance?.maximize).toHaveBeenCalledTimes(1);
   });
 
   it('creates a hardened BrowserWindow and blocks external navigation', () => {
