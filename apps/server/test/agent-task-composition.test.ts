@@ -284,6 +284,14 @@ it.each([
         rootSessionId: 'root',
         parentSessionId: 'root',
       });
+      const listed = await createSessionService({
+        projectStore: projects,
+        sessionStore: store,
+      }).listProjectSessions(project.id);
+      expect(
+        listed.sessions.find((entry) => entry.id === accepted.payload.childSessionId)?.taskOrigin,
+      ).toEqual(detail.taskOrigin);
+      expect(listed.sessions.find((entry) => entry.id === 'root')?.taskOrigin).toBeUndefined();
       expect(
         (await projects.listSessionRefs(project.id)).some(
           (ref) => ref.sessionId === accepted.payload.childSessionId,

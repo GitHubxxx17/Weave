@@ -60,6 +60,15 @@ const sessionSummarySchema = z.object({
   deletedAt: z.string().datetime().optional(),
   lastSequence: z.number().int().nonnegative(),
   lastMessage: messageSchema.optional(),
+  /** Present on a Session dispatched by an Agent task; root Sessions omit it. */
+  taskOrigin: z
+    .strictObject({
+      taskId: z.uuid(),
+      rootSessionId: nonEmptyStringSchema,
+      parentSessionId: nonEmptyStringSchema,
+    })
+    .refine((origin) => origin.rootSessionId === origin.parentSessionId)
+    .optional(),
 });
 
 const projectSchemaBase = z.object({
@@ -205,14 +214,6 @@ export const sessionDetailSchema = sessionSummarySchema.extend({
   messages: z.array(messageSchema),
   turns: z.array(turnSummarySchema).default([]),
   compactions: z.array(sessionCompactionSchema).default([]),
-  taskOrigin: z
-    .strictObject({
-      taskId: z.uuid(),
-      rootSessionId: nonEmptyStringSchema,
-      parentSessionId: nonEmptyStringSchema,
-    })
-    .refine((origin) => origin.rootSessionId === origin.parentSessionId)
-    .optional(),
   /** Set on a Session created by editing a message of another Session. */
   forkedFrom: z
     .strictObject({ sessionId: nonEmptyStringSchema, turnId: nonEmptyStringSchema })

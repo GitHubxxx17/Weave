@@ -71,6 +71,12 @@ import {
   workspaceErrorMessage,
 } from './app-helpers.js';
 import {
+  isRootSession,
+  pickStartupSession,
+  readLastSession,
+  writeLastSession,
+} from './last-session.js';
+import {
   type AgentSubmissionSnapshot,
   type OpenMenu,
   type PendingImage,
@@ -321,6 +327,12 @@ function StudioApp(): ReactElement {
   ) {
     lastVerifiedTaskRoot.current = undefined;
   }
+  // The sidebar highlights the root Session while one of its task Sessions is open.
+  const activeRootSessionId = activeSession?.taskOrigin?.rootSessionId ?? activeSessionId;
+  useEffect(() => {
+    if (isLoadingWorkspace || activeProjectId === '' || activeSessionId === '') return;
+    writeLastSession({ projectId: activeProjectId, sessionId: activeRootSessionId });
+  }, [isLoadingWorkspace, activeProjectId, activeSessionId, activeRootSessionId]);
   const taskState = useAgentTasks(
     activeView === 'studio' ? (lastVerifiedTaskRoot.current?.root ?? '') : '',
   );
@@ -688,6 +700,7 @@ function StudioApp(): ReactElement {
       sessions: project.sessions.filter(
         (session) =>
           session.archivedAt === null &&
+          isRootSession(session) &&
           (normalizedSearchQuery === '' ||
             session.title.toLocaleLowerCase().includes(normalizedSearchQuery)),
       ),
@@ -696,7 +709,9 @@ function StudioApp(): ReactElement {
   const archivedProjects = projects
     .map((project) => ({
       ...project,
-      sessions: project.sessions.filter((session) => session.archivedAt !== null),
+      sessions: project.sessions.filter(
+        (session) => session.archivedAt !== null && isRootSession(session),
+      ),
     }))
     .filter((project) => project.sessions.length > 0);
 
@@ -736,14 +751,15 @@ function StudioApp(): ReactElement {
         );
         setExpandedProjectIds(loadedProjects.map((project) => project.id));
 
-        const firstProject = loadedProjects[0];
-        const firstSession = firstProject?.sessions.find((session) => session.archivedAt === null);
-        if (firstProject === undefined || firstSession === undefined) {
+        const startup = pickStartupSession(loadedProjects, readLastSession());
+        if (startup === undefined) {
           activeSessionIdRef.current = '';
-          setActiveProjectId(firstProject?.id ?? '');
+          setActiveProjectId(loadedProjects[0]?.id ?? '');
           setActiveSessionId('');
           return;
         }
+        const firstProject = startup.project;
+        const firstSession = startup.session;
 
         activeSessionIdRef.current = firstSession.id;
         setActiveProjectId(firstProject.id);
@@ -1038,7 +1054,7 @@ function StudioApp(): ReactElement {
           visibleProjects={visibleProjects}
           activeProject={activeProject}
           activeProjectId={activeProjectId}
-          activeSessionId={activeSessionId}
+          activeSessionId={activeRootSessionId}
           expandedProjectIds={expandedProjectIds}
           normalizedSearchQuery={normalizedSearchQuery}
           isSearchOpen={isSearchOpen}
