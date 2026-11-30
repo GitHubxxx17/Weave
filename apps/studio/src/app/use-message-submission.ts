@@ -545,6 +545,8 @@ export function useMessageSubmission({
             '无法读取项目目录或 Git 变更，请确认项目文件夹后重新发送。草稿已保留。',
           'execution-context-capture-failed':
             '无法读取所选上下文，请重试，或移除后重新发送。草稿已保留。',
+          'execution-context-mcp-unavailable':
+            'MCP 资源不可用：服务未信任或未连接，或资源已不在服务列表中。请移除该资源后重新发送。草稿已保留。',
         };
         setNotice(
           messages[error.code] ??

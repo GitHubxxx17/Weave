@@ -58,7 +58,9 @@ export {
 export type { FileReference, FileAttachmentSummary } from './file-context.js';
 
 export {
+  executionContextKey,
   executionContextLimits,
+  mcpResourceUriSchema,
   executionContextSchema,
   executionContextsSchema,
   executionContextSummarySchema,

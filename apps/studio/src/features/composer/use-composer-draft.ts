@@ -1,5 +1,7 @@
 import {
+  executionContextKey,
   executionContextsSchema,
+  maxMcpResourcesPerMessage,
   type ExecutionContext,
   type ExecutionContextKind,
 } from '../file-context/execution-context-types.js';
@@ -231,21 +233,41 @@ export function useComposerDraft(options: {
     [update],
   );
   const addContext = useCallback(
-    (owner: ComposerOwner, kind: ExecutionContextKind): 'added' | 'duplicate' | 'stale' => {
+    (
+      owner: ComposerOwner,
+      context: ExecutionContext | ExecutionContextKind,
+    ): 'added' | 'duplicate' | 'full' | 'stale' => {
       const s = state.current;
       if (!sameComposerOwner(s.owner, owner)) return 'stale';
+      const next: ExecutionContext =
+        typeof context === 'string' ? ({ kind: context } as ExecutionContext) : context;
       const draft = s.buckets.get(draftKey(s.owner)) ?? emptyDraft();
-      if (draft.contexts.some((entry) => entry.kind === kind)) return 'duplicate';
-      update((d) => ({ ...d, contexts: [...d.contexts, { kind }] }));
+      if (draft.contexts.some((entry) => executionContextKey(entry) === executionContextKey(next)))
+        return 'duplicate';
+      if (
+        next.kind === 'mcp-resource' &&
+        draft.contexts.filter((entry) => entry.kind === 'mcp-resource').length >=
+          maxMcpResourcesPerMessage
+      )
+        return 'full';
+      update((d) => ({ ...d, contexts: [...d.contexts, next] }));
       return 'added';
     },
     [update],
   );
   const removeContext = useCallback(
-    (kind: ExecutionContextKind): void => {
+    (key: string): void => {
       const s = state.current;
-      if (!s.buckets.get(draftKey(s.owner))?.contexts.some((entry) => entry.kind === kind)) return;
-      update((d) => ({ ...d, contexts: d.contexts.filter((entry) => entry.kind !== kind) }));
+      if (
+        !s.buckets
+          .get(draftKey(s.owner))
+          ?.contexts.some((entry) => executionContextKey(entry) === key)
+      )
+        return;
+      update((d) => ({
+        ...d,
+        contexts: d.contexts.filter((entry) => executionContextKey(entry) !== key),
+      }));
     },
     [update],
   );

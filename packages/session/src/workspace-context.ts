@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import {
+  executionContextKey,
   executionContextLimits,
+  mcpResourceUriSchema,
   type ExecutionContext,
   type ExecutionContextSummary,
 } from '@weave/protocol';
@@ -51,9 +53,35 @@ const projectTreeSnapshotSchema = z
     'Project tree snapshot must preserve exact UTF-8 bytes within the size limit',
   );
 
+/**
+ * An MCP resource read once when the message was accepted. Binary payloads are
+ * kept as a metadata note only (`contentKind: 'metadata'`).
+ */
+const mcpResourceSnapshotSchema = z
+  .object({
+    kind: z.literal('mcp-resource'),
+    serverId: z
+      .string()
+      .max(24)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    serverLabel: z.string().min(1).max(80),
+    uri: mcpResourceUriSchema,
+    name: z.string().max(256).optional(),
+    mimeType: z.string().max(128).optional(),
+    contentKind: z.enum(['text', 'metadata']),
+    ...snapshotFields,
+  })
+  .strict()
+  .refine(
+    (snapshot) =>
+      snapshot.byteLength <= executionContextLimits.mcpResourceBytes && exactText(snapshot),
+    'MCP resource snapshot must preserve exact UTF-8 bytes within the size limit',
+  );
+
 const contextSnapshotSchema = z.discriminatedUnion('kind', [
   gitChangesSnapshotSchema,
   projectTreeSnapshotSchema,
+  mcpResourceSnapshotSchema,
 ]);
 export type CapturedContextSnapshot = z.infer<typeof contextSnapshotSchema>;
 
@@ -62,33 +90,49 @@ export const capturedWorkspaceContextSchema = z
   .object({
     version: z.literal(1),
     projectId: z.string().min(1).max(240),
-    snapshots: z.array(contextSnapshotSchema).min(1).max(2).readonly(),
+    snapshots: z
+      .array(contextSnapshotSchema)
+      .min(1)
+      .max(2 + executionContextLimits.mcpResourcesPerMessage)
+      .readonly(),
   })
   .strict()
   .refine(
-    ({ snapshots }) => new Set(snapshots.map(({ kind }) => kind)).size === snapshots.length,
-    'Captured workspace context must have unique kinds',
+    ({ snapshots }) => new Set(snapshots.map(snapshotKey)).size === snapshots.length,
+    'Captured workspace context must be unique',
   );
 export type CapturedWorkspaceContext = z.infer<typeof capturedWorkspaceContextSchema>;
 
-/** Whether the captured kinds are exactly the requested kinds, in order. */
+function snapshotKey(snapshot: CapturedContextSnapshot): string {
+  return executionContextKey(
+    snapshot.kind === 'mcp-resource'
+      ? { kind: 'mcp-resource', serverId: snapshot.serverId, uri: snapshot.uri }
+      : { kind: snapshot.kind },
+  );
+}
+
+/** Whether the captured contexts are exactly the requested contexts, in order. */
 export function workspaceContextMatches(
   requested: readonly ExecutionContext[],
   captured: CapturedWorkspaceContext,
 ): boolean {
   return (
     requested.length === captured.snapshots.length &&
-    requested.every(({ kind }, index) => kind === captured.snapshots[index]?.kind)
+    requested.every((context, index) => {
+      const snapshot = captured.snapshots[index];
+      return snapshot !== undefined && executionContextKey(context) === snapshotKey(snapshot);
+    })
   );
 }
 
 export function workspaceContextSummaries(
   context: CapturedWorkspaceContext,
 ): readonly ExecutionContextSummary[] {
-  return context.snapshots.map(({ kind, capturedAt, byteLength, truncated }) => ({
-    kind,
-    capturedAt,
-    byteLength,
-    truncated,
+  return context.snapshots.map((snapshot) => ({
+    kind: snapshot.kind,
+    ...(snapshot.kind === 'mcp-resource' ? { serverId: snapshot.serverId, uri: snapshot.uri } : {}),
+    capturedAt: snapshot.capturedAt,
+    byteLength: snapshot.byteLength,
+    truncated: snapshot.truncated,
   }));
 }

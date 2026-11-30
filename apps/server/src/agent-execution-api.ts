@@ -55,7 +55,8 @@ function errorResponse(context: Context, error: unknown): Response {
               : error.code === 'execution-file-unavailable' ||
                   error.code === 'execution-file-invalid-utf8' ||
                   error.code === 'execution-context-unavailable' ||
-                  error.code === 'execution-context-git-unavailable'
+                  error.code === 'execution-context-git-unavailable' ||
+                  error.code === 'execution-context-mcp-unavailable'
                 ? 422
                 : error.code === 'execution-file-capture-failed' ||
                     error.code === 'execution-context-capture-failed'

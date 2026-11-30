@@ -7,6 +7,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { executionContextLimits } from '@weave/protocol';
 import { capturedWorkspaceContextSchema, type CapturedContextSnapshot } from '@weave/session';
+import { AgentExecutionError } from '../src/agent-execution-types.js';
 import {
   captureWorkspaceContexts,
   checkGitChangesAvailable,
@@ -258,5 +259,79 @@ describe('combined capture', () => {
     const root = await repository();
     const snapshots = await capture(root, ['project-tree', 'git-changes']);
     expect(snapshots.map(({ kind }) => kind)).toEqual(['project-tree', 'git-changes']);
+  });
+});
+
+describe('MCP resource capture', () => {
+  const resource = { kind: 'mcp-resource' as const, serverId: 'docs', uri: 'file:///a.md' };
+  const options = { signal: new AbortController().signal, now: fixedNow };
+
+  it('reads text once without touching the project folder', async () => {
+    const calls: string[] = [];
+    const captured = await captureWorkspaceContexts('/nonexistent-folder', [resource], {
+      ...options,
+      readMcpResource: async (serverId, uri) => {
+        calls.push(`${serverId} ${uri}`);
+        return {
+          serverLabel: 'Docs',
+          name: 'A',
+          mimeType: 'text/markdown',
+          contents: [
+            { kind: 'text', text: 'one' },
+            { kind: 'text', text: 'two\0' },
+          ],
+        };
+      },
+    });
+    expect(calls).toEqual(['docs file:///a.md']);
+    expect(captured.snapshots[0]).toMatchObject({
+      kind: 'mcp-resource',
+      contentKind: 'text',
+      content: 'one\ntwo\uFFFD',
+      truncated: false,
+    });
+    capturedWorkspaceContextSchema.parse({ ...captured, projectId: 'p' });
+  });
+
+  it('truncates at the limit on a character boundary and notes binary content', async () => {
+    const limit = executionContextLimits.mcpResourceBytes;
+    const huge = await captureWorkspaceContexts('/x', [resource], {
+      ...options,
+      readMcpResource: async () => ({
+        serverLabel: 'Docs',
+        contents: [{ kind: 'text', text: '界'.repeat(limit) }],
+      }),
+    });
+    const snapshot = huge.snapshots[0]!;
+    expect(snapshot.truncated).toBe(true);
+    expect(snapshot.byteLength).toBeLessThanOrEqual(limit);
+    expect(snapshot.content).toContain('[truncated');
+    capturedWorkspaceContextSchema.parse({ ...huge, projectId: 'p' });
+    const binary = await captureWorkspaceContexts('/x', [resource], {
+      ...options,
+      readMcpResource: async () => ({
+        serverLabel: 'Docs',
+        mimeType: 'image/png',
+        contents: [{ kind: 'binary', byteLength: 2048 }],
+      }),
+    });
+    expect(binary.snapshots[0]).toMatchObject({
+      contentKind: 'metadata',
+      content: '[MCP resource content not attached: binary content, 2048 bytes, image/png]',
+    });
+  });
+
+  it('refuses MCP resources when no reader is configured and passes read failures through', async () => {
+    await expect(captureWorkspaceContexts('/x', [resource], options)).rejects.toMatchObject({
+      code: 'execution-context-mcp-unavailable',
+    });
+    await expect(
+      captureWorkspaceContexts('/x', [resource], {
+        ...options,
+        readMcpResource: async () => {
+          throw new AgentExecutionError('execution-context-mcp-unavailable', 'not listed');
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'execution-context-mcp-unavailable' });
   });
 });

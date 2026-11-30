@@ -31,6 +31,7 @@ import {
   commandPickerListId,
 } from '../features/commands/command-picker-list.js';
 import type { useCommandPicker } from '../features/commands/use-command-picker.js';
+import { McpResourceMenuItem } from '../features/mcp/mcp-resource-picker.js';
 import type { useComposerDraft } from '../features/composer/use-composer-draft.js';
 import { ConnectedContextMeter } from '../features/conversation/connected-conversation-panels.js';
 import type { createConversationStore } from '../features/conversation/conversation-store.js';
@@ -481,6 +482,14 @@ export function Composer({
                           <Check className="menu-check" aria-hidden="true" />
                         ) : null}
                       </button>
+                      <McpResourceMenuItem
+                        contexts={composerDraft.draft.contexts}
+                        disabled={activeProjectId === ''}
+                        onAdd={(context) => {
+                          composerDraft.addContext(composerDraft.owner, context);
+                          setOpenMenu(null);
+                        }}
+                      />
                     </div>
                     <div className="menu-divider" role="separator" />
                     <button

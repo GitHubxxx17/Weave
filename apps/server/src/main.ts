@@ -11,6 +11,8 @@ import {
   type ServerMemoryResource,
 } from './memory-composition.js';
 import { freezeExecutionInput } from './agent-execution-input.js';
+import { createReadMcpResourceTool } from '@weave/plugin-builtins';
+import { createMcpResourceBridge } from './mcp-resource-bridge.js';
 import { createFileContextCapture, createWorkspaceContextCapture } from './agent-file-context.js';
 import {
   createAgentExecutionService,
@@ -224,6 +226,7 @@ export async function startServer(
   let ownershipReceiverFailure: AggregateError | undefined;
   let receiveOwnershipLoss: ((error: PluginStoreOwnershipError) => void) | undefined;
   let mcpAuthorityStore: McpAuthorityStore | undefined;
+  const mcpResources = createMcpResourceBridge();
   let mcpManager: ServerMcpManager | undefined;
   let pluginHost: ServerLocalPluginHost | undefined;
   let coordinator: ExtensionCoordinator | undefined;
@@ -401,6 +404,7 @@ export async function startServer(
       },
     });
     for (const tool of Object.values(taskTools)) runtime.serverHost.hostTools().register(tool);
+    runtime.serverHost.hostTools().register(createReadMcpResourceTool(mcpResources.port));
     const runnerOptions = Object.freeze({
       hostVersion: serverHostVersion,
       skillsDirectory: resolveSkillsDirectory({ ...options, databaseFile }),
@@ -466,6 +470,7 @@ export async function startServer(
         store: mcpAuthorityStore,
         readHostVariable: (name) => (options.environment ?? process.env)[name],
         ...(options.mcpConnect === undefined ? {} : { connect: options.mcpConnect }),
+        onResourceReader: mcpResources.bind,
       },
       ...(pluginsDirectory === false || localTrust === undefined
         ? {}
@@ -506,7 +511,7 @@ export async function startServer(
       runner: coordinator.runner,
       sessionStore,
       captureFiles: createFileContextCapture(projects),
-      captureContexts: createWorkspaceContextCapture(projects),
+      captureContexts: createWorkspaceContextCapture(projects, mcpResources.reader),
       resolveInput: async (_sessionId, input) =>
         freezeExecutionInput(
           input,

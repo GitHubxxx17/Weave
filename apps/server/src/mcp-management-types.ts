@@ -26,6 +26,22 @@ export const mcpToolMetadataSchema = z.object({
 });
 export type McpToolMetadata = z.infer<typeof mcpToolMetadataSchema>;
 
+export const mcpResourceMetadataSchema = z.object({
+  uri: z.string(),
+  name: z.string(),
+  description: z.string().optional(),
+  mimeType: z.string().optional(),
+  size: z.number().int().nonnegative().optional(),
+});
+export const mcpResourceTemplateMetadataSchema = z.object({
+  uriTemplate: z.string(),
+  name: z.string(),
+  description: z.string().optional(),
+  mimeType: z.string().optional(),
+});
+export type McpResourceMetadata = z.infer<typeof mcpResourceMetadataSchema>;
+export type McpResourceTemplateMetadata = z.infer<typeof mcpResourceTemplateMetadataSchema>;
+
 export const mcpServerRecordSchema = z.object({
   config: mcpServerConfigSchema,
   configDigest: digestSchema,
@@ -37,6 +53,9 @@ export const mcpServerRecordSchema = z.object({
   active: mcpGenerationBindingSchema.optional(),
   drainingGenerations: z.array(mcpGenerationBindingSchema).max(32),
   tools: z.array(mcpToolMetadataSchema).max(64),
+  /** Listed by the connected service; omitted when it offers none. */
+  resources: z.array(mcpResourceMetadataSchema).max(256).optional(),
+  resourceTemplates: z.array(mcpResourceTemplateMetadataSchema).max(64).optional(),
   issue: mcpIssueSchema.optional(),
 });
 export type McpServerRecord = z.infer<typeof mcpServerRecordSchema>;

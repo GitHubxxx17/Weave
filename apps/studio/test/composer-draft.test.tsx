@@ -218,3 +218,34 @@ it('migrates provisional refs and enforces the exact eight file limit', () => {
   act(() => result.current.removeFile('0.ts'));
   expect(result.current.draft.files[0]).toEqual({ path: '1.ts' });
 });
+
+it('keeps MCP resources per service and URI, caps them at four and removes them by key', () => {
+  const { result } = renderHook(() =>
+    useComposerDraft({ sessionId: 's', projectId: 'p', rootKey: 'root' }),
+  );
+  const resource = (uri: string, serverId = 'docs') =>
+    ({ kind: 'mcp-resource', serverId, uri }) as const;
+  const add = (context: Parameters<typeof result.current.addContext>[1]) => {
+    let outcome = '';
+    act(() => {
+      outcome = result.current.addContext(result.current.owner, context);
+    });
+    return outcome;
+  };
+  expect(add('git-changes')).toBe('added');
+  expect(add(resource('a://1'))).toBe('added');
+  expect(add(resource('a://1'))).toBe('duplicate');
+  expect(add(resource('a://1', 'other'))).toBe('added');
+  expect(add(resource('a://2'))).toBe('added');
+  expect(add(resource('a://3'))).toBe('added');
+  expect(add(resource('a://4'))).toBe('full');
+  expect(result.current.draft.contexts).toHaveLength(5);
+  act(() => result.current.removeContext(JSON.stringify(['mcp-resource', 'docs', 'a://1'])));
+  expect(result.current.draft.contexts.map((entry) => entry.kind)).toEqual([
+    'git-changes',
+    'mcp-resource',
+    'mcp-resource',
+    'mcp-resource',
+  ]);
+  expect(add(resource('a://4'))).toBe('added');
+});

@@ -14,10 +14,13 @@ import {
 import { z } from 'zod';
 import { McpClientError } from './errors.js';
 import { MCP_LIMITS } from './limits.js';
+import { listResourceCatalog, readResourceContents } from './resources.js';
 import { assertJsonValue, compileMcpSchema } from './schema.js';
 import type {
   McpCallResult,
   McpConnection,
+  McpResourceSnapshot,
+  McpResourceTemplateSnapshot,
   McpToolSnapshot,
   McpValidationResult,
 } from './types.js';
@@ -162,6 +165,7 @@ export interface CoreConnectOptions {
   readonly signal: AbortSignal;
   readonly onStale?: (() => void) | undefined;
   readonly onClosed?: (() => void) | undefined;
+  readonly onResourcesChanged?: (() => void) | undefined;
   readonly callTimeoutMs?: number | undefined;
 }
 
@@ -200,6 +204,18 @@ export async function connectWithTransport(
             if (!closed) notifyObserver(options.onStale);
           },
         },
+        resources: {
+          autoRefresh: false,
+          debounceMs: 0,
+          onChanged: () => {
+            if (closed) return;
+            void refreshResources(lifecycle.signal)
+              .then(() => {
+                if (!closed) notifyObserver(options.onResourcesChanged);
+              })
+              .catch(() => {});
+          },
+        },
       },
     },
   );
@@ -224,6 +240,27 @@ export async function connectWithTransport(
     return closePromise;
   };
 
+  let resourceList: readonly McpResourceSnapshot[] = Object.freeze([]);
+  let templateList: readonly McpResourceTemplateSnapshot[] = Object.freeze([]);
+  async function refreshResources(signal: AbortSignal): Promise<void> {
+    const scope = operationScope([{ signal, code: 'mcp-cancelled' }], callTimeoutMs);
+    try {
+      const catalog = await bounded(
+        listResourceCatalog(client, () => ({
+          signal: scope.signal,
+          timeoutMs: scope.remaining(),
+        })),
+        scope.signal,
+      );
+      resourceList = Object.freeze(catalog.resources);
+      templateList = Object.freeze(catalog.templates);
+    } catch (error) {
+      if (scope.signal.aborted) throw scope.signal.reason;
+      throw safeCallError(error);
+    } finally {
+      scope.dispose();
+    }
+  }
   const tools: McpToolSnapshot[] = [];
   const definitions = new Map<string, Tool>();
   const validators = new Map<string, Validator>();
@@ -335,6 +372,20 @@ export async function connectWithTransport(
     }
     scope.check();
     if (closed) throw new McpClientError('mcp-connect-failed');
+    try {
+      const catalog = await bounded(
+        listResourceCatalog(client, () => ({
+          signal: scope.signal,
+          timeoutMs: scope.remaining(),
+        })),
+        scope.signal,
+      );
+      resourceList = Object.freeze(catalog.resources);
+      templateList = Object.freeze(catalog.templates);
+    } catch {
+      // Resources are optional; only an expired or cancelled connection scope fails the connect.
+      scope.check();
+    }
   } catch (error) {
     const failure = scope.signal.aborted
       ? (scope.signal.reason as McpClientError)
@@ -359,6 +410,48 @@ export async function connectWithTransport(
 
   return {
     tools: Object.freeze(tools),
+    get resources() {
+      return resourceList;
+    },
+    get resourceTemplates() {
+      return templateList;
+    },
+    async readResource(uri, readOptions) {
+      if (closed) throw new McpClientError('mcp-closed');
+      const parsed = callOptionsSchema.safeParse(readOptions);
+      if (!parsed.success) throw new McpClientError('mcp-invalid-input');
+      if (parsed.data.signal.aborted) throw new McpClientError('mcp-cancelled');
+      if (inFlight >= MCP_LIMITS.maxConcurrentCalls) throw new McpClientError('mcp-busy');
+      inFlight++;
+      const readScope = operationScope(
+        [
+          { signal: parsed.data.signal, code: 'mcp-cancelled' },
+          { signal: lifecycle.signal, code: 'mcp-closed' },
+        ],
+        callTimeoutMs,
+      );
+      try {
+        return await bounded(
+          readResourceContents(client, uri, {
+            signal: readScope.signal,
+            timeoutMs: callTimeoutMs,
+          }),
+          readScope.signal,
+        );
+      } catch (error) {
+        if (readScope.signal.aborted) throw readScope.signal.reason;
+        throw safeCallError(error);
+      } finally {
+        readScope.dispose();
+        inFlight--;
+      }
+    },
+    async refreshResources(refreshOptions) {
+      if (closed) throw new McpClientError('mcp-closed');
+      const parsed = callOptionsSchema.safeParse(refreshOptions);
+      if (!parsed.success) throw new McpClientError('mcp-invalid-input');
+      await refreshResources(parsed.data.signal);
+    },
     get stderrBytes() {
       return readStderrBytes();
     },

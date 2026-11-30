@@ -214,7 +214,11 @@ export {
   checkGitChangesAvailable,
   gitChangesUnavailableMessage,
 } from './workspace-context-capture.js';
-export type { CaptureWorkspaceContextsOptions } from './workspace-context-capture.js';
+export type {
+  CaptureWorkspaceContextsOptions,
+  McpResourceReader,
+  McpResourceReadout,
+} from './workspace-context-capture.js';
 export { restoreFileSnapshot } from './file-undo.js';
 export type { RestorableFileSnapshot, RestoreFileOutcome } from './file-undo.js';
 export {
