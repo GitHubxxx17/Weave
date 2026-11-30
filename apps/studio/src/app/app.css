@@ -5303,7 +5303,8 @@ body:has(.panel-resizer-active) {
   height: 15px;
 }
 
-.product-view-content p {
+/* Only the class-less eyebrow label; classed paragraphs (notes, hints, errors) own their colors. */
+.product-view-content p:not([class]) {
   margin-bottom: 7px;
   color: var(--accent);
   font-size: 0.62rem;
