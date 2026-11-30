@@ -18,4 +18,7 @@ export const MCP_LIMITS = Object.freeze({
   maxConcurrentCalls: 4,
   callTimeoutMs: 120_000,
   closeTimeoutMs: 5_000,
+  maxHttpResponseBytes: 2 * 1024 * 1024,
+  maxHttpUrlBytes: 2048,
+  maxHttpHeaders: 16,
 });

@@ -18,7 +18,8 @@ const originalNameSchema = z
 const optionsSchema = z.object({
   serverId: serverIdSchema,
   label: z.string().min(1).max(80),
-  cwd: z.string().min(1),
+  cwd: z.string().min(1).optional(),
+  host: z.string().min(1).max(255).optional(),
   connection: z.custom<McpConnection>((value) => {
     if (typeof value !== 'object' || value === null) return false;
     const connection = value as McpConnection;
@@ -67,7 +68,8 @@ export function parseMcpPluginOptions(value: McpPluginOptions): McpPluginOptions
     return Object.freeze({
       serverId: parsed.data.serverId,
       label: parsed.data.label,
-      cwd: parsed.data.cwd,
+      ...(parsed.data.cwd === undefined ? {} : { cwd: parsed.data.cwd }),
+      ...(parsed.data.host === undefined ? {} : { host: parsed.data.host }),
       connection: parsed.data.connection,
       ...(parsed.data.redactValues === undefined
         ? {}
@@ -237,7 +239,8 @@ export function createMcpTool(
           serverId: redact(resolved.serverId),
           originalToolName: redact(tool.name),
           toolName: redact(name),
-          cwd: redact(resolved.cwd),
+          ...(resolved.cwd === undefined ? {} : { cwd: redact(resolved.cwd) }),
+          ...(resolved.host === undefined ? {} : { host: redact(resolved.host) }),
           argumentBytes: Buffer.byteLength(JSON.stringify(input), 'utf8'),
           fields: Object.keys(input).map(redact),
         },

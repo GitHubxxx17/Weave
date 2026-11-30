@@ -1068,6 +1068,11 @@ trust digest also binds the content of the `command` file and optional
 `contentPaths` (checked again before every launch), and MCP tool descriptions
 and results are labelled as third-party text; see the
 [MCP trust digest design](../superpowers/specs/2026-11-24-mcp-trust-digest-design.md).
+Remote MCP services use the Streamable HTTP transport (`transport: 'http'`): the
+address must be `https://` (loopback hosts may use `http://`), redirects are not
+followed, and header values come from host environment references whose hashes
+are bound into the trust digest; see the
+[Streamable HTTP design](../superpowers/specs/2026-11-30-mcp-streamable-http-design.md).
 All MCP tools use the
 shared Pipeline with explicit high-risk approval metadata. Stages 5.1a–5.3 are
 merged; the verified Studio implementation is delivered through
