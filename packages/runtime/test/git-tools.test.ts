@@ -147,7 +147,9 @@ async function runFailure(
   throw new Error('Expected the call to fail');
 }
 
-describe.skipIf(process.platform === 'win32')('git read-only tools', () => {
+// Each test builds a real repository (init, add, commit) and then runs Git through the tools:
+// about 1.5 s when idle, over the default 5 s on loaded CI runners.
+describe.skipIf(process.platform === 'win32')('git read-only tools', { timeout: 30_000 }, () => {
   it('git_status reports branch, upstream and changed files', async () => {
     const fixture = await createRepository();
     await writeFile(join(fixture.root, 'a.txt'), 'changed\n');
@@ -317,7 +319,8 @@ describe.skipIf(process.platform === 'win32')('git read-only tools', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('git write tools', () => {
+// Same cost as the read-only tools, plus commits and repository hooks.
+describe.skipIf(process.platform === 'win32')('git write tools', { timeout: 30_000 }, () => {
   it('require Approval in ask and trust modes but not in yolo', () => {
     for (const operation of ['git.commit', 'git.create_branch', 'git.switch_branch']) {
       expect(approvalRequiredForMode('ask', operation, {})).toBe(true);

@@ -78,7 +78,10 @@ async function post(
   return app.request(path, { method: 'POST', headers, body: JSON.stringify(body) });
 }
 
-describe('Git panel HTTP routes', () => {
+// Every test creates a real repository and runs several `git` processes through the HTTP
+// routes: the slowest take about 1.5 s when idle and exceeded the default 5 s on loaded CI
+// runners and in parallel local runs.
+describe('Git panel HTTP routes', { timeout: 30_000 }, () => {
   it('reports branch, upstream state and changed files', async () => {
     const { app, projectId, folder } = await setup();
     await writeFile(join(folder, 'a.txt'), 'changed\n');

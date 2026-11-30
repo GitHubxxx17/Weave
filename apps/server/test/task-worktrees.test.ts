@@ -288,7 +288,8 @@ describe('task worktrees', { timeout: 60_000 }, () => {
   });
 });
 
-describe('cleanTaskWorktrees', () => {
+// Creates several real `git worktree`s per test, up to 3 s when idle.
+describe('cleanTaskWorktrees', { timeout: 60_000 }, () => {
   it('keeps worktrees of known tasks and drops the rest', async () => {
     const f = await fixture();
     const make = (rootSessionId: string, taskId: string) =>
