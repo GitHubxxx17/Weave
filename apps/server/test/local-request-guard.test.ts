@@ -30,6 +30,7 @@ const writes = [
   ['DELETE', '/settings/providers/x'],
   ['PATCH', '/sessions/s1'],
   ['POST', '/sessions/s1/archive'],
+  ['POST', '/sessions/s1/compact'],
   ['DELETE', '/sessions/s1'],
 ] as const;
 

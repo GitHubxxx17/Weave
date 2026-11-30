@@ -8,13 +8,21 @@ import {
 } from 'react';
 
 import { fetchCommands } from './command-api.js';
-import type { SlashCommand } from './command-types.js';
+import {
+  builtinCommands,
+  builtinInvocation,
+  pickerCommands,
+  type BuiltinCommand,
+} from './builtin-commands.js';
+import type { PickerCommand, SlashCommand } from './command-types.js';
 import { expandSlashCommand, insertCommand, matchCommands, slashQuery } from './slash-commands.js';
 
 export interface CommandPickerOptions {
   /** The composer's draft. */
   readonly draft: string;
   readonly onSelect?: () => void;
+  /** Runs a built-in command; Studio handles it and nothing is sent to the model. */
+  readonly onBuiltin?: (command: BuiltinCommand, args: string) => void;
   readonly setDraft: (draft: string) => void;
   readonly inputRef: RefObject<HTMLTextAreaElement | null>;
 }
@@ -24,16 +32,21 @@ export interface CommandPicker {
   /** Whether the picker is showing. */
   readonly open: boolean;
   /** The commands that fit what was typed after the slash. */
-  readonly items: readonly SlashCommand[];
+  readonly items: readonly PickerCommand[];
   readonly activeIndex: number;
   setActiveIndex(index: number): void;
   /** Puts a command into the composer. */
-  select(command: SlashCommand): void;
+  select(command: PickerCommand): void;
   close(): void;
   /** Handles a key while the picker is open; returns whether it took the key. */
   handleKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): boolean;
   /** The text to send for a draft: a known `/command arguments` is expanded. */
   expand(draft: string): string;
+  /**
+   * Runs the draft when it invokes a built-in (`/compact`, `/status`) and clears
+   * the draft; returns whether it did, so the caller sends nothing.
+   */
+  runBuiltin(draft: string): boolean;
 }
 
 /**
@@ -81,13 +94,22 @@ export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
   }, [caretRequest, inputRef]);
 
   const items = useMemo(
-    () => (query === undefined ? [] : matchCommands(commands, query)),
+    () => (query === undefined ? [] : matchCommands(pickerCommands(commands), query)),
     [commands, query],
   );
   const open = items.length > 0 && dismissedDraft !== draft;
   const active = Math.min(activeIndex, Math.max(items.length - 1, 0));
 
-  function select(command: SlashCommand): void {
+  function select(command: PickerCommand): void {
+    if (command.conflict === true) return;
+    if (command.builtin === true) {
+      const builtin = builtinCommands.find((candidate) => candidate.name === command.name);
+      setDismissedDraft('');
+      options.onSelect?.();
+      setDraft('');
+      if (builtin !== undefined) options.onBuiltin?.(builtin, '');
+      return;
+    }
     const { text, caret } = insertCommand(command);
     setDismissedDraft(text);
     options.onSelect?.();
@@ -139,5 +161,14 @@ export function useCommandPicker(options: CommandPickerOptions): CommandPicker {
     select,
     handleKeyDown,
     expand: (text) => expandSlashCommand(text, commands),
+    runBuiltin(text) {
+      const invocation = builtinInvocation(text);
+      if (invocation === undefined) return false;
+      setDismissedDraft('');
+      options.onSelect?.();
+      setDraft('');
+      options.onBuiltin?.(invocation.command, invocation.args);
+      return true;
+    },
   };
 }
