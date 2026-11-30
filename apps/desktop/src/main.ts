@@ -20,7 +20,12 @@ import { createDesktopConfig, type DesktopConfig } from './desktop-config.js';
 import { readDesktopState, writeDesktopState } from './desktop-state.js';
 import { createElectronProviderSecretCodec } from './provider-secret-codec.js';
 import { isTrustedSender } from './sender-origin.js';
-import { getBackgroundColor, setThemeChannel, themePreferenceSchema } from './theme.js';
+import {
+  getBackgroundColor,
+  setThemeChannel,
+  themePreferenceSchema,
+  type ThemePreference,
+} from './theme.js';
 import { registerTerminalHost, type TerminalHost } from './terminal.js';
 import {
   resolveWindowPlacement,
@@ -86,6 +91,7 @@ export function describeMissingStudio(config: DesktopConfig): string | undefined
 
 const serverUrlArgumentPrefix = '--weave-server-url=';
 const windowChromeArgumentPrefix = '--weave-window-chrome=';
+const initialThemeArgumentPrefix = '--weave-initial-theme=';
 
 /** Matches the Studio page background (`--app-bg`) of the current theme so the window never flashes. */
 export function getWindowBackgroundColor(): string {
@@ -334,6 +340,8 @@ export function createMainWindow(
     readonly startupError?: unknown;
     /** Geometry recorded by the previous run. */
     readonly windowState?: WindowState;
+    /** Theme recorded by the previous run; lets Studio recover it when its origin changed. */
+    readonly initialTheme?: ThemePreference;
   } = {},
 ): BrowserWindow {
   const target = options.target ?? resolveStudioTarget(config, serverUrl);
@@ -359,6 +367,9 @@ export function createMainWindow(
       additionalArguments: [
         getServerUrlArgument(serverUrl),
         `${windowChromeArgumentPrefix}${chrome}`,
+        ...(options.initialTheme === undefined
+          ? []
+          : [`${initialThemeArgumentPrefix}${options.initialTheme}`]),
       ],
     },
   });
@@ -585,10 +596,13 @@ export async function startDesktopApplication(): Promise<void> {
     const serverUrl = `http://127.0.0.1:${desktopServer.port}`;
     const target = resolveStudioTarget(config, serverUrl, desktopServer.accessToken);
     registerDesktopIpc(target.origin, config.userDataDirectory);
-    const { window: savedWindowState } = await readDesktopState(config.userDataDirectory);
+    const { window: savedWindowState, theme: savedTheme } = await readDesktopState(
+      config.userDataDirectory,
+    );
     const window = createMainWindow(config, serverUrl, getWindowChrome(), {
       target,
       ...(savedWindowState === undefined ? {} : { windowState: savedWindowState }),
+      ...(savedTheme === undefined ? {} : { initialTheme: savedTheme }),
       ...(missingStudio === undefined ? {} : { startupError: new Error(missingStudio) }),
     });
     mainWindow = window;

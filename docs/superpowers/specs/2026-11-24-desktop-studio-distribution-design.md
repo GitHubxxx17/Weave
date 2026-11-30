@@ -52,6 +52,13 @@
 - 底色常量与 Studio `--app-bg` 一致：浅色 `#f7f8fc`，深色 `#12141b`，定义在 `apps/desktop/src/theme.ts`。desktop 测试读取 `apps/studio/src/app/app.css` 文本，解析 `:root` 与 `:root[data-theme='dark']` 的 `--app-bg` 并断言一致（读文件，不做跨包 import）。
 - 限制：首次启动（没有状态文件）时偏好视为"跟随系统"；若 localStorage 里是别的偏好，第一次页面加载后 Studio 会调用 `setTheme` 同步，之后启动即使用记录。
 
+### 换端口后从本地状态恢复主题
+
+- 问题：端口被占用而回退到随机端口时，页面源变化，localStorage 为空。Studio 的 `startThemeSync` 把默认的 `system` 当作初始偏好并通过 `setTheme` 写回 `desktop-state.json`，用户选的深色因此丢失（R10-10 实测）。
+- Preload 契约（只读）：`window.weaveDesktop.initialTheme?: 'system' | 'light' | 'dark'`。主进程从 `desktop-state.json` 读出 `theme`，经 `additionalArguments` 传入 `--weave-initial-theme=<值>`；preload 只接受这三个值，其他值或缺少参数时不暴露该字段。没有新增 IPC 通道，Renderer 无法通过它写入任何东西。
+- Studio：`startThemeSync` 在 localStorage 没有有效记录（缺失或非法）且桥提供了 `initialTheme` 时，采用 `initialTheme` 作为初始偏好，并写回 localStorage；localStorage 有有效记录时以它为准；两者都没有时仍为 `system`。浏览器模式没有桥，行为不变。
+- 取舍：不新增“读取状态”的 IPC，因为主题偏好在 Renderer 创建前就已确定，用启动参数同步传入可以在首次渲染前应用，不会闪烁；字段只读且在 Preload 内做白名单校验。
+
 ### `--host` 与访问令牌
 
 - Server CLI 支持 `--host <地址>` / `--host=<地址>`，也读环境变量 `WEAVE_HOST`，默认 `127.0.0.1`。Desktop 从 `process.argv` 和 `WEAVE_HOST` 读取同名设置并传给 `startServer({ host })`；Desktop 窗口始终通过 `127.0.0.1` 访问自己的 Server。

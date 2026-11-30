@@ -26,6 +26,26 @@ export function readThemePreference(): ThemePreference {
   return parsed.success ? parsed.data : defaultThemePreference;
 }
 
+/**
+ * Desktop 记录的上次主题（preload 桥只读字段）。换端口后页面源变化、localStorage 为空时，
+ * 用它恢复偏好；浏览器模式没有该桥，返回 undefined。
+ */
+function readDesktopInitialTheme(): ThemePreference | undefined {
+  const parsed = themePreferenceSchema.safeParse(globalThis.window?.weaveDesktop?.initialTheme);
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** localStorage 有有效记录时用它；没有时优先采用 Desktop 记录并写回 localStorage。 */
+function readInitialThemePreference(): ThemePreference {
+  if (themePreferenceSchema.safeParse(readItem(themeStorageKey)).success) {
+    return readThemePreference();
+  }
+  const fromDesktop = readDesktopInitialTheme();
+  if (fromDesktop === undefined) return defaultThemePreference;
+  writeThemePreference(fromDesktop);
+  return fromDesktop;
+}
+
 function writeThemePreference(preference: ThemePreference): void {
   try {
     globalThis.localStorage?.setItem(themeStorageKey, preference);
@@ -90,7 +110,7 @@ export function setThemePreference(root: HTMLElement, preference: ThemePreferenc
  * 返回的函数会移除全部监听。
  */
 export function startThemeSync(root: HTMLElement): () => void {
-  const initial = readThemePreference();
+  const initial = readInitialThemePreference();
   applyTheme(root, initial);
   syncDesktopTheme(initial);
 

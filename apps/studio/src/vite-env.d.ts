@@ -22,6 +22,8 @@ interface WeaveDesktopBridge {
   readonly serverUrl: string;
   /** How the desktop window draws its title bar; absent in older shells. */
   readonly windowChrome?: 'hidden-inset' | 'native';
+  /** Theme preference Desktop recorded on the previous run; absent in browser mode and without a record. */
+  readonly initialTheme?: 'system' | 'light' | 'dark';
   readonly pluginDirectoryPicker?: true;
   /** Opens the system folder dialog; null when the user cancels. Desktop only. */
   readonly pickDirectory?: (

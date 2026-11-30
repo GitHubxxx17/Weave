@@ -279,6 +279,20 @@ describe('desktop main process', () => {
     expect(instance?.maximize).toHaveBeenCalledTimes(1);
   });
 
+  it('passes the recorded theme to the preload only when there is one', () => {
+    createMainWindow(config, 'http://127.0.0.1:46321', 'native');
+    createMainWindow(config, 'http://127.0.0.1:46321', 'native', { initialTheme: 'dark' });
+    const [without, withTheme] = mocks.FakeBrowserWindow.instances;
+    const argumentsOf = (window: typeof without): string[] =>
+      (window?.options as { webPreferences: { additionalArguments: string[] } }).webPreferences
+        .additionalArguments;
+
+    expect(argumentsOf(without).some((value) => value.startsWith('--weave-initial-theme='))).toBe(
+      false,
+    );
+    expect(argumentsOf(withTheme)).toContain('--weave-initial-theme=dark');
+  });
+
   it('creates a hardened BrowserWindow and blocks external navigation', () => {
     const window = createMainWindow(config, 'http://127.0.0.1:46321', 'native');
     const instance = mocks.FakeBrowserWindow.instances[0];
@@ -737,5 +751,38 @@ describe('desktop folder picker preload', () => {
       ['weave:pick-directory', 'project'],
       ['weave:pick-directory', 'plugin-import'],
     ]);
+  });
+});
+
+describe('desktop initial theme preload', () => {
+  function exposedBridge(argv: string[]): Record<string, unknown> {
+    const contextBridge = { exposeInMainWorld: vi.fn<(name: string, bridge: unknown) => void>() };
+    const ipcRenderer = { invoke: vi.fn(), send: vi.fn() };
+    const source = readFileSync(new URL('../src/preload.cts', import.meta.url), 'utf8');
+    const { outputText } = ts.transpileModule(source, {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+      fileName: 'preload.cts',
+    });
+    runInNewContext(outputText, {
+      exports: {},
+      require: () => ({ contextBridge, ipcRenderer }),
+      process: { argv: ['--weave-server-url=http%3A%2F%2F127.0.0.1%3A46321', ...argv] },
+    });
+    return contextBridge.exposeInMainWorld.mock.calls[0]?.[1] as Record<string, unknown>;
+  }
+
+  it.each(['system', 'light', 'dark'])('exposes the %s theme read from the argument', (theme) => {
+    expect(exposedBridge([`--weave-initial-theme=${theme}`]).initialTheme).toBe(theme);
+  });
+
+  it('exposes nothing when the argument is missing or not a known preference', () => {
+    expect(exposedBridge([])).not.toHaveProperty('initialTheme');
+    expect(exposedBridge(['--weave-initial-theme=purple'])).not.toHaveProperty('initialTheme');
+    expect(exposedBridge(['--weave-initial-theme='])).not.toHaveProperty('initialTheme');
+  });
+
+  it('exposes a read-only value, not a setter', () => {
+    const bridge = exposedBridge(['--weave-initial-theme=dark']);
+    expect(typeof bridge.initialTheme).toBe('string');
   });
 });

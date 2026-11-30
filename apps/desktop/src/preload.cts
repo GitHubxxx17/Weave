@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 const serverUrlArgumentPrefix = '--weave-server-url=';
 const windowChromeArgumentPrefix = '--weave-window-chrome=';
+const initialThemeArgumentPrefix = '--weave-initial-theme=';
 const pickDirectoryChannel = 'weave:pick-directory';
 const openDataDirectoryChannel = 'weave:open-data-directory';
 const setThemeChannel = 'weave:set-theme';
@@ -30,11 +31,22 @@ if (serverUrl === undefined || serverUrl.length === 0) {
 const windowChrome =
   readArgument(windowChromeArgumentPrefix) === 'hidden-inset' ? 'hidden-inset' : 'native';
 
+/** Only the three known preferences cross the bridge; anything else is dropped. */
+const initialThemeArgument = readArgument(initialThemeArgumentPrefix);
+const initialTheme =
+  initialThemeArgument === 'system' ||
+  initialThemeArgument === 'light' ||
+  initialThemeArgument === 'dark'
+    ? initialThemeArgument
+    : undefined;
+
 contextBridge.exposeInMainWorld('weaveDesktop', {
   isDesktop: true as const,
   serverUrl,
   /** How the window draws its title bar, so Studio can lay out drag regions. */
   windowChrome,
+  /** Theme preference recorded by the previous run; absent when there is none. Read-only. */
+  ...(initialTheme === undefined ? {} : { initialTheme }),
   pluginDirectoryPicker: true as const,
   /** Opens the system folder dialog; resolves to null when the user cancels. */
   pickDirectory: (
