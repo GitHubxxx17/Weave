@@ -123,8 +123,10 @@ export type {
   AgentRunner,
   AgentRunnerOptions,
   AgentContextOptions,
+  AgentInsertedMessage,
   AgentRunRequest,
   AgentRuntimeEvent,
+  AgentStepBoundary,
   LlmCall,
   LlmMiddleware,
 } from './agent-types.js';

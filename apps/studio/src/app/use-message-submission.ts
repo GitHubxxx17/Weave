@@ -45,6 +45,7 @@ export type SendFailure = {
   readonly submittedDraft: DraftCapture;
   readonly selectedRevision: number;
   readonly migrationTicket: DraftMigrationTicket | null;
+  readonly delivery?: 'insert' | undefined;
 };
 
 export type UseMessageSubmissionOptions = {
@@ -150,6 +151,7 @@ export function useMessageSubmission({
   async function submitMessage(
     retry?: AgentSubmissionSnapshot,
     resend?: SendFailure,
+    delivery: 'insert' | undefined = resend?.delivery,
   ): Promise<void> {
     if (!canCompose) return;
     const submittedDraft = resend?.submittedDraft ?? composerDraft.capture();
@@ -215,6 +217,10 @@ export function useMessageSubmission({
             permissionMode,
           };
     if ((text === '' && images.length === 0 && files.length === 0) || admitting[activeSessionId]) {
+      return;
+    }
+    if (delivery === 'insert' && selectedSkills.length > 0) {
+      setNotice('插入当前一轮暂不支持技能，请移除技能，或按 Enter 加入队列。');
       return;
     }
 
@@ -450,6 +456,7 @@ export function useMessageSubmission({
         {
           signal: requestController.signal,
           requestId,
+          ...(delivery === 'insert' ? { delivery } : {}),
         },
       );
       if (receiptObserved) return;
@@ -495,6 +502,7 @@ export function useMessageSubmission({
               : 'migrationTicket' in sessionContext
                 ? (sessionContext.migrationTicket ?? null)
                 : null,
+          ...(delivery === 'insert' ? { delivery } : {}),
         });
         return;
       }
@@ -709,7 +717,13 @@ export function useMessageSubmission({
     }
 
     event.preventDefault();
-    void submitMessage();
+    // ⌥Enter hands the draft to the running turn; Enter keeps queueing it.
+    void submitMessage(undefined, undefined, event.altKey ? 'insert' : undefined);
+  }
+
+  function insertMessage(): void {
+    if (!canCompose) return;
+    void submitMessage(undefined, undefined, 'insert');
   }
 
   return {
@@ -720,6 +734,7 @@ export function useMessageSubmission({
     submitMessage,
     handleSubmit,
     handleMessageKeyDown,
+    insertMessage,
     copyQueuedMessage,
     applyQueuedCopy,
   };

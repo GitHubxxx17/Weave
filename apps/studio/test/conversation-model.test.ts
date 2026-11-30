@@ -151,3 +151,54 @@ describe('conversation projection', () => {
     expect(getConversationRow(refreshed, 'b')?.text).toBe('changed');
   });
 });
+
+describe('messages inserted into a running Turn', () => {
+  const inserted: SessionDetail = {
+    id: 's',
+    title: 'session',
+    lastSequence: 12,
+    turns: [turn('a', 'completed')],
+    messages: [
+      { role: 'user', messageId: 'u-a', turnId: 'a', content: [{ type: 'text', text: 'first' }] },
+      {
+        role: 'assistant',
+        messageId: 'a-1',
+        turnId: 'a',
+        content: [],
+        toolCalls: [{ id: 'one', name: 'read', arguments: '{}' }],
+      },
+      { role: 'tool', turnId: 'a', toolCallId: 'one', content: [{ type: 'text', text: 'ok' }] },
+      {
+        role: 'user',
+        messageId: 'u-ins',
+        turnId: 'a',
+        delivery: 'insert',
+        content: [{ type: 'text', text: 'also this' }],
+      },
+      {
+        role: 'assistant',
+        messageId: 'a-2',
+        turnId: 'a',
+        content: [{ type: 'text', text: 'final' }],
+      },
+    ],
+  };
+  it('places the message between the replies and keeps the original user row for retry', () => {
+    const snapshot = projectConversation(inserted);
+    expect(snapshot.rowIds).toEqual(['u-a', 'a', 'u-ins', 'a:u-ins']);
+    expect(getConversationRow(snapshot, 'u-ins')).toMatchObject({
+      role: 'user',
+      delivery: 'insert',
+      text: 'also this',
+      turnId: 'a',
+    });
+    expect(getConversationRow(snapshot, 'a')?.tools.map((item) => item.toolCallId)).toEqual([
+      'one',
+    ]);
+    expect(getConversationRow(snapshot, 'a:u-ins')?.text).toBe('final');
+    expect(snapshot.userByTurn.get('a')?.id).toBe('u-a');
+    expect(snapshot.lastReplyIdByTurn.get('a')).toBe('a:u-ins');
+    expect(snapshot.latestAssistantId).toBe('a:u-ins');
+    expect(snapshot.durableOwnerByKey.get(JSON.stringify(['s', 'a', 'u-ins']))).toBe('u-ins');
+  });
+});

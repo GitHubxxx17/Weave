@@ -25,6 +25,8 @@ const messageSchema = z.discriminatedUnion('role', [
       role: z.literal('user'),
       content: z.array(contentPartSchema),
       fileAttachments: fileAttachmentSummariesSchema.optional(),
+      /** `insert`: joined an already running Turn at a step boundary. */
+      delivery: z.literal('insert').optional(),
     })
     .extend(messageMetadataSchema.shape),
   z

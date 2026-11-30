@@ -101,6 +101,14 @@ export type AgentRuntimeEvent =
       readonly model: string;
     }
   | { readonly type: 'plan'; readonly plan: AgentPlan }
+  | {
+      /** A queued message joined this running Turn at a step boundary. */
+      readonly type: 'message-inserted';
+      readonly executionId: string;
+      readonly userMessageId: string;
+      readonly text: string;
+      readonly imageCount: number;
+    }
   | { readonly type: 'context-compacting'; readonly trigger: CompactionTrigger }
   | {
       readonly type: 'context-compacted';
@@ -190,6 +198,13 @@ export const agentRuntimeEventSchema: z.ZodType<AgentRuntimeEvent> = z.discrimin
     model: nonEmptyStringSchema,
   }),
   z.object({ type: z.literal('plan'), plan: planSchema }),
+  z.object({
+    type: z.literal('message-inserted'),
+    executionId: nonEmptyStringSchema,
+    userMessageId: nonEmptyStringSchema,
+    text: z.string(),
+    imageCount: z.number().int().nonnegative(),
+  }),
   z.object({ type: z.literal('context-compacting'), trigger: compactionTriggerSchema }),
   z.object({
     type: z.literal('context-compacted'),

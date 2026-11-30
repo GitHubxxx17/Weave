@@ -81,7 +81,14 @@ export function applyFileContextEvent(
       pending.phase = 'claimed';
     }
   } else if (event.type === 'execution.finished') {
+    const pending = state.pending.get(event.payload.executionId);
     state.pending.delete(event.payload.executionId);
+    if (event.payload.insertedInto !== undefined && pending !== undefined) {
+      // An inserted message joins a running Turn instead of starting its own.
+      if (pending.phase !== 'queued' || pending.messageDigest !== pending.acceptedMessageDigest)
+        throw new Error('Captured inserted message requires its exact accepted user message');
+      return { userMessageId: pending.userMessageId, summaries: pending.summaries };
+    }
   } else if (event.type === 'message.created') {
     for (const pending of state.pending.values()) {
       if (pending.userMessageId === event.payload.messageId) {

@@ -2598,6 +2598,29 @@ summary:hover > .disclosure-icon {
   line-height: 1.3;
 }
 
+.send-button-insert {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 4px;
+  padding: 0 9px;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  border-color: var(--accent-border-soft);
+  font-size: 0.64rem;
+  font-weight: 600;
+}
+
+.send-button-insert:hover:not(:disabled) {
+  color: var(--accent-dark);
+  background: var(--accent-hover-bg);
+  border-color: var(--accent-border-soft);
+}
+
+.send-button-insert:disabled {
+  opacity: 0.55;
+}
+
 .send-button-cancel {
   color: var(--danger);
   background: var(--danger-ghost-bg);
@@ -6829,6 +6852,36 @@ body:has(.panel-resizer-active) {
 .execution-queue-preview {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.execution-queue-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: 1px;
+}
+
+.execution-queue-tag-insert {
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  border-color: var(--accent-border-soft);
+}
+
+.message-insert-tag {
+  padding: 0 6px;
+  color: var(--accent-dark);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  font-size: 0.6rem;
+  font-weight: 600;
+  line-height: 1.6;
 }
 
 .execution-queue-actions {

@@ -86,6 +86,13 @@ export const ConversationRow = memo(function ConversationRow({
   const getUi = useCallback(() => uiState.get(sessionId, row.id), [uiState, sessionId, row.id]);
   const ui = useSyncExternalStore(subscribe, getUi);
   const streaming = isLatestAssistant && status === 'streaming';
+  // A reply cut short by a message inserted into its Turn has no text of its own.
+  const midTurnReply =
+    row.role === 'assistant' &&
+    row.turnId !== undefined &&
+    !isLastReply &&
+    row.text === '' &&
+    (row.tools.length > 0 || row.reasoning !== '');
   const hasProcess =
     row.role === 'assistant' && (row.reasoning !== '' || row.tools.length > 0 || streaming);
   const onToolOpenChange = useCallback(
@@ -114,6 +121,11 @@ export const ConversationRow = memo(function ConversationRow({
         ) : null}
         {row.role === 'user' ? '你' : 'Weave Agent'}
         <time dateTime={row.occurredAt}>{formatTime(row.occurredAt)}</time>
+        {row.delivery === 'insert' ? (
+          <span className="message-insert-tag" title="这条消息在 Agent 运行中被插入当前一轮">
+            运行中插入
+          </span>
+        ) : null}
       </div>
       {hasProcess ? (
         <details
@@ -180,10 +192,10 @@ export const ConversationRow = memo(function ConversationRow({
         <FileAttachmentSummaries files={row.fileAttachments} />
         {row.role === 'assistant' && row.text !== '' ? (
           <MarkdownMessage text={row.text} />
-        ) : row.text !== '' || row.role === 'assistant' ? (
+        ) : midTurnReply ? null : row.text !== '' || row.role === 'assistant' ? (
           <p>{row.text || placeholder(status, isLatestAssistant, row.reasoning !== '')}</p>
         ) : null}
-        {row.role === 'user' || !hasUser ? (
+        {(row.role === 'user' && row.delivery !== 'insert') || (row.role !== 'user' && !hasUser) ? (
           <SkillHistory skills={turn?.skills} selected={row.selectedSkills} />
         ) : null}
         {row.role === 'user' && (row.images?.length ?? 0) > 0 ? (
