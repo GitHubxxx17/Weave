@@ -121,6 +121,11 @@ describe('classifyApprovalRisk', () => {
     expect(classifyApprovalRisk('workspace.edit_file', { path: 'a.ts' })).toBe('auto');
   });
 
+  it('runs applying a worktree task as routine and asks for discarding it', () => {
+    expect(classifyApprovalRisk('task.apply_changes', { taskId: 'x' })).toBe('auto');
+    expect(classifyApprovalRisk('task.discard_changes', { taskId: 'x' })).toBe('ask');
+  });
+
   it('stays conservative for unknown operations', () => {
     expect(classifyApprovalRisk('test.protected', {})).toBe('ask');
   });

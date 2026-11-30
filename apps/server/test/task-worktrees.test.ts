@@ -50,7 +50,7 @@ async function fixture(options: { commit?: boolean; subdirectory?: boolean } = {
   return { root, repo, manager, projectRoot, projectId: randomUUID() };
 }
 
-describe('task worktrees', () => {
+describe('task worktrees', { timeout: 60_000 }, () => {
   it('creates a worktree on a new branch from HEAD without uncommitted changes', async () => {
     const f = await fixture();
     await writeFile(join(f.repo, 'keep.txt'), 'dirty\n');

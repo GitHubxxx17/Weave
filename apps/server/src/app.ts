@@ -4,6 +4,7 @@ import {
   type AgentExecutionAppOptions,
 } from './agent-execution-api.js';
 import { registerAgentTaskRoutes, type AgentTaskAppOptions } from './agent-task-api.js';
+import { registerTaskChangesRoutes, type TaskChangesAppOptions } from './task-changes-api.js';
 import { registerSessionSearchRoutes, type SessionSearchAppOptions } from './session-search-api.js';
 import {
   registerExecutionHistoryRoutes,
@@ -67,6 +68,7 @@ export interface AppOptions
     ApprovalAppOptions,
     AgentExecutionAppOptions,
     AgentTaskAppOptions,
+    TaskChangesAppOptions,
     ExecutionHistoryAppOptions,
     SessionSearchAppOptions,
     SessionAppOptions,
@@ -183,6 +185,7 @@ export function createApp(runtime: Runtime, options?: AppOptions): Hono {
   registerSessionCompactRoutes(app, options ?? {});
   registerAgentExecutionRoutes(app, options ?? {});
   registerAgentTaskRoutes(app, options ?? {});
+  registerTaskChangesRoutes(app, options ?? {});
   registerExecutionHistoryRoutes(app, options ?? {});
   registerSessionSearchRoutes(app, options ?? {});
   registerSkillRoutes(app, options ?? {});
