@@ -116,6 +116,7 @@ export type {
 } from '@weave/session';
 export { AgentRunError, agentRunRequestSchema, agentRuntimeEventSchema } from './agent-types.js';
 export type {
+  AgentCompactionNotice,
   AgentInstructionsContext,
   AgentCompletionReason,
   AgentRunErrorCode,
@@ -289,6 +290,20 @@ export type {
 export { createApprovalBroker } from './approval-broker.js';
 
 export { estimateTokens } from './context/token-estimate.js';
+export {
+  applyCompaction,
+  createContextCompactor,
+  planCompaction,
+  summaryMessagePrefix,
+} from './context/compaction.js';
+export type {
+  CompactionOutcome,
+  CompactionPlan,
+  CompactionRequest,
+  ContextCompactor,
+  ContextCompactorOptions,
+  HistoryEntry,
+} from './context/compaction.js';
 export {
   createSkillTools,
   readSkillInputSchema,

@@ -13,7 +13,7 @@
           {
             "id": "00000000-0000-4000-8000-000000000002",
             "title": "未命名会话",
-            "lastSequence": 21,
+            "lastSequence": 22,
             "lastMessage": {
               "role": "assistant",
               "content": [
@@ -62,7 +62,7 @@
   "sessionDetail": {
     "id": "00000000-0000-4000-8000-000000000002",
     "title": "未命名会话",
-    "lastSequence": 21,
+    "lastSequence": 22,
     "lastMessage": {
       "role": "assistant",
       "content": [
@@ -210,6 +210,25 @@
         ],
         "toolCalls": 1,
         "failedToolCalls": 0
+      }
+    ],
+    "compactions": [
+      {
+        "compactionId": "compaction-contract",
+        "sequence": 22,
+        "occurredAt": "2026-11-24T00:00:00.000Z",
+        "trigger": "auto",
+        "summary": "用户要求委派一次审查。",
+        "coveredThroughMessageId": "00000000-0000-4000-8000-000000000005",
+        "coveredThroughSequence": 4,
+        "provider": "contract",
+        "model": "contract",
+        "tokensBefore": 6000,
+        "tokensAfter": 800,
+        "usage": {
+          "inputTokens": 500,
+          "outputTokens": 30
+        }
       }
     ]
   }

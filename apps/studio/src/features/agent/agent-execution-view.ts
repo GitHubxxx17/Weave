@@ -97,6 +97,10 @@ export function executionTurnView(snapshot: AgentExecutionSnapshot): {
       case 'plan':
         turn = { ...turn, plan: event.plan };
         break;
+      case 'context-compacting':
+      case 'context-compacted':
+      case 'context-compact-failed':
+        break; // The durable `compactions` of the Session detail carry the divider.
       case 'completed':
         break; // Only execution status plus durable history confirms completion.
     }

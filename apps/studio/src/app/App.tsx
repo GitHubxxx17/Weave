@@ -50,6 +50,7 @@ import type { ProviderDescriptor } from '../features/providers/provider-types.js
 import { createWorkspaceApi } from '../features/workspace/workspace-api.js';
 import { statusLabels, viewLabels } from './app-constants.js';
 import {
+  emptyCompactions,
   emptyTurns,
   formatMessageTime,
   formatModelLabel,
@@ -448,6 +449,7 @@ function StudioApp(): ReactElement {
     );
   }
   const turns = activeSession?.turns ?? emptyTurns;
+  const compactions = activeSession?.compactions ?? emptyCompactions;
   function submissionForTurn(turnId: string): AgentSubmissionSnapshot | undefined {
     const projected = getConversationRetry(conversationStore.getSnapshot(activeSessionId), turnId);
     if (projected !== undefined) return projected;
@@ -1207,6 +1209,7 @@ function StudioApp(): ReactElement {
             selectedModel,
           ),
           turns,
+          compactions,
           messages,
           errorMessage,
           formatTime: formatMessageTime,

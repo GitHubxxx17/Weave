@@ -187,6 +187,56 @@ describe('Session Service', () => {
     expect(detail.turns[0]?.plan).toEqual(plan);
   });
 
+  it('returns model-summary compactions so Studio can restore the divider after a reload', async () => {
+    const { service, projectStore, sessionStore } = await createContext();
+    const project = await projectStore.createProject({ name: 'Weave', folderName: 'weave' });
+    const session = await service.create(project.id);
+    expect((await service.get(session.id)).compactions).toEqual([]);
+    await sessionStore.append(session.id, [
+      {
+        type: 'message.created',
+        payload: {
+          messageId: 'user-1',
+          message: { role: 'user', content: [{ type: 'text', text: '读文件' }] },
+        },
+      },
+    ]);
+    const covered = (await service.get(session.id)).messages[0]!;
+    await sessionStore.append(session.id, [
+      {
+        type: 'context.compacted',
+        payload: {
+          compactionId: 'compaction-1',
+          trigger: 'manual',
+          summary: '用户要读文件',
+          coveredThroughMessageId: 'user-1',
+          coveredThroughSequence: covered.sequence,
+          provider: 'mock',
+          model: 'mock-model',
+          tokensBefore: 8000,
+          tokensAfter: 900,
+          usage: { inputTokens: 700, outputTokens: 40 },
+        },
+      },
+    ]);
+
+    const detail = await service.get(session.id);
+
+    expect(detail.messages).toHaveLength(1);
+    expect(detail.compactions).toEqual([
+      expect.objectContaining({
+        compactionId: 'compaction-1',
+        trigger: 'manual',
+        summary: '用户要读文件',
+        coveredThroughMessageId: 'user-1',
+        tokensBefore: 8000,
+        tokensAfter: 900,
+        usage: { inputTokens: 700, outputTokens: 40 },
+        occurredAt: expect.any(String),
+      }),
+    ]);
+  });
+
   it('creates a Session and attaches it to a Project', async () => {
     const { service, projectStore } = await createContext();
     const project = await projectStore.createProject({ name: 'Weave', folderName: 'weave' });

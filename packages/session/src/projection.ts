@@ -11,6 +11,7 @@ import {
 } from '@weave/protocol';
 import type { ToolCall } from '@weave/protocol';
 import { sessionEventSchema, type SessionEvent } from './events.js';
+import type { CompactionTrigger } from './context-compaction-events.js';
 import {
   applyAgentTaskEvent,
   createAgentTaskProjectionState,
@@ -77,6 +78,23 @@ export interface SessionStep {
   readonly plan?: AgentPlan | undefined;
 }
 
+/** One `context.compacted` fact: a model summary standing in for earlier history. */
+export interface SessionCompaction {
+  readonly compactionId: string;
+  readonly sequence: number;
+  readonly occurredAt: string;
+  readonly trigger: CompactionTrigger;
+  readonly turnId?: string | undefined;
+  readonly summary: string;
+  readonly coveredThroughMessageId: string;
+  readonly coveredThroughSequence: number;
+  readonly provider: string;
+  readonly model: string;
+  readonly tokensBefore: number;
+  readonly tokensAfter: number;
+  readonly usage?: TokenUsage | undefined;
+}
+
 /** A durable Tool Call associated with a projected Turn and Step. */
 export interface SessionToolCall {
   readonly turnId: string;
@@ -130,6 +148,8 @@ export interface SessionProjection {
   readonly deletedAt: string | undefined;
   readonly messages: readonly SessionMessage[];
   readonly turns: readonly SessionTurn[];
+  /** Model-summary compactions in event order; the last one is in effect. */
+  readonly compactions: readonly SessionCompaction[];
   readonly agentTasks?: SessionAgentTasks;
   readonly lastSequence: number;
 }
@@ -182,6 +202,7 @@ export interface ProjectionState {
   boundUserMessageIds: Set<string>;
   turns: MutableTurn[];
   turnById: Map<string, MutableTurn>;
+  compactions: SessionCompaction[];
   activeTurnId: string | undefined;
   fileContexts: FileContextProjectionState;
   agentTasks: AgentTaskProjectionState;
@@ -211,6 +232,7 @@ export function createProjectionState(): ProjectionState {
     boundUserMessageIds: new Set<string>(),
     turns: [],
     turnById: new Map<string, MutableTurn>(),
+    compactions: [],
     activeTurnId: undefined,
     fileContexts: createFileContextProjectionState(),
     agentTasks: createAgentTaskProjectionState(),
@@ -298,6 +320,40 @@ export function applyEvent(state: ProjectionState, event: SessionEvent): void {
       sequence: event.sequence,
       occurredAt: event.occurredAt,
       ...(state.activeTurnId === undefined ? {} : { turnId: state.activeTurnId }),
+    });
+  } else if (event.type === 'context.compacted') {
+    if (state.archivedAt !== undefined) {
+      throw invalidOrder('An archived Session cannot be compacted');
+    }
+    const covered = state.messages.find(
+      (message) => message.messageId === event.payload.coveredThroughMessageId,
+    );
+    if (covered === undefined || covered.sequence !== event.payload.coveredThroughSequence) {
+      throw missingReference(
+        `Compaction ${event.payload.compactionId} covers a message that does not exist`,
+      );
+    }
+    if (state.compactions.some((item) => item.compactionId === event.payload.compactionId)) {
+      throw invalidOrder(`Compaction ${event.payload.compactionId} was recorded more than once`);
+    }
+    const previous = state.compactions.at(-1);
+    if (previous !== undefined && covered.sequence < previous.coveredThroughSequence) {
+      throw invalidOrder('A compaction cannot cover less history than the previous one');
+    }
+    state.compactions.push({
+      compactionId: event.payload.compactionId,
+      sequence: event.sequence,
+      occurredAt: event.occurredAt,
+      trigger: event.payload.trigger,
+      ...(event.payload.turnId === undefined ? {} : { turnId: event.payload.turnId }),
+      summary: event.payload.summary,
+      coveredThroughMessageId: event.payload.coveredThroughMessageId,
+      coveredThroughSequence: event.payload.coveredThroughSequence,
+      provider: event.payload.provider,
+      model: event.payload.model,
+      tokensBefore: event.payload.tokensBefore,
+      tokensAfter: event.payload.tokensAfter,
+      ...(event.payload.usage === undefined ? {} : { usage: sumTokenUsage([event.payload.usage]) }),
     });
   } else if (event.type === 'turn.started') {
     if (state.archivedAt !== undefined) {
@@ -550,6 +606,10 @@ export function snapshotProjection(state: ProjectionState): SessionProjection {
         toolCall: { ...toolCall.toolCall },
       })),
       toolResults: turn.toolResults.map((toolResult) => ({ ...toolResult })),
+    })),
+    compactions: state.compactions.map((compaction) => ({
+      ...compaction,
+      ...(compaction.usage === undefined ? {} : { usage: { ...compaction.usage } }),
     })),
     lastSequence: state.lastSequence,
   };

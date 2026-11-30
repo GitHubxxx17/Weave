@@ -196,6 +196,8 @@ server、studio 共享形状；studio 侧另有自己的只读 schema，遵循�
 - **PR-A（本期）**：第 4 节全部（确定性保真压缩 + 召回工具 + context 事件/持久化/
   可视化 + 溢出识别）。
 - PR-B：阈值真正触发更激进的确定性压缩策略调优（如有需要）。
-- PR-C：L3 LLM 摘要（`context.compacted` 事件 + 溢出压缩重试 + 可选辅助模型）。
+- PR-C：L3 LLM 摘要（`context.compacted` 事件 + 溢出压缩重试 + 可选辅助模型）。已由
+  [2026-11-30-context-model-summary-design.md](2026-11-30-context-model-summary-design.md)
+  实现（使用会话当前模型，辅助模型配置不做）。
 
 合并后同步更新第 2 部分（上）llm 学习文档的上下文管控一节。

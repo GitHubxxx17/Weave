@@ -80,6 +80,8 @@ export function createLiveTurnProjector(
   };
   let text = '';
   let reasoning = '';
+  /** A model summary of older history is being generated for this turn. */
+  let compacting = false;
   const calls = new Map<
     string,
     { readonly id: string; readonly name: string; readonly arguments: string }
@@ -154,6 +156,13 @@ export function createLiveTurnProjector(
         turn = { ...turn, plan: event.plan };
         turnDirty = true;
         break;
+      case 'context-compacting':
+        compacting = true;
+        break;
+      case 'context-compacted':
+      case 'context-compact-failed':
+        compacting = false;
+        break;
       case 'completed':
         return; // Runtime events cannot confirm durable completion.
     }
@@ -212,6 +221,7 @@ export function createLiveTurnProjector(
         occurredAt: source.createdAt,
         turnId: source.turnId,
         durableMessageIds: [],
+        ...(compacting ? { compacting: true } : {}),
       };
       projection = {
         sessionId: owner.sessionId,

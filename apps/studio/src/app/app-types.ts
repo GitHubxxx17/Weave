@@ -4,7 +4,11 @@ import type {
   ConversationRow,
 } from '../features/conversation/conversation-types.js';
 import type { AgentTaskResultPointer } from '../features/tasks/task-types.js';
-import type { SessionDetail, TurnSummary } from '../features/workspace/workspace-types.js';
+import type {
+  SessionCompaction,
+  SessionDetail,
+  TurnSummary,
+} from '../features/workspace/workspace-types.js';
 
 export type RunStatus = 'idle' | 'streaming' | 'completed' | 'error' | 'cancelled';
 
@@ -56,6 +60,8 @@ export type StudioSession = {
   readonly archivedAt: string | null;
   readonly messages: readonly ChatMessage[];
   readonly turns: readonly TurnSummary[];
+  /** Model-summary compactions of the Session, oldest first. */
+  readonly compactions?: readonly SessionCompaction[];
   readonly detailKnown: boolean;
   readonly durableSequence?: number;
   readonly taskOrigin?: SessionDetail['taskOrigin'];

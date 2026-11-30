@@ -2599,6 +2599,9 @@ describe('Agent Runner context management', () => {
           defaultWindowTokens: 200,
           reserveOutputTokens: scenario === 'tools-and-reserve' ? 100 : 0,
           marginRatio: 0,
+          // This test pins the deterministic gate; summary compaction is covered
+          // in context-compaction.test.ts.
+          autoCompact: false,
         },
         ...(scenario !== 'tools-and-reserve'
           ? {}

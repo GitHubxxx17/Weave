@@ -1,4 +1,9 @@
-import type { SessionDetail, TurnSummary, WorkspaceMessage } from '../workspace/workspace-types.js';
+import type {
+  SessionCompaction,
+  SessionDetail,
+  TurnSummary,
+  WorkspaceMessage,
+} from '../workspace/workspace-types.js';
 import type {
   CapturedSubmission,
   ConversationRow,
@@ -180,14 +185,25 @@ export function projectConversation(
     tools: ToolStepData[];
     occurredAt: string;
     durableMessageIds: string[];
+    compactedBefore?: SessionCompaction;
   };
+  // The divider sits before the first message the summary does not cover.
+  const dividerByIndex = new Map<number, SessionCompaction>();
+  for (const compaction of detail.compactions ?? []) {
+    const firstKept = detail.messages.findIndex(
+      (message) => (message.sequence ?? 0) > compaction.coveredThroughSequence,
+    );
+    if (firstKept >= 0) dividerByIndex.set(firstKept, compaction);
+  }
   const rows: (ConversationRow | MutableCard)[] = [];
   const cardByTurn = new Map<string, MutableCard>();
   detail.messages.forEach((message, index) => {
     const id = message.messageId ?? `${detail.id}-message-${index + 1}`;
+    const compactedBefore = dividerByIndex.get(index);
     if (message.role === 'user') {
       rows.push({
         id,
+        ...(compactedBefore === undefined ? {} : { compactedBefore }),
         role: 'user',
         text: messageText(message),
         reasoning: '',
@@ -222,6 +238,7 @@ export function projectConversation(
         rows.push(card);
         if (message.turnId !== undefined) cardByTurn.set(message.turnId, card);
       }
+      if (compactedBefore !== undefined) card.compactedBefore = compactedBefore;
       card.text += messageText(message);
       card.reasoning += messageText(message, 'reasoning');
       if (message.messageId !== undefined) card.durableMessageIds.push(message.messageId);
@@ -454,6 +471,7 @@ export function projectWorkspaceMessages(
       lastSequence: 0,
       messages: [...messages],
       turns: [...turns],
+      compactions: [],
     }),
   );
 }

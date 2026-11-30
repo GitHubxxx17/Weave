@@ -75,7 +75,10 @@ function toolCallPath(argumentsText: string): string | undefined {
 }
 
 /** Bound both retained ends and the omission notice with the same estimator. */
-function truncateToTokens(text: string, maxTokens: number): { text: string; truncated: boolean } {
+export function truncateToTokens(
+  text: string,
+  maxTokens: number,
+): { text: string; truncated: boolean } {
   if (estimateTokens(text) <= maxTokens) return { text, truncated: false };
   const characters = Array.from(text);
   const render = (retained: number): string => {

@@ -5,7 +5,11 @@ import type {
 } from '../agent/agent-execution-types.js';
 import type { FileAttachmentSummary } from '../file-context/file-context-types.js';
 import type { SkillSummary } from '../skills/skill-types.js';
-import type { SessionDetail, TurnSummary } from '../workspace/workspace-types.js';
+import type {
+  SessionCompaction,
+  SessionDetail,
+  TurnSummary,
+} from '../workspace/workspace-types.js';
 import type { ToolStepData } from './tool-step.js';
 
 export type ConversationRunStatus = 'idle' | 'streaming' | 'completed' | 'cancelled' | 'error';
@@ -26,6 +30,10 @@ export interface ConversationRow {
   readonly images?: readonly { readonly mediaType: string; readonly data: string }[] | undefined;
   readonly turnId?: string | undefined;
   readonly durableMessageIds?: readonly string[];
+  /** A model summary of older history is being generated while this reply streams. */
+  readonly compacting?: boolean | undefined;
+  /** The earlier conversation before this row was replaced by a model summary. */
+  readonly compactedBefore?: SessionCompaction | undefined;
 }
 export interface ToolIdentity {
   readonly sessionId: string;

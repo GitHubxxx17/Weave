@@ -8,6 +8,7 @@ import type {
   ProjectWithSessions,
   SessionDetail,
   SessionSummary,
+  SessionCompaction,
   TurnSummary,
 } from '../features/workspace/workspace-types.js';
 import type { StudioProject, StudioSession, ToolActivity } from './app-types.js';
@@ -60,6 +61,7 @@ export function updateToolActivity(
 }
 
 export const emptyTurns: readonly TurnSummary[] = [];
+export const emptyCompactions: readonly SessionCompaction[] = [];
 
 /** Temporary Turn id used while a run streams, replaced by the durable id on completion. */
 export function liveTurnIdFor(assistantMessageId: string): string {
@@ -111,6 +113,7 @@ export function toStudioSession(session: SessionSummary | SessionDetail): Studio
     archivedAt: session.archivedAt ?? null,
     messages: 'messages' in session ? conversationRows(projectConversation(session)) : [],
     turns: 'turns' in session ? session.turns : [],
+    ...('compactions' in session ? { compactions: session.compactions } : {}),
     detailKnown: 'messages' in session,
     durableSequence: session.lastSequence,
     ...('taskOrigin' in session ? { taskOrigin: session.taskOrigin } : {}),
