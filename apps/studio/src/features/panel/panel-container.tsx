@@ -10,6 +10,7 @@ import type { PluginPanelsState } from './use-plugin-panels.js';
 import type { PluginPanelDescriptor } from './plugin-panel-types.js';
 import { DeclarativePluginPanel } from './declarative-plugin-panel.js';
 import { usePanelTabs, type PanelTab } from './use-panel-tabs.js';
+import { useTabListFade } from './use-tab-list-fade.js';
 
 type OpenMenu = { readonly type: 'add' } | { readonly type: 'tab'; readonly id: string } | null;
 
@@ -97,6 +98,8 @@ export function PanelContainer({
 }: PanelContainerProps): ReactElement {
   const tabs = usePanelTabs();
   const tablistRef = useRef<HTMLDivElement>(null);
+  const tabFrameRef = useRef<HTMLDivElement>(null);
+  useTabListFade(tabFrameRef, tablistRef, tabs.layout.tabs.length, collapsed || routeHidden);
   useEffect(() => {
     if (!collapsed && !routeHidden) {
       const active = tablistRef.current?.querySelector<HTMLButtonElement>(
@@ -144,116 +147,118 @@ export function PanelContainer({
         />
       ) : null}
       <div className="panel-tabbar">
-        <div ref={tablistRef} className="panel-tablist" role="tablist" aria-label="面板标签">
-          {labelTabs(tabs.layout.tabs, available).map(({ tab, descriptor, label }) => {
-            if (descriptor === undefined) {
-              return null;
-            }
-            const isActive = tab.id === tabs.layout.active;
-            const isPinned = tabs.layout.pinned.includes(tab.id);
-            const dropHint =
-              drag !== null && drag.overId === tab.id && drag.dragId !== tab.id
-                ? drag.after
-                  ? ' panel-tab-drop-after'
-                  : ' panel-tab-drop-before'
-                : '';
-            return (
-              <div
-                className={`panel-tab${isActive ? ' panel-tab-active' : ''}${
-                  drag?.dragId === tab.id ? ' panel-tab-dragging' : ''
-                }${dropHint}`}
-                key={tab.id}
-                draggable
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = 'move';
-                  event.dataTransfer.setData('text/plain', tab.id);
-                  setDrag({ dragId: tab.id, overId: tab.id, after: false });
-                }}
-                onDragOver={(event) => {
-                  if (drag === null) {
-                    return;
-                  }
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = 'move';
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  const after = event.clientX > rect.left + rect.width / 2;
-                  setDrag((current) =>
-                    current === null ? current : { ...current, overId: tab.id, after },
-                  );
-                }}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  if (drag !== null) {
-                    tabs.reorder(drag.dragId, tab.id, drag.after);
-                  }
-                  setDrag(null);
-                }}
-                onDragEnd={() => setDrag(null)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  setMenu({ type: 'tab', id: tab.id });
-                }}
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  className="panel-tab-button"
-                  onClick={() => {
-                    tabs.activate(tab.id);
+        <div ref={tabFrameRef} className="panel-tablist-frame">
+          <div ref={tablistRef} className="panel-tablist" role="tablist" aria-label="面板标签">
+            {labelTabs(tabs.layout.tabs, available).map(({ tab, descriptor, label }) => {
+              if (descriptor === undefined) {
+                return null;
+              }
+              const isActive = tab.id === tabs.layout.active;
+              const isPinned = tabs.layout.pinned.includes(tab.id);
+              const dropHint =
+                drag !== null && drag.overId === tab.id && drag.dragId !== tab.id
+                  ? drag.after
+                    ? ' panel-tab-drop-after'
+                    : ' panel-tab-drop-before'
+                  : '';
+              return (
+                <div
+                  className={`panel-tab${isActive ? ' panel-tab-active' : ''}${
+                    drag?.dragId === tab.id ? ' panel-tab-dragging' : ''
+                  }${dropHint}`}
+                  key={tab.id}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData('text/plain', tab.id);
+                    setDrag({ dragId: tab.id, overId: tab.id, after: false });
+                  }}
+                  onDragOver={(event) => {
+                    if (drag === null) {
+                      return;
+                    }
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    const after = event.clientX > rect.left + rect.width / 2;
+                    setDrag((current) =>
+                      current === null ? current : { ...current, overId: tab.id, after },
+                    );
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    if (drag !== null) {
+                      tabs.reorder(drag.dragId, tab.id, drag.after);
+                    }
+                    setDrag(null);
+                  }}
+                  onDragEnd={() => setDrag(null)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setMenu({ type: 'tab', id: tab.id });
                   }}
                 >
-                  <descriptor.Icon aria-hidden="true" />
-                  <span className="panel-tab-label">{label}</span>
-                </button>
-                {isPinned ? null : (
                   <button
                     type="button"
-                    className="panel-tab-close"
-                    aria-label={`关闭${label}`}
-                    onClick={() => tabs.close(tab.id)}
+                    role="tab"
+                    aria-selected={isActive}
+                    className="panel-tab-button"
+                    onClick={() => {
+                      tabs.activate(tab.id);
+                    }}
                   >
-                    <X aria-hidden="true" />
+                    <descriptor.Icon aria-hidden="true" />
+                    <span className="panel-tab-label">{label}</span>
                   </button>
-                )}
-                {menu?.type === 'tab' && menu.id === tab.id ? (
-                  <div
-                    className="popup-menu panel-tab-menu"
-                    role="menu"
-                    aria-label={`${label}标签操作`}
-                  >
+                  {isPinned ? null : (
                     <button
                       type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        tabs.togglePin(tab.id);
-                        setMenu(null);
-                      }}
+                      className="panel-tab-close"
+                      aria-label={`关闭${label}`}
+                      onClick={() => tabs.close(tab.id)}
                     >
-                      <span className="menu-icon">
-                        {isPinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
-                      </span>
-                      {isPinned ? '取消固定' : '固定'}
+                      <X aria-hidden="true" />
                     </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      disabled={isPinned}
-                      onClick={() => {
-                        tabs.close(tab.id);
-                        setMenu(null);
-                      }}
+                  )}
+                  {menu?.type === 'tab' && menu.id === tab.id ? (
+                    <div
+                      className="popup-menu panel-tab-menu"
+                      role="menu"
+                      aria-label={`${label}标签操作`}
                     >
-                      <span className="menu-icon">
-                        <X aria-hidden="true" />
-                      </span>
-                      关闭
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-            );
-          })}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          tabs.togglePin(tab.id);
+                          setMenu(null);
+                        }}
+                      >
+                        <span className="menu-icon">
+                          {isPinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
+                        </span>
+                        {isPinned ? '取消固定' : '固定'}
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={isPinned}
+                        onClick={() => {
+                          tabs.close(tab.id);
+                          setMenu(null);
+                        }}
+                      >
+                        <span className="menu-icon">
+                          <X aria-hidden="true" />
+                        </span>
+                        关闭
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
         </div>
         <div className="panel-tabbar-actions">
           <div className="menu-anchor">
