@@ -12,6 +12,7 @@ import type { ReactElement } from 'react';
 import { findShortcutLabel } from '../features/conversation/use-find-shortcut.js';
 import type { useAgentTasks } from '../features/tasks/use-agent-tasks.js';
 import { isSettledTask } from '../features/tasks/task-panel.js';
+import { TaskHeaderBadge } from '../features/tasks/task-header-badge.js';
 import type { OpenMenu, StudioProject, StudioSession } from './app-types.js';
 
 type AgentTaskState = ReturnType<typeof useAgentTasks>;
@@ -78,6 +79,7 @@ export function ChatHeader({
         <strong>{activeSession?.title ?? '未命名会话'}</strong>
       </div>
       <div className="header-actions">
+        <TaskHeaderBadge />
         {activeChildTask !== undefined && !isSettledTask(activeChildTask) ? (
           <button
             className="icon-button"

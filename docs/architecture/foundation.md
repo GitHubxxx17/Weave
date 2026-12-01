@@ -309,7 +309,10 @@ binding stays the authority and only the resolved workspace root moves. A
 finished worktree task's changes are applied to the Project folder (conflicts
 write nothing) or discarded, by the parent Agent's tools or by the user in
 Studio; applying never commits. No OS isolation is implied. Studio observes tasks and
-approvals over HTTP/SSE; it cannot create Runtime authority.
+approvals over HTTP/SSE; it cannot create Runtime authority. Studio does not delegate
+by hand: a Turn's spawned tasks appear as one summary card in the conversation, and the
+side panel's tasks page lists every task of the root Session grouped by Turn (see the
+[summary card design](../superpowers/specs/2026-11-30-subtask-summary-card-design.md)).
 
 Cross-Session writes have no joint transaction: preallocated IDs, exact readback
 and conservative uncertain-state fences prevent duplicate launches. Restart

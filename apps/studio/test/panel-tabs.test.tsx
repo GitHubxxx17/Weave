@@ -2,9 +2,10 @@
 
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 import { PanelContainer } from '../src/features/panel/panel-container.js';
+import { requestOpenPanel } from '../src/features/panel/panel-open-request.js';
 import { PluginCatalogProvider } from '../src/features/plugins/plugin-catalog-context.js';
 import { createPluginCatalogStore } from '../src/features/plugins/plugin-catalog-store.js';
 import type { PanelContext } from '../src/features/panel/panel-data.js';
@@ -94,6 +95,15 @@ describe('PanelContainer multi-tab', () => {
     }
     expect(screen.queryByRole('tab', { name: '预览' })).toBeNull();
     expect(screen.queryByRole('tab', { name: '终端' })).toBeNull();
+  });
+
+  it('adds and focuses the 子任务 tab on an open request, without duplicating it', () => {
+    renderPanel();
+    expect(screen.queryByRole('tab', { name: '子任务' })).toBeNull();
+    act(() => requestOpenPanel('tasks'));
+    expect(screen.getByRole('tab', { name: '子任务' }).getAttribute('aria-selected')).toBe('true');
+    act(() => requestOpenPanel('tasks'));
+    expect(screen.getAllByRole('tab', { name: '子任务' })).toHaveLength(1);
   });
 
   it('opens two independent preview tabs and numbers the duplicates', () => {
