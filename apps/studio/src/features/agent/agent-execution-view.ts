@@ -1,4 +1,5 @@
 import { sumUsage } from '../conversation/turn-stats.js';
+import { appendStepReasoning } from '../conversation/reasoning-steps.js';
 import type { SessionDetail, TurnSummary, WorkspaceMessage } from '../workspace/workspace-types.js';
 import type { AgentExecutionSnapshot } from './agent-execution-types.js';
 import type { AgentRuntimeEvent } from './agent-types.js';
@@ -24,6 +25,8 @@ export function executionTurnView(snapshot: AgentExecutionSnapshot): {
 } {
   let text = '';
   let reasoning = '';
+  /** A model step finished since the last reasoning delta. */
+  let stepEnded = false;
   const calls = new Map<string, { id: string; name: string; arguments: string }>();
   const results = new Map<string, Extract<WorkspaceMessage, { role: 'tool' }>>();
   const toolResults = new Map<string, TurnSummary['toolResults'][number]>();
@@ -62,10 +65,16 @@ export function executionTurnView(snapshot: AgentExecutionSnapshot): {
         text += event.text;
         break;
       case 'reasoning-delta':
-        reasoning += event.text;
+        if (event.text !== '') {
+          reasoning = stepEnded
+            ? appendStepReasoning(reasoning, event.text)
+            : reasoning + event.text;
+          stepEnded = false;
+        }
         break;
       case 'tool-call':
       case 'tool-executing':
+        stepEnded = true;
         calls.set(event.toolCall.id, event.toolCall);
         break;
       case 'tool-result':
@@ -85,6 +94,7 @@ export function executionTurnView(snapshot: AgentExecutionSnapshot): {
         });
         break;
       case 'usage': {
+        stepEnded = true;
         const usage = Object.fromEntries(
           Object.entries(event.usage).filter(([, count]) => count !== undefined),
         );

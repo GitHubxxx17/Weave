@@ -6,6 +6,7 @@ import type {
   ConversationRow,
   LiveOwner,
 } from '../conversation/conversation-types.js';
+import { appendStepReasoning } from '../conversation/reasoning-steps.js';
 import type { ToolStepData, ToolStepStatus } from '../conversation/tool-step.js';
 import { durableMessageKey, toolIdentityKey } from '../conversation/conversation-model.js';
 import { sumUsage } from '../conversation/turn-stats.js';
@@ -91,6 +92,8 @@ export function createLiveTurnProjector(
   }
   const segments: Segment[] = [{ id: source.turnId, text: '', reasoning: '', callIds: [] }];
   const insertedRows: ConversationRow[] = [];
+  /** A model step finished since the last reasoning delta (tool call, tool result or usage). */
+  let stepEnded = false;
   const current = (): Segment => segments[segments.length - 1]!;
   /** A model summary of older history is being generated for this turn. */
   let compacting = false;
@@ -132,7 +135,14 @@ export function createLiveTurnProjector(
         current().text += event.text;
         break;
       case 'reasoning-delta':
-        current().reasoning += event.text;
+        if (event.text !== '') {
+          const segment = current();
+          // Reasoning that resumes after a tool call or usage report is a new model step.
+          segment.reasoning = stepEnded
+            ? appendStepReasoning(segment.reasoning, event.text)
+            : segment.reasoning + event.text;
+          stepEnded = false;
+        }
         break;
       case 'message-inserted':
         if (insertedRows.some((row) => row.id === event.userMessageId)) break;
@@ -156,12 +166,14 @@ export function createLiveTurnProjector(
         break;
       case 'tool-call':
       case 'tool-executing':
+        stepEnded = true;
         if (!calls.has(event.toolCall.id)) current().callIds.push(event.toolCall.id);
         calls.set(event.toolCall.id, event.toolCall);
         statuses.set(event.toolCall.id, event.type === 'tool-call' ? 'called' : 'executing');
         toolsDirty = true;
         break;
       case 'tool-result':
+        stepEnded = true;
         results.set(event.result.toolCallId, {
           content: event.result.content,
           status: event.status ?? 'completed',
@@ -175,6 +187,7 @@ export function createLiveTurnProjector(
         turnDirty = true;
         break;
       case 'usage': {
+        stepEnded = true;
         const usage = Object.fromEntries(
           Object.entries(event.usage).filter(([, value]) => value !== undefined),
         );

@@ -13,6 +13,7 @@ import type {
   DurableMessageIdentity,
   ToolIdentity,
 } from './conversation-types.js';
+import { appendStepReasoning } from './reasoning-steps.js';
 import type { ToolDenial, ToolStepData } from './tool-step.js';
 
 export const toolIdentityKey = (identity: ToolIdentity): string =>
@@ -260,7 +261,7 @@ export function projectConversation(
       }
       if (compactedBefore !== undefined) card.compactedBefore = compactedBefore;
       card.text += messageText(message);
-      card.reasoning += messageText(message, 'reasoning');
+      card.reasoning = appendStepReasoning(card.reasoning, messageText(message, 'reasoning'));
       if (message.messageId !== undefined) card.durableMessageIds.push(message.messageId);
       for (const call of message.toolCalls ?? []) {
         const key =
