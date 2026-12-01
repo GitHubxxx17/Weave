@@ -9,6 +9,7 @@ import { CompactingStatus, CompactionDivider } from './compaction-divider.js';
 import { MarkdownMessage } from './markdown-message.js';
 import { MessageFooter } from './message-footer.js';
 import { ToolStep } from './tool-step.js';
+import { TurnTaskCard } from '../tasks/task-summary-card.js';
 import type {
   ConversationAction,
   ConversationRow as RowData,
@@ -198,6 +199,9 @@ export const ConversationRow = memo(function ConversationRow({
             </div>
           ) : null}
         </details>
+      ) : null}
+      {row.role === 'assistant' && row.turnId !== undefined && isLastReply ? (
+        <TurnTaskCard sessionId={sessionId} turnId={row.turnId} />
       ) : null}
       <div className="message">
         <FileAttachmentSummaries files={row.fileAttachments} />

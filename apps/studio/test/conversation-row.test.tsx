@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ToolStep } from '../src/features/conversation/tool-step.js';
 import { ConversationRow } from '../src/features/conversation/conversation-row.js';
 import { createConversationUiState } from '../src/features/conversation/conversation-ui-state.js';
+import {
+  AgentTasksContext,
+  type AgentTasksContextValue,
+} from '../src/features/tasks/task-context.js';
 import { createTurnFileReviewStore } from '../src/features/file-undo/turn-file-review-store.js';
 
 afterEach(cleanup);
@@ -128,5 +132,90 @@ describe('messages inserted into a running turn', () => {
     );
     expect(screen.queryByText('暂无回复')).toBeNull();
     expect(screen.queryByText('Agent 没有返回文本')).toBeNull();
+  });
+});
+
+describe('turn task card', () => {
+  const baseTask = {
+    taskId: '00000000-0000-4000-8000-000000000001',
+    rootSessionId: 'session',
+    parentSessionId: 'session',
+    parentTurnId: 'turn',
+    childSessionId: '10000000-0000-4000-8000-000000000001',
+    childExecutionId: '20000000-0000-4000-8000-000000000001',
+    childTurnId: '30000000-0000-4000-8000-000000000001',
+    title: '检查变更',
+    access: 'read-only',
+    permissionMode: 'ask',
+    acceptedAt: '2026-11-30T00:00:00.000Z',
+    status: 'running',
+    resultKind: 'none',
+    preview: '',
+    previewTruncated: false,
+    pendingApprovalIds: [],
+    pendingApprovalCount: 0,
+  } as const;
+  const value: AgentTasksContextValue = {
+    tasks: [
+      baseTask,
+      { ...baseTask, taskId: '00000000-0000-4000-8000-000000000002', title: '改写文档' },
+    ],
+    totalCount: 2,
+    pending: new Set<string>(),
+    error: undefined,
+    reconnecting: false,
+    hasMore: false,
+    loadingPage: false,
+    loadMore: () => {},
+    stop: () => {},
+    openChild: () => {},
+    openPanel: () => {},
+  };
+  function rowProps(isLastReply: boolean) {
+    return {
+      row: {
+        id: 'row',
+        role: 'assistant' as const,
+        turnId: 'turn',
+        text: 'answer',
+        reasoning: '',
+        tools: [
+          { ...tool, name: 'agent_spawn', arguments: '{"title":"检查变更"}', toolCallId: 'a' },
+          { ...tool, name: 'agent_wait', arguments: '{"taskIds":["x","y"]}', toolCallId: 'b' },
+        ],
+        occurredAt: '2026-11-30T00:00:00Z',
+      },
+      sessionId: 'session',
+      projectId: 'project',
+      turn: undefined,
+      isLatestAssistant: false,
+      isLastReply,
+      canRetry: false,
+      hasRetry: false,
+      hasUser: false,
+      status: 'completed' as const,
+      sessionHasWork: false,
+      canCompose: false,
+      onAction: () => {},
+      uiState: createConversationUiState(),
+      fileReviewStore: createTurnFileReviewStore(),
+    };
+  }
+  it('shows one card for the turn on its last reply row', () => {
+    render(
+      <AgentTasksContext.Provider value={value}>
+        <ConversationRow {...rowProps(true)} />
+      </AgentTasksContext.Provider>,
+    );
+    expect(screen.getAllByLabelText('子任务汇总')).toHaveLength(1);
+    expect(screen.getByText('子任务 · 2 个并行中')).toBeTruthy();
+  });
+  it('shows no card on earlier rows of the same turn', () => {
+    render(
+      <AgentTasksContext.Provider value={value}>
+        <ConversationRow {...rowProps(false)} />
+      </AgentTasksContext.Provider>,
+    );
+    expect(screen.queryByLabelText('子任务汇总')).toBeNull();
   });
 });

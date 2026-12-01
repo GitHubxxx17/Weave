@@ -1028,15 +1028,10 @@ describe('Agent Tasks in Studio', () => {
     const detail = Promise.withResolvers<void>();
     installTasks({ delayDetail: detail.promise });
     await renderApp();
-    const taskDisclosure = await screen.findByText('并行子任务（1） · 有待审批');
-    (taskDisclosure.parentElement as HTMLDetailsElement).open = true;
+    fireEvent.click(await screen.findByRole('button', { name: '1 个子任务运行中 · 有待审批' }));
     fireEvent.change(screen.getByLabelText('发送消息'), { target: { value: '先保留这条草稿' } });
-    fireEvent.change(screen.getByLabelText('委派说明'), { target: { value: '检查覆盖范围' } });
-    fireEvent.click(screen.getByRole('button', { name: '添加到会话草稿' }));
     const draft = (screen.getByLabelText('发送消息') as HTMLTextAreaElement).value;
-    expect(draft).toContain(
-      '先保留这条草稿\n\n请将以下工作委派给子任务，访问权限为只读（read-only）',
-    );
+    expect(draft).toBe('先保留这条草稿');
     expect(streamAgentRunMock).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '打开子会话：检查变更' }));
     expect((screen.getByLabelText('发送消息') as HTMLTextAreaElement).value).toBe(draft);
@@ -1051,8 +1046,6 @@ describe('Agent Tasks in Studio', () => {
     fireEvent.click(screen.getByRole('button', { name: '停止子任务' }));
     fireEvent.click(screen.getByRole('button', { name: '返回父会话' }));
     expect((screen.getByLabelText('发送消息') as HTMLTextAreaElement).value).toBe(draft);
-    (screen.getByText('并行子任务（1） · 有待审批').parentElement as HTMLDetailsElement).open =
-      true;
     fireEvent.click(screen.getByRole('button', { name: '停止全部子任务' }));
     expect(
       fetchMock.mock.calls.filter(([input]) => String(input).includes('/tasks/events')),
@@ -1102,8 +1095,8 @@ describe('Agent Tasks in Studio', () => {
     });
     try {
       await renderApp();
-      const disclosure = await screen.findByText('并行子任务（1）');
-      (disclosure.parentElement as HTMLDetailsElement).open = true;
+      fireEvent.click(await screen.findByRole('button', { name: '添加面板' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /子任务/ }));
       fireEvent.click(screen.getByRole('button', { name: '查看全文：检查变更' }));
       await frames.until(() => {
         expect((document.activeElement as HTMLElement)?.dataset.turnId).toBe(pointer.turnId);
@@ -1175,8 +1168,7 @@ describe('Agent Tasks in Studio', () => {
   it('keeps the root Session highlighted and remembered while a task Session is open', async () => {
     installTasks({ childOrigin: true, listChild: true });
     await renderApp();
-    const disclosure = await screen.findByText('并行子任务（1） · 有待审批');
-    (disclosure.parentElement as HTMLDetailsElement).open = true;
+    fireEvent.click(await screen.findByRole('button', { name: '1 个子任务运行中 · 有待审批' }));
     expect(screen.queryByRole('button', { name: '会话：检查变更' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '打开子会话：检查变更' }));
     await screen.findByText('子会话只读。返回父会话继续发送。');

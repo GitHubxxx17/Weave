@@ -8,6 +8,7 @@ import {
   Globe,
   LayoutGrid,
   ListChecks,
+  ListTree,
   SquareTerminal,
   Wrench,
   type LucideIcon,
@@ -24,6 +25,7 @@ import { PreviewPanel } from './preview-panel.js';
 import { TerminalPanel } from './terminal-panel.js';
 import { FileTreePanel } from '../files-tree/file-tree-panel.js';
 import { GitPanel } from '../git/git-panel.js';
+import { TasksPanel } from '../tasks/task-panel.js';
 
 /** Every side-panel kind. */
 export type BuiltinPanelKind =
@@ -36,7 +38,8 @@ export type BuiltinPanelKind =
   | 'plan'
   | 'preview'
   | 'terminal'
-  | 'git';
+  | 'git'
+  | 'tasks';
 
 export type PanelKind = BuiltinPanelKind;
 
@@ -181,6 +184,16 @@ export const panelDescriptors: readonly PanelDescriptor[] = [
         isRunning={context.isRunning}
       />
     ),
+  },
+  {
+    kind: 'tasks',
+    label: '子任务',
+    Icon: ListTree,
+    defaultPinned: false,
+    comingSoon: false,
+    keepAlive: false,
+    multi: false,
+    render: () => <TasksPanel />,
   },
 ];
 
