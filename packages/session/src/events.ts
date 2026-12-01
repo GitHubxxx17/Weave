@@ -358,6 +358,7 @@ const taskFactEnvelope = {
 const [
   taskAcceptedSchema,
   taskOriginSchema,
+  taskStartedSchema,
   taskDispatchedSchema,
   taskCancelRequestedSchema,
   taskSettledSchema,
@@ -366,6 +367,7 @@ const [
 const persistedEventSchemas = [
   taskAcceptedSchema.extend(taskFactEnvelope),
   taskOriginSchema.extend(taskFactEnvelope),
+  taskStartedSchema.extend(taskFactEnvelope),
   taskDispatchedSchema.extend(taskFactEnvelope),
   taskCancelRequestedSchema.extend(taskFactEnvelope),
   taskSettledSchema.extend(taskFactEnvelope),

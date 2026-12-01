@@ -127,3 +127,14 @@ it('labels step-limited output as partial and prepares read-only or explicit wor
   fireEvent.click(screen.getByRole('button', { name: '添加到会话草稿' }));
   expect(onPrepare).toHaveBeenLastCalledWith('检查改动', 'workspace');
 });
+
+it('labels a queued task with its place in line', () => {
+  const props = { onOpen: vi.fn(), onStop: vi.fn(), pending: new Set<string>() };
+  render(
+    <AgentTaskPanel
+      {...props}
+      tasks={[{ ...task, status: 'queued', queuePosition: 2, pendingApprovalCount: 0 }]}
+    />,
+  );
+  expect(screen.getByText('排队中（第 2 位）')).toBeDefined();
+});

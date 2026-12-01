@@ -8,6 +8,7 @@ import {
   agentTaskFactDigest,
   createInMemorySessionEventStore,
   createSqliteSessionEventStore,
+  projectSession,
   type NewSessionEvent,
   type SessionEventStore,
 } from '@weave/session';
@@ -997,15 +998,17 @@ describe('Agent task admission and materialization', () => {
           await tasks.spawn(request, context);
         } else {
           await vi.waitFor(() => expect(releases).toHaveLength(4));
-          await expect(tasks.spawn(request, context)).rejects.toMatchObject({
-            code: 'agent-task-capacity',
-          });
+          // The four blocked tasks still hold their running slots, so the fifth one waits.
+          await expect(tasks.spawn(request, context)).resolves.toMatchObject({ status: 'queued' });
         }
       },
       { count: 5 },
     );
-    expect(reserves).toHaveLength(4);
-    expect(tasks.snapshot('root').map(({ status }) => status)).toEqual(Array(4).fill('blocked'));
+    expect(reserves).toHaveLength(5);
+    expect(tasks.snapshot('root').map(({ status }) => status)).toEqual([
+      ...Array(4).fill('blocked'),
+      'queued',
+    ]);
     expect(
       (await original.read('root')).filter(({ type }) => type === 'agent.task.settled'),
     ).toHaveLength(0);
@@ -1013,14 +1016,14 @@ describe('Agent task admission and materialization', () => {
     await tasks.retry('root');
     await vi.waitFor(() =>
       expect(tasks.snapshot('root').map(({ status }) => status)).toEqual(
-        Array(4).fill('completed'),
+        Array(5).fill('completed'),
       ),
     );
     expect(releases).toEqual(reserves);
     await onSpawn(async (context) => {
       await tasks.spawn(request, context);
     });
-    expect(reserves).toHaveLength(5);
+    expect(reserves).toHaveLength(6);
   });
 
   it('enforces sixteen accepted children per parent Turn after earlier children settle', async () => {
@@ -1048,7 +1051,7 @@ describe('Agent task admission and materialization', () => {
     expect(reserves).toHaveLength(16);
   });
 
-  it('enforces sixteen live children across distinct roots before retaining another Generation pin', async () => {
+  it('queues a child once sixteen run across distinct roots', async () => {
     const allowCreate = deferred();
     const { tasks, original, reserves, onSpawn } = setup({
       beforeCreate: () => allowCreate.promise,
@@ -1064,14 +1067,15 @@ describe('Agent task admission and materialization', () => {
       }
       await onSpawn(
         async (context) => {
-          await expect(tasks.spawn(request, context)).rejects.toMatchObject({
-            code: 'agent-task-capacity',
+          await expect(tasks.spawn(request, context)).resolves.toMatchObject({
+            status: 'queued',
           });
         },
         { root: 'fifth-root' },
       );
-      expect(reserves).toHaveLength(16);
-      expect(await acceptedFacts(original, 'fifth-root')).toHaveLength(0);
+      expect(reserves).toHaveLength(17);
+      expect(tasks.snapshot('fifth-root').map(({ status }) => status)).toEqual(['queued']);
+      expect(await acceptedFacts(original, 'fifth-root')).toHaveLength(1);
     } finally {
       allowCreate.resolve();
     }
@@ -1093,5 +1097,281 @@ describe('Agent task admission and materialization', () => {
     expect(await acceptedFacts(original)).toHaveLength(0);
     expect(creates).toEqual([]);
     expect(starts).toEqual([]);
+  });
+});
+
+describe('Agent task queue', () => {
+  const statuses = (tasks: ReturnType<typeof setup>['tasks'], root = 'root') =>
+    tasks.snapshot(root).map(({ status }) => status);
+
+  it('queues from the fifth child, numbers the queue and starts children in acceptance order', async () => {
+    const allowCreate = deferred();
+    const { tasks, original, starts, reserves, onSpawn } = setup({
+      beforeCreate: () => allowCreate.promise,
+    });
+    const receipts: Awaited<ReturnType<typeof tasks.spawn>>[] = [];
+    try {
+      await onSpawn(
+        async (context) => {
+          receipts.push(await tasks.spawn(request, context));
+        },
+        { count: 7 },
+      );
+      expect(receipts.map(({ status }) => status)).toEqual([
+        ...Array(4).fill('preparing'),
+        'queued',
+        'queued',
+        'queued',
+      ]);
+      expect(
+        tasks.snapshot('root').map(({ status, queuePosition }) => [status, queuePosition]),
+      ).toEqual([
+        ...Array(4).fill(['preparing', undefined]),
+        ['queued', 1],
+        ['queued', 2],
+        ['queued', 3],
+      ]);
+      expect(reserves).toHaveLength(7);
+      const facts = await original.read('root');
+      expect(
+        facts.flatMap((event) =>
+          event.type === 'agent.task.accepted' ? [event.payload.queued] : [],
+        ),
+      ).toEqual([...Array(4).fill(undefined), true, true, true]);
+      expect(facts.filter(({ type }) => type === 'agent.task.started')).toHaveLength(0);
+      expect(projectSession(facts).agentTasks?.tasks.map(({ queued }) => queued)).toEqual([
+        ...Array(4).fill(undefined),
+        true,
+        true,
+        true,
+      ]);
+    } finally {
+      allowCreate.resolve();
+    }
+    await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(7).fill('completed')));
+    const facts = await original.read('root');
+    expect(
+      facts.flatMap((event) => (event.type === 'agent.task.started' ? [event.payload.taskId] : [])),
+    ).toEqual(receipts.slice(4).map(({ taskId }) => taskId));
+    expect(starts.slice(4)).toEqual(receipts.slice(4).map(({ childSessionId }) => childSessionId));
+    expect(
+      projectSession(facts).agentTasks?.tasks.map(({ queued, started }) => [
+        queued,
+        started !== undefined,
+      ]),
+    ).toEqual([...Array(4).fill([undefined, false]), ...Array(3).fill([undefined, true])]);
+  });
+
+  it('counts queued children toward the sixteen accepted per parent Turn', async () => {
+    const allowCreate = deferred();
+    const { tasks, original, onSpawn } = setup({ beforeCreate: () => allowCreate.promise });
+    try {
+      await onSpawn(
+        async (context, index) => {
+          if (index === 16)
+            await expect(tasks.spawn(request, context)).rejects.toMatchObject({
+              code: 'agent-task-capacity',
+            });
+          else await tasks.spawn(request, context);
+        },
+        { count: 17 },
+      );
+      expect(await acceptedFacts(original)).toHaveLength(16);
+      expect(statuses(tasks).filter((status) => status === 'queued')).toHaveLength(12);
+    } finally {
+      allowCreate.resolve();
+    }
+    await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(16).fill('completed')));
+  });
+
+  it('counts only running children toward the process limit', async () => {
+    const allowCreate = deferred();
+    const { tasks, onSpawn } = setup({ beforeCreate: () => allowCreate.promise });
+    try {
+      await onSpawn(
+        async (context) => {
+          await tasks.spawn(request, context);
+        },
+        { root: 'root-a', count: 7 },
+      );
+      for (const root of ['root-b', 'root-c', 'root-d']) {
+        await onSpawn(
+          async (context) => {
+            await tasks.spawn(request, context);
+          },
+          { root, count: 4 },
+        );
+      }
+      expect(statuses(tasks, 'root-a').filter((status) => status === 'queued')).toHaveLength(3);
+      expect(statuses(tasks, 'root-d')).toEqual(Array(4).fill('preparing'));
+      await onSpawn(
+        async (context) => {
+          await expect(tasks.spawn(request, context)).resolves.toMatchObject({ status: 'queued' });
+        },
+        { root: 'root-e' },
+      );
+    } finally {
+      allowCreate.resolve();
+    }
+    await vi.waitFor(() => {
+      for (const root of ['root-a', 'root-e'])
+        expect(statuses(tasks, root).every((status) => status === 'completed')).toBe(true);
+    });
+  });
+
+  it('measures the deadline from the start of a queued child', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const first = new Date('2026-12-01T00:00:00.000Z').getTime();
+      vi.setSystemTime(first);
+      const allowFirst = deferred();
+      const allowFifth = deferred();
+      let creates = 0;
+      const { tasks, onSpawn } = setup({
+        beforeCreate: () => (creates++ < 4 ? allowFirst.promise : allowFifth.promise),
+      });
+      await onSpawn(
+        async (context) => {
+          await tasks.spawn(request, context);
+        },
+        { count: 5 },
+      );
+      expect(statuses(tasks)[4]).toBe('queued');
+      // Nine minutes in the queue, then two minutes of work: past ten minutes since acceptance.
+      vi.setSystemTime(first + 9 * 60_000);
+      allowFirst.resolve();
+      await vi.waitFor(() => expect(statuses(tasks)[4]).toBe('preparing'));
+      vi.setSystemTime(first + 11 * 60_000);
+      allowFifth.resolve();
+      await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(5).fill('completed')));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels a queued child without starting it or taking a running slot', async () => {
+    const allowCreate = deferred();
+    const { tasks, original, creates, releases, reserves, onSpawn } = setup({
+      beforeCreate: () => allowCreate.promise,
+    });
+    const receipts: Awaited<ReturnType<typeof tasks.spawn>>[] = [];
+    try {
+      await onSpawn(
+        async (context) => {
+          receipts.push(await tasks.spawn(request, context));
+        },
+        { count: 6 },
+      );
+      await tasks.requestCancel('root', [receipts[4]!.taskId], 'cancel-queued', 'task-cancelled');
+      await vi.waitFor(() => expect(statuses(tasks)[4]).toBe('cancelled'));
+      expect(tasks.snapshot('root')[4]).toMatchObject({ reason: 'task-cancelled' });
+      expect(tasks.snapshot('root')[5]).toMatchObject({ status: 'queued', queuePosition: 1 });
+      expect(creates).toHaveLength(4);
+      expect(releases).toContain(reserves[4]);
+      expect(
+        (await original.read('root')).filter(({ type }) => type === 'agent.task.started'),
+      ).toHaveLength(0);
+    } finally {
+      allowCreate.resolve();
+    }
+    await vi.waitFor(() =>
+      expect(statuses(tasks)).toEqual([...Array(4).fill('completed'), 'cancelled', 'completed']),
+    );
+  });
+
+  it('cancels queued children when their parent Turn is stopped', async () => {
+    const allowCreate = deferred();
+    const { tasks, starts, onSpawn } = setup({ beforeCreate: () => allowCreate.promise });
+    try {
+      await onSpawn(
+        async (context) => {
+          await tasks.spawn(request, context);
+        },
+        { count: 6 },
+      );
+      const [{ parentTurnId }] = tasks.snapshot('root');
+      await tasks.stopParentTurn('root', parentTurnId, 'stop-turn');
+    } finally {
+      allowCreate.resolve();
+    }
+    await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(6).fill('cancelled')));
+    expect(tasks.snapshot('root').map(({ reason }) => reason)).toEqual(
+      Array(6).fill('parent-stop'),
+    );
+    expect(starts).toEqual([]);
+  });
+
+  it('cancels queued children with Stop All', async () => {
+    const allowCreate = deferred();
+    const { tasks, original, starts, onSpawn } = setup({
+      beforeCreate: () => allowCreate.promise,
+    });
+    try {
+      await onSpawn(
+        async (context) => {
+          await tasks.spawn(request, context);
+        },
+        { count: 6 },
+      );
+      await expect(tasks.stopAll('root', 'stop-all')).resolves.toHaveLength(6);
+    } finally {
+      allowCreate.resolve();
+    }
+    await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(6).fill('cancelled')));
+    expect(starts).toEqual([]);
+    expect(
+      (await original.read('root')).filter(({ type }) => type === 'agent.tasks.stop-requested'),
+    ).toMatchObject([{ payload: { operationId: 'stop-all' } }]);
+  });
+
+  it('settles queued children when the service shuts down', async () => {
+    const allowCreate = deferred();
+    const { tasks, starts, onSpawn } = setup({ beforeCreate: () => allowCreate.promise });
+    await onSpawn(
+      async (context) => {
+        await tasks.spawn(request, context);
+      },
+      { count: 6 },
+    );
+    tasks.closeSync();
+    allowCreate.resolve();
+    await expect(tasks.drain()).resolves.toBeUndefined();
+    expect(statuses(tasks)).toEqual(Array(6).fill('cancelled'));
+    expect(tasks.snapshot('root').map(({ reason }) => reason)).toEqual(Array(6).fill('shutdown'));
+    expect(starts).toEqual([]);
+  });
+
+  it('retries a start whose fact could not be written and keeps the queue order', async () => {
+    const allowCreate = deferred();
+    let failStarts = true;
+    const { tasks, onSpawn } = setup({
+      beforeCreate: () => allowCreate.promise,
+      async append(actual, id, events) {
+        if (failStarts && events.some(({ type }) => type === 'agent.task.started'))
+          throw new Error('Start write rejected');
+        return actual.append(id, events);
+      },
+    });
+    try {
+      await onSpawn(
+        async (context) => {
+          await tasks.spawn(request, context);
+        },
+        { count: 6 },
+      );
+    } finally {
+      allowCreate.resolve();
+    }
+    await vi.waitFor(() =>
+      expect(statuses(tasks)).toEqual([...Array(4).fill('completed'), 'queued', 'queued']),
+    );
+    expect(tasks.snapshot('root').map(({ queuePosition }) => queuePosition)).toEqual([
+      ...Array(4).fill(undefined),
+      1,
+      2,
+    ]);
+    failStarts = false;
+    await tasks.retry('root');
+    await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(6).fill('completed')));
   });
 });

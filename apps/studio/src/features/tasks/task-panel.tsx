@@ -40,6 +40,8 @@ export function isSettledTask(task: AgentTaskView): boolean {
 
 function statusLabel(task: AgentTaskView): string {
   if (task.reason === 'agent-step-limit') return '未完成答复';
+  if (task.status === 'queued' && task.queuePosition !== undefined)
+    return `排队中（第 ${task.queuePosition} 位）`;
   return (
     (
       {

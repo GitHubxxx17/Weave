@@ -392,6 +392,34 @@ describe('Agent task observation', () => {
     }
   });
 
+  it('waits on a queued task, reports its place and wakes when it starts and finishes', async () => {
+    vi.useFakeTimers();
+    const queued: AgentTaskView = { ...task(), status: 'queued', queuePosition: 1 };
+    const f = fixture([queued]);
+    try {
+      expect(f.observer.status('root', { taskIds: [queued.taskId] }).tasks[0]).toMatchObject({
+        status: 'queued',
+        queuePosition: 1,
+      });
+      const first = f.observer.wait('root', { taskIds: [queued.taskId], timeoutMs: 1000 });
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(first).resolves.toMatchObject({
+        timedOut: true,
+        allSettled: false,
+        tasks: [{ status: 'queued', queuePosition: 1 }],
+      });
+      const second = f.observer.wait('root', { taskIds: [queued.taskId], timeoutMs: 5000 });
+      f.setTask({ ...queued, status: 'running', queuePosition: undefined });
+      f.setTask(terminal({ ...queued, status: 'running', queuePosition: undefined }));
+      await expect(second).resolves.toMatchObject({
+        allSettled: true,
+        tasks: [{ status: 'completed' }],
+      });
+    } finally {
+      f.observer.close();
+    }
+  });
+
   it('returns timeout snapshots, releases aborted waits, and caps live waits and listeners', async () => {
     vi.useFakeTimers();
     const view = task();

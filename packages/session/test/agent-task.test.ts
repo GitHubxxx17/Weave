@@ -237,6 +237,65 @@ describe('Agent task Session facts', () => {
     expect(() => projectSession(events)).toThrow(/task/i);
   });
 
+  describe('queued tasks', () => {
+    const queuedAccept = { type: 'agent.task.accepted', payload: { ...accepted, queued: true } };
+    const started = { type: 'agent.task.started', payload: { version: 1, taskId } };
+
+    async function project(...facts: readonly object[]) {
+      const store = createInMemorySessionEventStore();
+      await store.append(parentSessionId, [
+        created,
+        ...facts.map((fact) => newSessionEventSchema.parse(fact)),
+      ]);
+      return projectSession(await store.read(parentSessionId)).agentTasks?.tasks[0];
+    }
+
+    it('projects a queued acceptance until its start fact, with exact replay', async () => {
+      const store = createInMemorySessionEventStore();
+      const cache = createSessionProjectionCache(store);
+      await store.append(parentSessionId, [created]);
+      for (const fact of [queuedAccept, started, started, dispatched]) {
+        await store.append(parentSessionId, [newSessionEventSchema.parse(fact)]);
+        expect(await cache.project(parentSessionId)).toEqual(
+          projectSession(await store.read(parentSessionId)),
+        );
+        if (fact === queuedAccept)
+          expect((await cache.project(parentSessionId))?.agentTasks?.tasks[0]).toMatchObject({
+            queued: true,
+          });
+      }
+      const task = (await cache.project(parentSessionId))?.agentTasks?.tasks[0];
+      expect(task).toMatchObject({ started: { sequence: 3 }, dispatched: { sequence: 5 } });
+      expect(task).not.toHaveProperty('queued');
+    });
+
+    it('settles a queued task that never started as a preparation outcome', async () => {
+      expect(await project(queuedAccept, cancel, preparationSettled)).toMatchObject({
+        queued: true,
+        settled: { settlement: { phase: 'preparation' } },
+      });
+    });
+
+    it('does not mark an immediately accepted task as queued', async () => {
+      expect(await project(accept)).not.toHaveProperty('queued');
+    });
+
+    it.each([
+      ['a start without an acceptance', [started]],
+      ['a start for a task that was not queued', [accept, started]],
+      ['a dispatch before the start', [queuedAccept, dispatched]],
+      ['a start after settlement', [queuedAccept, preparationSettled, started]],
+    ])('rejects %s', async (_name, facts) => {
+      const store = createInMemorySessionEventStore();
+      await store.append(parentSessionId, [
+        created,
+        ...facts.map((fact) => newSessionEventSchema.parse(fact)),
+      ]);
+      const events = await store.read(parentSessionId);
+      expect(() => projectSession(events)).toThrow();
+    });
+  });
+
   it('requires origin as the second child fact and forbids duplicate origin', async () => {
     const store = createInMemorySessionEventStore();
     const fact = newSessionEventSchema.parse({ type: 'agent.task.origin', payload: origin });
