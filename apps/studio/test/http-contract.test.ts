@@ -10,6 +10,7 @@ import searchFixture from '../../../test/fixtures/http-contract/search.json';
 import queueFixture from '../../../test/fixtures/http-contract/queue.json';
 import forkFixture from '../../../test/fixtures/http-contract/fork.json';
 import tasksFixture from '../../../test/fixtures/http-contract/tasks.json';
+import taskQueueFixture from '../../../test/fixtures/http-contract/taskQueue.json';
 import workspaceFixture from '../../../test/fixtures/http-contract/workspace.json';
 import { createHook, deleteHook, listHooks, trialRunHook } from '../src/features/hooks/hook-api.js';
 import { fetchCommands } from '../src/features/commands/command-api.js';
@@ -224,6 +225,27 @@ describe('Studio schemas parse the real Server responses', () => {
     expect(tree.tasks.map((entry) => entry.taskId)).toEqual([task.taskId]);
     expect(tree.tasks[0]!.pendingApprovalCount).toBe(1);
     expect((await getAgentTask(parentId, task.taskId)).taskId).toBe(task.taskId);
+  });
+
+  it('queued task tree: four running children and one waiting in place 1', async () => {
+    const queueRoot = taskQueueFixture.tree.rootSessionId;
+    const queued = taskQueueFixture.queued;
+    serve({
+      [`/sessions/${queueRoot}/tasks`]: () => Response.json(taskQueueFixture.tree),
+      [`/sessions/${queueRoot}/tasks/${queued.taskId}`]: () => Response.json(queued),
+    });
+    const tree = await getAgentTaskTree(queueRoot);
+    expect(tree.tasks.map((entry) => [entry.status, entry.queuePosition])).toEqual([
+      ['queued', 1],
+      ['running', undefined],
+      ['running', undefined],
+      ['running', undefined],
+      ['running', undefined],
+    ]);
+    expect(await getAgentTask(queueRoot, queued.taskId)).toMatchObject({
+      status: 'queued',
+      queuePosition: 1,
+    });
   });
 });
 

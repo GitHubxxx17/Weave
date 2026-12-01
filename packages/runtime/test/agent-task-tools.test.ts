@@ -65,6 +65,8 @@ describe('Agent task tools', () => {
     };
     const observer = { status: vi.fn(() => envelope), wait: vi.fn(async () => envelope) };
     const { spawn, status, wait, cancel } = createAgentTaskTools({ service, observer });
+    expect(spawn.description).toMatch(/At most 4 children run at the same time/);
+    expect(spawn.description).toMatch(/"queued"/);
     expect([spawn.readOnly, status.readOnly, wait.readOnly, cancel.readOnly]).toEqual([
       false,
       true,

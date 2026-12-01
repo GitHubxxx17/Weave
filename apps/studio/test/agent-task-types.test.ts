@@ -55,6 +55,20 @@ describe('Studio task transport contract', () => {
       }).result,
     ).toEqual(result);
   });
+  it('accepts a queue position only while the task is queued', () => {
+    expect(
+      agentTaskViewSchema.parse({ ...view, status: 'queued', queuePosition: 2 }),
+    ).toMatchObject({
+      queuePosition: 2,
+    });
+    for (const patch of [
+      { queuePosition: 1 },
+      { status: 'queued', queuePosition: 0 },
+      { status: 'queued', queuePosition: 1.5 },
+      { status: 'running', queuePosition: 1 },
+    ])
+      expect(agentTaskViewSchema.safeParse({ ...view, ...patch }).success).toBe(false);
+  });
   it('rejects leaked host authority, impossible outcomes and mismatched pointers', () => {
     for (const patch of [
       { prompt: 'private' },

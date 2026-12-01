@@ -75,6 +75,8 @@ export const agentTaskAcceptedPayloadSchema = z
     prompt: taskPromptSchema,
     access: taskAccessSchema,
     isolation: z.literal('worktree').optional(),
+    /** Accepted while the root already ran its maximum; it starts only after an `agent.task.started` fact. */
+    queued: z.literal(true).optional(),
     settings: turnRequestMetadataSchema.extend({
       provider: taskIdentifierSchema,
       model: taskIdentifierSchema,
@@ -102,6 +104,7 @@ export const agentTaskOriginPayloadSchema = z
   .refine(validLineage, 'Invalid task origin lineage');
 
 const parentFact = { version: z.literal(1), taskId: taskIdSchema };
+export const agentTaskStartedPayloadSchema = z.strictObject(parentFact);
 export const agentTaskDispatchedPayloadSchema = z.strictObject({
   ...parentFact,
   childExecutionAcceptedSequence: taskSequenceSchema.min(3),
@@ -121,7 +124,7 @@ export const agentTasksStopRequestedPayloadSchema = z.strictObject({
   operationId: taskIdentifierSchema,
   taskIds: z
     .array(taskIdSchema)
-    .max(4)
+    .max(16)
     .readonly()
     .refine((ids) => new Set(ids).size === ids.length),
 });
@@ -132,6 +135,7 @@ export const taskFactSchemas = [
     payload: agentTaskAcceptedPayloadSchema,
   }),
   z.strictObject({ type: z.literal('agent.task.origin'), payload: agentTaskOriginPayloadSchema }),
+  z.strictObject({ type: z.literal('agent.task.started'), payload: agentTaskStartedPayloadSchema }),
   z.strictObject({
     type: z.literal('agent.task.dispatched'),
     payload: agentTaskDispatchedPayloadSchema,
@@ -149,6 +153,7 @@ export const taskFactSchemas = [
 
 export type AgentTaskAccepted = z.infer<typeof agentTaskAcceptedPayloadSchema>;
 export type AgentTaskOrigin = z.infer<typeof agentTaskOriginPayloadSchema>;
+export type AgentTaskStarted = z.infer<typeof agentTaskStartedPayloadSchema>;
 export type AgentTaskDispatched = z.infer<typeof agentTaskDispatchedPayloadSchema>;
 export type AgentTaskCancelRequested = z.infer<typeof agentTaskCancelRequestedPayloadSchema>;
 export type AgentTaskSettled = z.infer<typeof agentTaskSettledPayloadSchema>;
