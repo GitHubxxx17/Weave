@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { useDeferredValue, useMemo, useState, type ReactElement } from 'react';
 import { getConversationRow } from './conversation-model.js';
 import type { ConversationSnapshot, ConversationTarget } from './conversation-types.js';
@@ -57,9 +58,11 @@ export function findConversationHits(
 export function ConversationSearch({
   snapshot,
   onReveal,
+  onClose,
 }: {
   readonly snapshot: ConversationSnapshot;
   readonly onReveal: (target: ConversationTarget) => void;
+  readonly onClose?: () => void;
 }): ReactElement {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -69,17 +72,33 @@ export function ConversationSearch({
     [snapshot, deferredQuery],
   );
   return (
-    <div className="conversation-search">
-      <input
-        type="search"
-        aria-label="查找会话内容"
-        placeholder="查找会话内容"
-        value={query}
-        onChange={(event) => {
-          setQuery(event.currentTarget.value);
-          setPage(0);
-        }}
-      />
+    <div
+      className="conversation-search"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && onClose) {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <div className="conversation-search-bar">
+        <input
+          type="search"
+          aria-label="查找会话内容"
+          placeholder="查找会话内容"
+          value={query}
+          autoFocus={onClose !== undefined}
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setPage(0);
+          }}
+        />
+        {onClose ? (
+          <button type="button" aria-label="关闭查找" title="关闭查找（Esc）" onClick={onClose}>
+            <X aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
       {query.trim() !== '' ? (
         <div
           className="conversation-search-results"

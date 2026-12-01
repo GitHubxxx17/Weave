@@ -21,6 +21,7 @@ import type {
   ConversationRunStatus,
   ConversationStore,
   ConversationTarget,
+  ConversationPaneHandle,
   TimelineHandle,
 } from './conversation-types.js';
 
@@ -40,7 +41,7 @@ export interface ConversationPaneProps {
 
 /** App draft updates stop here; session publications enter through this subscription. */
 export const ConversationPane = memo(
-  forwardRef<TimelineHandle, ConversationPaneProps>(function ConversationPane(
+  forwardRef<ConversationPaneHandle, ConversationPaneProps>(function ConversationPane(
     {
       store,
       sessionId,
@@ -79,8 +80,31 @@ export const ConversationPane = memo(
     const [showTranscript, setShowTranscript] = useState(false);
     const active = useRef(sessionId);
     active.current = sessionId;
+    const [searchOpen, setSearchOpen] = useState(false);
+    const searchOpener = useRef<HTMLElement | null>(null);
+    const paneRoot = useRef<HTMLElement | null>(null);
+    const openSearch = useCallback(() => {
+      const existing = paneRoot.current?.querySelector<HTMLInputElement>(
+        '.conversation-search input',
+      );
+      if (existing) {
+        existing.focus();
+        existing.select();
+        return;
+      }
+      const current = document.activeElement;
+      searchOpener.current = current instanceof HTMLElement ? current : null;
+      setSearchOpen(true);
+    }, []);
+    const closeSearch = useCallback(() => {
+      setSearchOpen(false);
+      const opener = searchOpener.current;
+      searchOpener.current = null;
+      if (opener?.isConnected === true) opener.focus();
+    }, []);
     useEffect(() => {
       setShowTranscript(false);
+      setSearchOpen(false);
     }, [sessionId]);
     useEffect(() => {
       if (expandedMessageId !== undefined) uiState.setProcess(sessionId, expandedMessageId, true);
@@ -112,21 +136,23 @@ export const ConversationPane = memo(
           paneTicket.current++;
           timeline.current?.scrollToBottom();
         },
+        openSearch,
+        toggleTranscript: () => setShowTranscript((current) => !current),
       }),
-      [revealTarget],
+      [revealTarget, openSearch],
     );
     return (
-      <section className="conversation-pane">
-        <div className="conversation-tools">
-          <ConversationSearch key={sessionId} snapshot={snapshot} onReveal={reveal} />
-          <button
-            type="button"
-            onClick={() => setShowTranscript((current) => !current)}
-            aria-expanded={showTranscript}
-          >
-            完整文本
-          </button>
-        </div>
+      <section className="conversation-pane" ref={paneRoot}>
+        {searchOpen ? (
+          <div className="conversation-search-overlay">
+            <ConversationSearch
+              key={sessionId}
+              snapshot={snapshot}
+              onReveal={reveal}
+              onClose={closeSearch}
+            />
+          </div>
+        ) : null}
         {showTranscript ? (
           <ConversationTranscript snapshot={snapshot} onClose={() => setShowTranscript(false)} />
         ) : (
