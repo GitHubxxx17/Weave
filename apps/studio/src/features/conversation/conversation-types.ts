@@ -119,3 +119,8 @@ export interface TimelineHandle {
   reveal(target: ConversationTarget): Promise<'revealed' | 'missing' | 'stale'>;
   scrollToBottom(): void;
 }
+/** Pane-level handle: the timeline handle plus the header-menu tools. */
+export interface ConversationPaneHandle extends TimelineHandle {
+  openSearch(): void;
+  toggleTranscript(): void;
+}
