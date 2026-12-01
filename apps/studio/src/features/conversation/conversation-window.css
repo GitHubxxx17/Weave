@@ -18,6 +18,7 @@
 }
 .conversation-window-row > .timeline-content {
   display: flow-root;
+  overflow-wrap: anywhere;
 }
 .conversation-pane {
   display: flex;
