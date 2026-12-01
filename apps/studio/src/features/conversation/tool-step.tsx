@@ -10,6 +10,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react';
+import { agentToolSummary } from '../tasks/task-summary.js';
 
 export type ToolStepStatus = 'called' | 'executing' | 'completed' | 'failed';
 
@@ -119,7 +120,8 @@ export const ToolStep = memo(function ToolStep({
   const [localOpen, setLocalOpen] = useState(defaultOpen);
   const open = controlledOpen ?? localOpen;
   const parsed = useMemo(() => parseArguments(tool.arguments), [tool.arguments]);
-  const target = toolTarget(parsed);
+  // agent_status / agent_wait / agent_cancel show one plain line; the raw JSON stays in the details.
+  const target = agentToolSummary(tool.name, parsed) ?? toolTarget(parsed);
   const Icon = toolIcon(tool.name);
   const label = statusLabel(tool);
   const blockedBy = blockingHookName(tool.result);

@@ -68,6 +68,8 @@ export const agentTaskViewSchema = z
     acceptedAt: z.iso.datetime(),
     settledAt: z.iso.datetime().optional(),
     status: agentTaskViewStatusSchema,
+    /** 1-based place in the queue; only present while `status` is `queued`. */
+    queuePosition: z.number().int().positive().safe().optional(),
     resultKind: taskResultKindSchema,
     reason: taskReasonSchema.optional(),
     preview: z

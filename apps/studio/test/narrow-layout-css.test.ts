@@ -36,9 +36,7 @@ describe('窄窗口布局样式', () => {
     );
   });
 
-  it('子任务区最高占对话区的 40%，超出部分在区内滚动', () => {
-    const rule = /\.task-disclosure \{([^}]*)\}/.exec(source('task-panel.css'))?.[1] ?? '';
-    expect(rule).toMatch(/max-height:\s*min\(40%,\s*420px\);/);
-    expect(rule).toMatch(/overflow:\s*auto;/);
+  it('对话顶部不再保留“并行子任务”折叠栏样式', () => {
+    expect(source('task-panel.css')).not.toContain('.task-disclosure');
   });
 });

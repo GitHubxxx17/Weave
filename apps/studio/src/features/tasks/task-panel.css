@@ -6,19 +6,20 @@
   border-top: 1px solid var(--task-border);
   background: var(--surface);
 }
-.task-disclosure {
-  border-bottom: 1px solid var(--line);
-  overflow: auto;
-  flex: 0 1 auto;
-  max-height: min(40%, 420px);
-  scrollbar-gutter: stable;
+.task-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
-.task-disclosure summary {
-  padding: 9px 18px;
-  color: var(--ink-soft);
-  font-size: 13px;
+.task-group-heading {
+  margin: 0;
+  color: var(--task-text-muted);
+  font-size: 12px;
   font-weight: 600;
-  cursor: pointer;
+}
+.task-item-focused {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .task-parent-link {
   padding: 0;
@@ -195,58 +196,6 @@
 }
 .task-stop-all svg {
   width: 14px;
-}
-.task-delegate {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  border-top: 1px solid var(--task-border);
-  padding-top: 14px;
-}
-.task-delegate label {
-  font-size: 12px;
-  font-weight: 600;
-}
-.task-delegate textarea {
-  resize: vertical;
-  border: 1px solid var(--task-border-strong);
-  border-radius: 6px;
-  padding: 8px;
-  font: inherit;
-  font-size: 12px;
-}
-.task-delegate-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.task-delegate-row select {
-  border: 1px solid var(--task-border-strong);
-  border-radius: 5px;
-  padding: 6px;
-  font: inherit;
-  font-size: 12px;
-}
-.task-delegate-row button {
-  margin-left: auto;
-  border: 0;
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--text-on-accent);
-  padding: 7px 10px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.task-delegate-row button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.task-delegate p {
-  margin: 0;
-  color: var(--task-text-muted);
-  font-size: 11px;
-  line-height: 1.4;
 }
 @media (prefers-reduced-motion: reduce) {
   .task-spin {

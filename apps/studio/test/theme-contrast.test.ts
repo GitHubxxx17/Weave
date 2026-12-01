@@ -138,6 +138,12 @@ export const pairs: readonly Pair[] = [
   { fg: '--task-text-secondary', bg: '--surface-soft', level: 'text' },
   { fg: '--task-text-muted', bg: '--surface-soft', level: 'secondary' },
   { fg: '--task-error-text', bg: '--surface-soft', level: 'text' },
+  // Conversation task summary card and header badge sit on the soft surface.
+  { fg: '--accent-dark', bg: '--surface-soft', level: 'text' },
+  { fg: '--success', bg: '--surface-soft', level: 'secondary' },
+  { fg: '--task-warning-text', bg: '--surface-soft', level: 'text' },
+  { fg: '--ink', bg: '--surface-hover', level: 'text' },
+  { fg: '--task-text-secondary', bg: '--surface-hover', level: 'text' },
   { fg: '--diff-added-text', bg: '--surface-soft', level: 'text' },
   { fg: '--diff-removed-text', bg: '--surface-soft', level: 'text' },
   { fg: '--memory-text-muted', bg: '--surface', level: 'secondary' },
