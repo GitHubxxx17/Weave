@@ -109,7 +109,9 @@ import { DeleteSessionDialog, EditSessionDialog } from './session-dialogs.js';
 import { ChatHeader } from './chat-header.js';
 import { Composer } from './composer.js';
 import { SessionRail } from './session-rail.js';
-import { TaskDisclosure } from './task-disclosure.js';
+import { AgentTasksContext, type AgentTasksContextValue } from '../features/tasks/task-context.js';
+import { focusTask } from '../features/tasks/task-focus.js';
+import { requestOpenPanel } from '../features/panel/panel-open-request.js';
 import { SettingsSidebar } from './settings-sidebar.js';
 import type { SettingsCategoryId } from './settings-categories.js';
 import { PermissionSettingsView } from './permission-settings-view.js';
@@ -360,6 +362,54 @@ function StudioApp(): ReactElement {
           task.childSessionId === activeSessionId,
       )
     : undefined;
+  // Conversation cards, the header badge and the side panel share one live task snapshot.
+  const taskActions = useRef({
+    stop: taskState.stop,
+    loadMore: taskState.loadMore,
+    openChild: (() => undefined) as AgentTasksContextValue['openChild'],
+  });
+  taskActions.current = {
+    stop: taskState.stop,
+    loadMore: taskState.loadMore,
+    openChild: (task, result) =>
+      void openAgentTask(
+        task,
+        result === undefined ? undefined : { sessionId: task.childSessionId, result },
+      ),
+  };
+  const openTasksPanel = useCallback(
+    (taskId?: string) => {
+      setIsActivityPanelOpen(true);
+      requestOpenPanel('tasks');
+      focusTask(taskId);
+    },
+    [setIsActivityPanelOpen],
+  );
+  const agentTasksValue = useMemo<AgentTasksContextValue>(
+    () => ({
+      tasks: taskState.tasks,
+      totalCount: taskState.snapshot?.totalCount,
+      pending: taskState.pending,
+      error: taskState.error,
+      reconnecting: taskState.reconnecting,
+      hasMore: taskState.nextCursor !== undefined,
+      loadingPage: taskState.loadingPage,
+      loadMore: () => void taskActions.current.loadMore(),
+      stop: (taskId) => void taskActions.current.stop(taskId),
+      openChild: (task, result) => taskActions.current.openChild(task, result),
+      openPanel: openTasksPanel,
+    }),
+    [
+      taskState.tasks,
+      taskState.snapshot?.totalCount,
+      taskState.pending,
+      taskState.error,
+      taskState.reconnecting,
+      taskState.nextCursor,
+      taskState.loadingPage,
+      openTasksPanel,
+    ],
+  );
   const sessionAgent = useSessionAgent({
     projectId: activeProjectId,
     sessionId: activeSessionId,
@@ -841,15 +891,6 @@ function StudioApp(): ReactElement {
     return () => window.removeEventListener('keydown', handleEscape);
   }, []);
 
-  function prepareTaskDraft(prompt: string, access: AgentTaskView['access']): void {
-    if (!canCompose || activeTaskRoot === '') return;
-    const permission = access === 'read-only' ? '只读（read-only）' : '共享工作区（workspace）';
-    const instruction = `请将以下工作委派给子任务，访问权限为${permission}。\n${prompt}`;
-    setMessageInput((current) => (current === '' ? instruction : `${current}\n\n${instruction}`));
-    composerDraft.markLiteral();
-    messageInputRef.current?.focus();
-  }
-
   async function openAgentTask(task: AgentTaskView, target?: TaskTranscriptTarget): Promise<void> {
     if (task.rootSessionId !== activeTaskRoot || activeProject === undefined) return;
     const ticket = ++navigationTicket.current;
@@ -1077,426 +1118,424 @@ function StudioApp(): ReactElement {
   }
 
   return (
-    <main
-      ref={shellRef}
-      className={`studio-shell studio-shell-fixed${activeView === 'studio' && !isActivityPanelOpen ? ' studio-shell-panel-collapsed' : ''}${activeView !== 'studio' && activeView !== 'settings' ? ' studio-shell-context-collapsed' : ''}${activeView === 'settings' ? ' studio-shell-settings' : ''}${activeView === 'marketplace' || activeView === 'memory' || activeView === 'retrieval' ? ' studio-shell-marketplace' : ''}`}
-      style={{ '--panel-width': `${panelWidth}px` } as CSSProperties}
-    >
-      {openMenu !== null ? (
-        <button
-          className="menu-scrim"
-          type="button"
-          aria-label="关闭菜单"
-          onClick={() => setOpenMenu(null)}
-        />
-      ) : null}
-      <WorkspaceNav activeView={activeView} onSelectView={selectProductView} />
-
-      {activeView === 'settings' ? (
-        <SettingsSidebar activeCategory={settingsCategory} onSelectCategory={setSettingsCategory} />
-      ) : (
-        <SessionRail
-          activeView={activeView}
-          openMenu={openMenu}
-          projects={projects}
-          visibleProjects={visibleProjects}
-          activeProject={activeProject}
-          activeProjectId={activeProjectId}
-          activeSessionId={activeRootSessionId}
-          expandedProjectIds={expandedProjectIds}
-          normalizedSearchQuery={normalizedSearchQuery}
-          isSearchOpen={isSearchOpen}
-          searchQuery={searchQuery}
-          setIsSearchOpen={setIsSearchOpen}
-          setSearchQuery={setSearchQuery}
-          isSessionStreaming={isSessionStreaming}
-          toggleMenu={toggleMenu}
-          selectProject={selectProject}
-          openFolderDialog={openFolderDialog}
-          openProjectDialog={openProjectDialog}
-          createSession={createSession}
-          toggleProjectExpanded={toggleProjectExpanded}
-          selectProjectSession={selectProjectSession}
-          openSessionEditor={openSessionEditor}
-          archiveSession={archiveSession}
-          contentSearch={contentSearch}
-          openContentHit={openContentHit}
-        />
-      )}
-
-      <section
-        className="chat-column"
-        aria-label="智能对话"
-        ref={chatColumnRef}
-        hidden={activeView !== 'studio'}
-        inert={activeView !== 'studio'}
+    <AgentTasksContext.Provider value={agentTasksValue}>
+      <main
+        ref={shellRef}
+        className={`studio-shell studio-shell-fixed${activeView === 'studio' && !isActivityPanelOpen ? ' studio-shell-panel-collapsed' : ''}${activeView !== 'studio' && activeView !== 'settings' ? ' studio-shell-context-collapsed' : ''}${activeView === 'settings' ? ' studio-shell-settings' : ''}${activeView === 'marketplace' || activeView === 'memory' || activeView === 'retrieval' ? ' studio-shell-marketplace' : ''}`}
+        style={{ '--panel-width': `${panelWidth}px` } as CSSProperties}
       >
-        <ChatHeader
-          activeProject={activeProject}
-          activeProjectId={activeProjectId}
-          activeSession={activeSession}
-          activeSessionId={activeSessionId}
-          activeTaskRoot={activeTaskRoot}
-          activeChildTask={activeChildTask}
-          taskState={taskState}
-          openMenu={openMenu}
-          isActivityPanelOpen={isActivityPanelOpen}
-          setIsActivityPanelOpen={setIsActivityPanelOpen}
-          toggleMenu={toggleMenu}
-          showNotice={showNotice}
-          clearActiveRunState={clearActiveRunState}
-          selectProjectSession={selectProjectSession}
-          onOpenFind={openConversationFind}
-          onToggleTranscript={toggleConversationTranscript}
-        />
-
-        {!isChildSession && activeTaskRoot !== '' ? (
-          <TaskDisclosure
-            activeTaskRoot={activeTaskRoot}
-            taskState={taskState}
-            openAgentTask={openAgentTask}
-            prepareTaskDraft={prepareTaskDraft}
+        {openMenu !== null ? (
+          <button
+            className="menu-scrim"
+            type="button"
+            aria-label="关闭菜单"
+            onClick={() => setOpenMenu(null)}
           />
         ) : null}
+        <WorkspaceNav activeView={activeView} onSelectView={selectProductView} />
 
-        <ConversationPane
-          ref={timelineRef}
-          store={conversationStore}
-          sessionId={activeSessionId}
-          projectId={activeProjectId}
-          status={status}
-          sessionHasWork={sessionHasWork}
-          canCompose={canCompose}
-          isChildSession={isChildSession}
-          onAction={onConversationAction}
-          fileReviewStore={fileReviewStore}
-          expandedMessageId={expandedMessageIds.at(-1)}
-          emptyContent={emptyConversation}
-        />
-
-        {builtinCommands.isCompacting(activeSessionId) ? <CompactProgress /> : null}
-        {builtinCommands.statusFor(activeSessionId) === undefined ? null : (
-          <StatusCard
-            rows={builtinCommands.statusFor(activeSessionId) ?? []}
-            onClose={builtinCommands.closeStatus}
+        {activeView === 'settings' ? (
+          <SettingsSidebar
+            activeCategory={settingsCategory}
+            onSelectCategory={setSettingsCategory}
+          />
+        ) : (
+          <SessionRail
+            activeView={activeView}
+            openMenu={openMenu}
+            projects={projects}
+            visibleProjects={visibleProjects}
+            activeProject={activeProject}
+            activeProjectId={activeProjectId}
+            activeSessionId={activeRootSessionId}
+            expandedProjectIds={expandedProjectIds}
+            normalizedSearchQuery={normalizedSearchQuery}
+            isSearchOpen={isSearchOpen}
+            searchQuery={searchQuery}
+            setIsSearchOpen={setIsSearchOpen}
+            setSearchQuery={setSearchQuery}
+            isSessionStreaming={isSessionStreaming}
+            toggleMenu={toggleMenu}
+            selectProject={selectProject}
+            openFolderDialog={openFolderDialog}
+            openProjectDialog={openProjectDialog}
+            createSession={createSession}
+            toggleProjectExpanded={toggleProjectExpanded}
+            selectProjectSession={selectProjectSession}
+            openSessionEditor={openSessionEditor}
+            archiveSession={archiveSession}
+            contentSearch={contentSearch}
+            openContentHit={openContentHit}
           />
         )}
 
-        <Composer
-          activeProject={activeProject}
-          activeProjectId={activeProjectId}
-          activeSessionId={activeSessionId}
-          activeTaskRoot={activeTaskRoot}
-          isChildSession={isChildSession}
-          canCompose={canCompose}
-          status={status}
-          activeRunState={activeRunState}
-          admitting={admitting}
-          activeQueue={activeQueue}
-          queueController={queueController}
-          conversationStore={conversationStore}
-          taskState={taskState}
-          approvals={approvals}
-          taskForApproval={taskForApproval}
-          inspectApproval={inspectApproval}
-          composerDraft={composerDraft}
-          messageInput={messageInput}
-          setMessageInput={setMessageInput}
-          pendingImages={pendingImages}
-          commandPicker={commandPicker}
-          filePicker={filePicker}
-          sessionSkills={sessionSkills}
-          messageInputRef={messageInputRef}
-          imageInputRef={imageInputRef}
-          composerIsComposing={composerIsComposing}
-          viewerFilePath={viewerFilePath}
-          gitChangesAvailability={gitChangesAvailability}
-          addComposerContext={addComposerContext}
-          addViewerFileContext={addViewerFileContext}
-          addImageFiles={addImageFiles}
-          removePendingImage={removePendingImage}
-          handleComposerPaste={handleComposerPaste}
-          providerSettings={providerSettings}
-          selectedProvider={selectedProvider}
-          selectedProviderId={selectedProviderId}
-          selectedModel={selectedModel}
-          reasoningEffort={reasoningEffort}
-          setReasoningEffort={setReasoningEffort}
-          chooseProvider={chooseProvider}
-          permissionMode={permissionMode}
-          setPermissionMode={setPermissionMode}
-          agent={sessionAgent}
-          chooseAgent={chooseAgent}
-          openMenu={openMenu}
-          setOpenMenu={setOpenMenu}
-          toggleMenu={toggleMenu}
-          setIsActivityPanelOpen={setIsActivityPanelOpen}
-          handleSubmit={handleSubmit}
-          handleMessageKeyDown={handleMessageKeyDown}
-          insertMessage={insertMessage}
-          cancelRun={cancelRun}
-          copyQueuedMessage={copyQueuedMessage}
-        />
-      </section>
-      {activeView === 'retrieval' ? (
-        <SearchPage selectedProjectId={activeProjectId} projects={projects} />
-      ) : activeView === 'memory' ? (
-        <MemoryPage
-          selectedProjectId={activeProjectId}
-          verifiedSessionIds={projects.flatMap((project) =>
-            project.sessions
-              .filter((session) => session.archivedAt === null)
-              .map((session) => session.id),
+        <section
+          className="chat-column"
+          aria-label="智能对话"
+          ref={chatColumnRef}
+          hidden={activeView !== 'studio'}
+          inert={activeView !== 'studio'}
+        >
+          <ChatHeader
+            activeProject={activeProject}
+            activeProjectId={activeProjectId}
+            activeSession={activeSession}
+            activeSessionId={activeSessionId}
+            activeTaskRoot={activeTaskRoot}
+            activeChildTask={activeChildTask}
+            taskState={taskState}
+            openMenu={openMenu}
+            isActivityPanelOpen={isActivityPanelOpen}
+            setIsActivityPanelOpen={setIsActivityPanelOpen}
+            toggleMenu={toggleMenu}
+            showNotice={showNotice}
+            clearActiveRunState={clearActiveRunState}
+            selectProjectSession={selectProjectSession}
+            onOpenFind={openConversationFind}
+            onToggleTranscript={toggleConversationTranscript}
+          />
+
+          <ConversationPane
+            ref={timelineRef}
+            store={conversationStore}
+            sessionId={activeSessionId}
+            projectId={activeProjectId}
+            status={status}
+            sessionHasWork={sessionHasWork}
+            canCompose={canCompose}
+            isChildSession={isChildSession}
+            onAction={onConversationAction}
+            fileReviewStore={fileReviewStore}
+            expandedMessageId={expandedMessageIds.at(-1)}
+            emptyContent={emptyConversation}
+          />
+
+          {builtinCommands.isCompacting(activeSessionId) ? <CompactProgress /> : null}
+          {builtinCommands.statusFor(activeSessionId) === undefined ? null : (
+            <StatusCard
+              rows={builtinCommands.statusFor(activeSessionId) ?? []}
+              onClose={builtinCommands.closeStatus}
+            />
           )}
-          onNavigateSession={(sessionId) => {
-            const project = projects.find((candidate) =>
-              candidate.sessions.some(
-                (session) => session.id === sessionId && session.archivedAt === null,
-              ),
-            );
-            if (project === undefined) return;
-            selectProjectSession(project.id, sessionId);
-            setActiveView('studio');
+
+          <Composer
+            activeProject={activeProject}
+            activeProjectId={activeProjectId}
+            activeSessionId={activeSessionId}
+            activeTaskRoot={activeTaskRoot}
+            isChildSession={isChildSession}
+            canCompose={canCompose}
+            status={status}
+            activeRunState={activeRunState}
+            admitting={admitting}
+            activeQueue={activeQueue}
+            queueController={queueController}
+            conversationStore={conversationStore}
+            taskState={taskState}
+            approvals={approvals}
+            taskForApproval={taskForApproval}
+            inspectApproval={inspectApproval}
+            composerDraft={composerDraft}
+            messageInput={messageInput}
+            setMessageInput={setMessageInput}
+            pendingImages={pendingImages}
+            commandPicker={commandPicker}
+            filePicker={filePicker}
+            sessionSkills={sessionSkills}
+            messageInputRef={messageInputRef}
+            imageInputRef={imageInputRef}
+            composerIsComposing={composerIsComposing}
+            viewerFilePath={viewerFilePath}
+            gitChangesAvailability={gitChangesAvailability}
+            addComposerContext={addComposerContext}
+            addViewerFileContext={addViewerFileContext}
+            addImageFiles={addImageFiles}
+            removePendingImage={removePendingImage}
+            handleComposerPaste={handleComposerPaste}
+            providerSettings={providerSettings}
+            selectedProvider={selectedProvider}
+            selectedProviderId={selectedProviderId}
+            selectedModel={selectedModel}
+            reasoningEffort={reasoningEffort}
+            setReasoningEffort={setReasoningEffort}
+            chooseProvider={chooseProvider}
+            permissionMode={permissionMode}
+            setPermissionMode={setPermissionMode}
+            agent={sessionAgent}
+            chooseAgent={chooseAgent}
+            openMenu={openMenu}
+            setOpenMenu={setOpenMenu}
+            toggleMenu={toggleMenu}
+            setIsActivityPanelOpen={setIsActivityPanelOpen}
+            handleSubmit={handleSubmit}
+            handleMessageKeyDown={handleMessageKeyDown}
+            insertMessage={insertMessage}
+            cancelRun={cancelRun}
+            copyQueuedMessage={copyQueuedMessage}
+          />
+        </section>
+        {activeView === 'retrieval' ? (
+          <SearchPage selectedProjectId={activeProjectId} projects={projects} />
+        ) : activeView === 'memory' ? (
+          <MemoryPage
+            selectedProjectId={activeProjectId}
+            verifiedSessionIds={projects.flatMap((project) =>
+              project.sessions
+                .filter((session) => session.archivedAt === null)
+                .map((session) => session.id),
+            )}
+            onNavigateSession={(sessionId) => {
+              const project = projects.find((candidate) =>
+                candidate.sessions.some(
+                  (session) => session.id === sessionId && session.archivedAt === null,
+                ),
+              );
+              if (project === undefined) return;
+              selectProjectSession(project.id, sessionId);
+              setActiveView('studio');
+            }}
+          />
+        ) : activeView === 'marketplace' ? (
+          <PluginMarketplacePage
+            hasRunningSessions={Object.values(runStateBySession).some(
+              (run) => run.status === 'streaming',
+            )}
+          />
+        ) : activeView !== 'studio' ? (
+          <section
+            className={
+              activeView === 'settings' ? 'product-view product-view-settings' : 'page-view'
+            }
+            aria-label={viewLabels[activeView].title}
+          >
+            <div className={activeView === 'settings' ? 'product-view-content' : 'page-content'}>
+              {activeView === 'projects' ? (
+                <ProjectsView
+                  projects={projects}
+                  activeProjectId={activeProjectId}
+                  sessionHasWork={sessionHasWork}
+                  openProjectDialog={openProjectDialog}
+                  openProject={openProject}
+                  createSessionForProject={createSessionForProject}
+                  openProjectRename={openProjectRename}
+                  openFolderDialog={openFolderDialog}
+                />
+              ) : activeView === 'archived' ? (
+                <ArchivedView
+                  archivedProjects={archivedProjects}
+                  sessionHasWork={sessionHasWork}
+                  restoreSession={restoreSession}
+                  setSessionToDelete={setSessionToDelete}
+                />
+              ) : activeView === 'settings' && settingsCategory === 'agents' ? (
+                <AgentSettingsView
+                  projectId={activeProjectId}
+                  providers={providerSettings.providers}
+                  onChanged={sessionAgent.reload}
+                />
+              ) : activeView === 'settings' && settingsCategory === 'permissions' ? (
+                <PermissionSettingsView />
+              ) : activeView === 'settings' && settingsCategory === 'hooks' ? (
+                <HookSettingsView />
+              ) : activeView === 'settings' && settingsCategory === 'storage' ? (
+                <StorageSettingsView />
+              ) : activeView === 'settings' && settingsCategory === 'appearance' ? (
+                <AppearanceSettingsView />
+              ) : activeView === 'settings' ? (
+                <ProviderSettingsView
+                  providerSettings={providerSettings}
+                  providerMutation={providerMutation}
+                  openProviderForm={openProviderForm}
+                  setDefaultProvider={setDefaultProvider}
+                  setProviderToDelete={setProviderToDelete}
+                />
+              ) : (
+                <HistoryView
+                  title={viewLabels[activeView].title}
+                  description={viewLabels[activeView].description}
+                  projects={projects}
+                  onOpenExecution={openHistoryExecution}
+                />
+              )}
+            </div>
+          </section>
+        ) : null}
+
+        {isActivityPanelOverlay && isActivityPanelOpen && activeView === 'studio' ? (
+          <PanelOverlayScrim onClose={() => setIsActivityPanelOpen(false)} />
+        ) : null}
+
+        <ConnectedConversationPanels
+          store={conversationStore}
+          sessionId={activeSessionId}
+          pluginPanels={pluginPanels}
+          {...(canCompose ? { composerDraft } : {})}
+          routeHidden={activeView !== 'studio'}
+          collapsed={!isActivityPanelOpen}
+          width={panelWidth}
+          shellRef={shellRef}
+          conversationRef={chatColumnRef}
+          onResize={setPanelWidth}
+          onCollapse={() => setIsActivityPanelOpen(false)}
+          context={{
+            fileOwnerKey: JSON.stringify(composerDraft.owner),
+            onViewerFileChange: setViewerFilePath,
+            ...(canCompose ? { onSendTerminalToChat: sendTerminalToChat } : {}),
+            selectedFiles: composerDraft.draft.files.map(({ path }) => path),
+            ...(canCompose
+              ? {
+                  onAddFile: ((owner) => (path: string) => {
+                    const result = composerDraft.addFile(owner, path);
+                    if (result === 'full') setNotice('最多添加 8 个文件，请先移除文件。');
+                  })(composerDraft.owner),
+                }
+              : {}),
+            statusKey: status,
+            projectId: activeProjectId,
+            statusLabel: activeRunState.stopping
+              ? '正在停止'
+              : activeRunState.connection === 'reconnecting'
+                ? '正在重连'
+                : statusLabels[status],
+            isRunning: status === 'streaming',
+            hasRunningSessions: Object.values(runStateBySession).some(
+              (run) => run.status === 'streaming',
+            ),
+            sessionLabel: getSessionLabel(activeSessionId),
+            folderPath: activeProject?.folderPath,
+            modelLabel: formatModelLabel(
+              selectedProvider?.label ?? selectedProviderId,
+              selectedModel,
+            ),
+            turns,
+            compactions,
+            messages,
+            errorMessage,
+            formatTime: formatMessageTime,
+            onSetFolder: () => {
+              if (activeProject !== undefined) {
+                openFolderDialog(activeProject);
+              }
+            },
+            onJumpToMessage: jumpToMessage,
           }}
         />
-      ) : activeView === 'marketplace' ? (
-        <PluginMarketplacePage
-          hasRunningSessions={Object.values(runStateBySession).some(
-            (run) => run.status === 'streaming',
-          )}
-        />
-      ) : activeView !== 'studio' ? (
-        <section
-          className={activeView === 'settings' ? 'product-view product-view-settings' : 'page-view'}
-          aria-label={viewLabels[activeView].title}
-        >
-          <div className={activeView === 'settings' ? 'product-view-content' : 'page-content'}>
-            {activeView === 'projects' ? (
-              <ProjectsView
-                projects={projects}
-                activeProjectId={activeProjectId}
-                sessionHasWork={sessionHasWork}
-                openProjectDialog={openProjectDialog}
-                openProject={openProject}
-                createSessionForProject={createSessionForProject}
-                openProjectRename={openProjectRename}
-                openFolderDialog={openFolderDialog}
-              />
-            ) : activeView === 'archived' ? (
-              <ArchivedView
-                archivedProjects={archivedProjects}
-                sessionHasWork={sessionHasWork}
-                restoreSession={restoreSession}
-                setSessionToDelete={setSessionToDelete}
-              />
-            ) : activeView === 'settings' && settingsCategory === 'agents' ? (
-              <AgentSettingsView
-                projectId={activeProjectId}
-                providers={providerSettings.providers}
-                onChanged={sessionAgent.reload}
-              />
-            ) : activeView === 'settings' && settingsCategory === 'permissions' ? (
-              <PermissionSettingsView />
-            ) : activeView === 'settings' && settingsCategory === 'hooks' ? (
-              <HookSettingsView />
-            ) : activeView === 'settings' && settingsCategory === 'storage' ? (
-              <StorageSettingsView />
-            ) : activeView === 'settings' && settingsCategory === 'appearance' ? (
-              <AppearanceSettingsView />
-            ) : activeView === 'settings' ? (
-              <ProviderSettingsView
-                providerSettings={providerSettings}
-                providerMutation={providerMutation}
-                openProviderForm={openProviderForm}
-                setDefaultProvider={setDefaultProvider}
-                setProviderToDelete={setProviderToDelete}
-              />
-            ) : (
-              <HistoryView
-                title={viewLabels[activeView].title}
-                description={viewLabels[activeView].description}
-                projects={projects}
-                onOpenExecution={openHistoryExecution}
-              />
-            )}
-          </div>
-        </section>
-      ) : null}
-
-      {isActivityPanelOverlay && isActivityPanelOpen && activeView === 'studio' ? (
-        <PanelOverlayScrim onClose={() => setIsActivityPanelOpen(false)} />
-      ) : null}
-
-      <ConnectedConversationPanels
-        store={conversationStore}
-        sessionId={activeSessionId}
-        pluginPanels={pluginPanels}
-        {...(canCompose ? { composerDraft } : {})}
-        routeHidden={activeView !== 'studio'}
-        collapsed={!isActivityPanelOpen}
-        width={panelWidth}
-        shellRef={shellRef}
-        conversationRef={chatColumnRef}
-        onResize={setPanelWidth}
-        onCollapse={() => setIsActivityPanelOpen(false)}
-        context={{
-          fileOwnerKey: JSON.stringify(composerDraft.owner),
-          onViewerFileChange: setViewerFilePath,
-          ...(canCompose ? { onSendTerminalToChat: sendTerminalToChat } : {}),
-          selectedFiles: composerDraft.draft.files.map(({ path }) => path),
-          ...(canCompose
-            ? {
-                onAddFile: ((owner) => (path: string) => {
-                  const result = composerDraft.addFile(owner, path);
-                  if (result === 'full') setNotice('最多添加 8 个文件，请先移除文件。');
-                })(composerDraft.owner),
-              }
-            : {}),
-          statusKey: status,
-          projectId: activeProjectId,
-          statusLabel: activeRunState.stopping
-            ? '正在停止'
-            : activeRunState.connection === 'reconnecting'
-              ? '正在重连'
-              : statusLabels[status],
-          isRunning: status === 'streaming',
-          hasRunningSessions: Object.values(runStateBySession).some(
-            (run) => run.status === 'streaming',
-          ),
-          sessionLabel: getSessionLabel(activeSessionId),
-          folderPath: activeProject?.folderPath,
-          modelLabel: formatModelLabel(
-            selectedProvider?.label ?? selectedProviderId,
-            selectedModel,
-          ),
-          turns,
-          compactions,
-          messages,
-          errorMessage,
-          formatTime: formatMessageTime,
-          onSetFolder: () => {
-            if (activeProject !== undefined) {
-              openFolderDialog(activeProject);
-            }
-          },
-          onJumpToMessage: jumpToMessage,
-        }}
-      />
-      {editFork.target !== null ? (
-        <EditForkDialog
-          target={editFork.target}
-          busy={editFork.busy}
-          error={editFork.error}
-          onCancel={editFork.close}
-          onSubmit={(text, images) => void editFork.submit(text, images)}
-        />
-      ) : null}
-      {canCompose && copyRequest !== null ? (
-        <QueuedCopyDialog
-          copyRequest={copyRequest}
-          applyQueuedCopy={applyQueuedCopy}
-          setCopyRequest={setCopyRequest}
-        />
-      ) : null}
-      {notice !== null ? (
-        <div className="studio-notice" role="status">
-          {notice}
-          {sendFailure !== null ? (
+        {editFork.target !== null ? (
+          <EditForkDialog
+            target={editFork.target}
+            busy={editFork.busy}
+            error={editFork.error}
+            onCancel={editFork.close}
+            onSubmit={(text, images) => void editFork.submit(text, images)}
+          />
+        ) : null}
+        {canCompose && copyRequest !== null ? (
+          <QueuedCopyDialog
+            copyRequest={copyRequest}
+            applyQueuedCopy={applyQueuedCopy}
+            setCopyRequest={setCopyRequest}
+          />
+        ) : null}
+        {notice !== null ? (
+          <div className="studio-notice" role="status">
+            {notice}
+            {sendFailure !== null ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const failure = sendFailure;
+                  setNotice(null);
+                  void submitMessage(failure.submission, failure);
+                }}
+              >
+                重试
+              </button>
+            ) : null}
             <button
               type="button"
+              aria-label="关闭提示"
               onClick={() => {
-                const failure = sendFailure;
                 setNotice(null);
-                void submitMessage(failure.submission, failure);
+                setSendFailure(null);
               }}
             >
-              重试
+              <X aria-hidden="true" />
             </button>
-          ) : null}
-          <button
-            type="button"
-            aria-label="关闭提示"
-            onClick={() => {
-              setNotice(null);
-              setSendFailure(null);
-            }}
-          >
-            <X aria-hidden="true" />
-          </button>
-        </div>
-      ) : null}
-      {providerForm !== null ? (
-        <ProviderFormDialog
-          providerForm={providerForm}
-          providerFormError={providerFormError}
-          providerMutation={providerMutation}
-          chooseProviderPreset={chooseProviderPreset}
-          chooseModelPreset={chooseModelPreset}
-          closeProviderForm={closeProviderForm}
-          updateProviderForm={updateProviderForm}
-          saveProvider={saveProvider}
-        />
-      ) : null}
-      {providerToDelete !== null ? (
-        <ProviderDeleteDialog
-          providerToDelete={providerToDelete}
-          providerMutation={providerMutation}
-          deleteProvider={deleteProvider}
-          setProviderToDelete={setProviderToDelete}
-        />
-      ) : null}
-      {editingSession !== null ? (
-        <EditSessionDialog
-          sessionTitleInput={sessionTitleInput}
-          setSessionTitleInput={setSessionTitleInput}
-          setEditingSession={setEditingSession}
-          saveSessionTitle={saveSessionTitle}
-        />
-      ) : null}
-      {renamingProjectId !== null ? (
-        <RenameProjectDialog
-          projectRenameInput={projectRenameInput}
-          setProjectRenameInput={setProjectRenameInput}
-          setRenamingProjectId={setRenamingProjectId}
-          saveProjectName={saveProjectName}
-        />
-      ) : null}
-      {sessionToDelete !== null ? (
-        <DeleteSessionDialog
-          sessionToDelete={sessionToDelete}
-          setSessionToDelete={setSessionToDelete}
-          permanentlyDeleteSession={permanentlyDeleteSession}
-        />
-      ) : null}
-      {folderDialogProjectId === null ? null : (
-        <FolderDialog
-          folderDialogProjectId={folderDialogProjectId}
-          folderDialogPath={folderDialogPath}
-          folderDialogError={folderDialogError}
-          setFolderDialogPath={setFolderDialogPath}
-          setFolderDialogProjectId={setFolderDialogProjectId}
-          pickFolderForDialog={pickFolderForDialog}
-          saveProjectFolder={saveProjectFolder}
-          projects={projects}
-        />
-      )}
-      {isProjectDialogOpen ? (
-        <CreateProjectDialog
-          projectName={projectName}
-          setProjectName={setProjectName}
-          selectedFolderName={selectedFolderName}
-          selectedFolderPath={selectedFolderPath}
-          setSelectedFolderPath={setSelectedFolderPath}
-          setIsProjectDialogOpen={setIsProjectDialogOpen}
-          chooseProjectFolder={chooseProjectFolder}
-          chooseFallbackFolder={chooseFallbackFolder}
-          createProject={createProject}
-          directoryInputRef={directoryInputRef}
-        />
-      ) : null}
-      {previewImage !== null ? (
-        <ImagePreviewDialog previewImage={previewImage} setPreviewImage={setPreviewImage} />
-      ) : null}
-    </main>
+          </div>
+        ) : null}
+        {providerForm !== null ? (
+          <ProviderFormDialog
+            providerForm={providerForm}
+            providerFormError={providerFormError}
+            providerMutation={providerMutation}
+            chooseProviderPreset={chooseProviderPreset}
+            chooseModelPreset={chooseModelPreset}
+            closeProviderForm={closeProviderForm}
+            updateProviderForm={updateProviderForm}
+            saveProvider={saveProvider}
+          />
+        ) : null}
+        {providerToDelete !== null ? (
+          <ProviderDeleteDialog
+            providerToDelete={providerToDelete}
+            providerMutation={providerMutation}
+            deleteProvider={deleteProvider}
+            setProviderToDelete={setProviderToDelete}
+          />
+        ) : null}
+        {editingSession !== null ? (
+          <EditSessionDialog
+            sessionTitleInput={sessionTitleInput}
+            setSessionTitleInput={setSessionTitleInput}
+            setEditingSession={setEditingSession}
+            saveSessionTitle={saveSessionTitle}
+          />
+        ) : null}
+        {renamingProjectId !== null ? (
+          <RenameProjectDialog
+            projectRenameInput={projectRenameInput}
+            setProjectRenameInput={setProjectRenameInput}
+            setRenamingProjectId={setRenamingProjectId}
+            saveProjectName={saveProjectName}
+          />
+        ) : null}
+        {sessionToDelete !== null ? (
+          <DeleteSessionDialog
+            sessionToDelete={sessionToDelete}
+            setSessionToDelete={setSessionToDelete}
+            permanentlyDeleteSession={permanentlyDeleteSession}
+          />
+        ) : null}
+        {folderDialogProjectId === null ? null : (
+          <FolderDialog
+            folderDialogProjectId={folderDialogProjectId}
+            folderDialogPath={folderDialogPath}
+            folderDialogError={folderDialogError}
+            setFolderDialogPath={setFolderDialogPath}
+            setFolderDialogProjectId={setFolderDialogProjectId}
+            pickFolderForDialog={pickFolderForDialog}
+            saveProjectFolder={saveProjectFolder}
+            projects={projects}
+          />
+        )}
+        {isProjectDialogOpen ? (
+          <CreateProjectDialog
+            projectName={projectName}
+            setProjectName={setProjectName}
+            selectedFolderName={selectedFolderName}
+            selectedFolderPath={selectedFolderPath}
+            setSelectedFolderPath={setSelectedFolderPath}
+            setIsProjectDialogOpen={setIsProjectDialogOpen}
+            chooseProjectFolder={chooseProjectFolder}
+            chooseFallbackFolder={chooseFallbackFolder}
+            createProject={createProject}
+            directoryInputRef={directoryInputRef}
+          />
+        ) : null}
+        {previewImage !== null ? (
+          <ImagePreviewDialog previewImage={previewImage} setPreviewImage={setPreviewImage} />
+        ) : null}
+      </main>
+    </AgentTasksContext.Provider>
   );
 }

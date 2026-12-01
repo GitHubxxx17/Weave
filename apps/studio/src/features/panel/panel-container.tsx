@@ -3,7 +3,13 @@ import { Check, PanelRight, Pin, PinOff, Plus, X } from 'lucide-react';
 
 import type { PanelContext } from './panel-data.js';
 import { PanelResizer } from './panel-resizer.js';
-import { panelDescriptor, panelDescriptors, type PanelDescriptor } from './panel-registry.js';
+import {
+  isPanelKind,
+  panelDescriptor,
+  panelDescriptors,
+  type PanelDescriptor,
+} from './panel-registry.js';
+import { onOpenPanelRequest } from './panel-open-request.js';
 import { ChartNoAxesCombined, Info, ListChecks, Table } from 'lucide-react';
 import type { ComposerDraftController } from '../composer/use-composer-draft.js';
 import type { PluginPanelsState } from './use-plugin-panels.js';
@@ -97,6 +103,15 @@ export function PanelContainer({
   onCollapse,
 }: PanelContainerProps): ReactElement {
   const tabs = usePanelTabs();
+  const openTab = useRef(tabs.open);
+  openTab.current = tabs.open;
+  useEffect(
+    () =>
+      onOpenPanelRequest((kind) => {
+        if (isPanelKind(kind)) openTab.current(kind);
+      }),
+    [],
+  );
   const tablistRef = useRef<HTMLDivElement>(null);
   const tabFrameRef = useRef<HTMLDivElement>(null);
   useTabListFade(tabFrameRef, tablistRef, tabs.layout.tabs.length, collapsed || routeHidden);

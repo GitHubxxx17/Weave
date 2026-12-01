@@ -84,7 +84,7 @@ it('shows each task permission mode and warns on full access', () => {
   expect(screen.getByRole('note').textContent).toContain('写入和命令都不经审批');
 });
 
-it('labels step-limited output as partial and prepares read-only or explicit workspace drafts', () => {
+it('labels step-limited output as partial and opens its result', () => {
   const result = {
     sessionId: task.childSessionId,
     executionId: task.childExecutionId,
@@ -93,7 +93,6 @@ it('labels step-limited output as partial and prepares read-only or explicit wor
     terminalSequence: 8,
   };
   const onOpen = vi.fn();
-  const onPrepare = vi.fn();
   render(
     <AgentTaskPanel
       tasks={[
@@ -110,7 +109,6 @@ it('labels step-limited output as partial and prepares read-only or explicit wor
       ]}
       onOpen={onOpen}
       onStop={vi.fn()}
-      onPrepare={onPrepare}
       pending={new Set()}
     />,
   );
@@ -118,14 +116,8 @@ it('labels step-limited output as partial and prepares read-only or explicit wor
   expect(screen.getByText('部分输出')).toBeDefined();
   fireEvent.click(screen.getByRole('button', { name: '查看全文：检查变更' }));
   expect(onOpen.mock.calls[0]?.[1]).toEqual(result);
-  const access = screen.getByLabelText('子任务访问权限');
-  expect((access as HTMLSelectElement).value).toBe('read-only');
-  fireEvent.change(screen.getByLabelText('委派说明'), { target: { value: '检查改动' } });
-  fireEvent.click(screen.getByRole('button', { name: '添加到会话草稿' }));
-  expect(onPrepare).toHaveBeenLastCalledWith('检查改动', 'read-only');
-  fireEvent.change(access, { target: { value: 'workspace' } });
-  fireEvent.click(screen.getByRole('button', { name: '添加到会话草稿' }));
-  expect(onPrepare).toHaveBeenLastCalledWith('检查改动', 'workspace');
+  expect(screen.queryByLabelText('委派说明')).toBeNull();
+  expect(screen.queryByRole('button', { name: '添加到会话草稿' })).toBeNull();
 });
 
 it('labels a queued task with its place in line', () => {

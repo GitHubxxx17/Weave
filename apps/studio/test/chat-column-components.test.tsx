@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ChatHeader, type ChatHeaderProps } from '../src/app/chat-header.js';
 import { Composer, type ComposerProps } from '../src/app/composer.js';
-import { TaskDisclosure } from '../src/app/task-disclosure.js';
 import { createConversationStore } from '../src/features/conversation/conversation-store.js';
 
 afterEach(cleanup);
@@ -89,32 +88,6 @@ describe('ChatHeader', () => {
     expect((screen.getByRole('button', { name: '停止子任务' }) as HTMLButtonElement).disabled).toBe(
       true,
     );
-  });
-});
-
-describe('TaskDisclosure', () => {
-  it('summarizes the task count and pending approvals', () => {
-    render(
-      <TaskDisclosure
-        activeTaskRoot="root"
-        taskState={
-          {
-            tasks: [{ taskId: 't', pendingApprovalCount: 1 }],
-            pending: new Set<string>(),
-            snapshot: { totalCount: 3 },
-            reconnecting: true,
-            loadingPage: false,
-            nextCursor: undefined,
-            error: undefined,
-            loadMore: vi.fn(),
-            stop: vi.fn(),
-          } as never
-        }
-        openAgentTask={vi.fn(async () => undefined)}
-        prepareTaskDraft={vi.fn()}
-      />,
-    );
-    expect(screen.getByText(/并行子任务（3） · 有待审批 · 正在重连…/)).toBeTruthy();
   });
 });
 
