@@ -54,6 +54,24 @@ function retrySubmission(
   };
 }
 
+/** Built-in tools whose successful writes the Server records for file undo. */
+const fileWriteTools: ReadonlySet<string> = new Set(['write_file', 'edit_file']);
+
+/** Ids of each Turn's last reply row when any row of that Turn completed a file write tool. */
+function fileWriteLastReplyIds(messages: readonly ConversationRow[]): ReadonlySet<string> {
+  const lastReply = new Map<string, string>();
+  const written = new Set<string>();
+  for (const row of messages) {
+    if (row.turnId === undefined || row.role !== 'assistant') continue;
+    lastReply.set(row.turnId, row.id);
+    if (row.tools.some((tool) => tool.status === 'completed' && fileWriteTools.has(tool.name)))
+      written.add(row.turnId);
+  }
+  const ids = new Set<string>();
+  for (const turnId of written) ids.add(lastReply.get(turnId)!);
+  return ids;
+}
+
 /** Builds each durable index once. Live token publication never calls this function. */
 export function projectConversationView(
   input: ConversationViewInput,
@@ -67,7 +85,11 @@ export function projectConversationView(
   const turnById = new Map<string, TurnSummary>();
   const retryByTurn = new Map<string, CapturedSubmission>();
   let latestAssistantId: string | null = null;
-  for (const incoming of input.messages) {
+  const fileWriteRows = fileWriteLastReplyIds(input.messages);
+  for (const message of input.messages) {
+    const incoming = fileWriteRows.has(message.id)
+      ? { ...message, turnFileWrite: true as const }
+      : message;
     const old =
       previous?.sessionId === input.sessionId
         ? getConversationRow(previous, incoming.id)

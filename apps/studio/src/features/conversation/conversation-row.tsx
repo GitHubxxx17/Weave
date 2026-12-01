@@ -248,6 +248,15 @@ export const ConversationRow = memo(function ConversationRow({
       ) : null}
       {row.role === 'assistant' && row.turnId !== undefined && isLastReply && !streaming ? (
         <>
+          {row.turnFileWrite === true && turn?.status !== 'running' ? (
+            <TurnFileReview
+              projectId={projectId}
+              sessionId={sessionId}
+              turnId={row.turnId}
+              disabled={sessionHasWork || !canCompose}
+              store={fileReviewStore}
+            />
+          ) : null}
           <MessageFooter
             turn={turn}
             timeLabel={formatTime(row.occurredAt)}
@@ -259,15 +268,6 @@ export const ConversationRow = memo(function ConversationRow({
             onRetry={retry}
             onQuote={quote}
           />
-          {turn?.status !== 'running' ? (
-            <TurnFileReview
-              projectId={projectId}
-              sessionId={sessionId}
-              turnId={row.turnId}
-              disabled={sessionHasWork || !canCompose}
-              store={fileReviewStore}
-            />
-          ) : null}
         </>
       ) : null}
     </div>

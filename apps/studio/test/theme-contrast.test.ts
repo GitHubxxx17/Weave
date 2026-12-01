@@ -148,6 +148,10 @@ export const pairs: readonly Pair[] = [
   { fg: '--task-text-secondary', bg: '--surface-hover', level: 'text' },
   { fg: '--diff-added-text', bg: '--surface-soft', level: 'text' },
   { fg: '--diff-removed-text', bg: '--surface-soft', level: 'text' },
+  // Turn changes card: counts on a hovered row, load error on the card.
+  { fg: '--diff-added-text', bg: '--surface-muted', level: 'text' },
+  { fg: '--diff-removed-text', bg: '--surface-muted', level: 'text' },
+  { fg: '--danger-text', bg: '--surface-soft', level: 'text' },
   { fg: '--memory-text-muted', bg: '--surface', level: 'secondary' },
   { fg: '--memory-list-text', bg: '--memory-list-bg', level: 'text' },
   { fg: '--memory-list-meta', bg: '--memory-list-bg', level: 'secondary' },

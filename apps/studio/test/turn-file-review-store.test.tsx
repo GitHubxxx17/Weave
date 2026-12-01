@@ -26,7 +26,6 @@ it('keeps one pending mutation and its exact retry after virtual unmount', async
   const first = render(
     <TurnFileReview store={store} projectId="p" sessionId="s" turnId="t" disabled={false} />,
   );
-  fireEvent.click(screen.getByRole('button', { name: '审阅本轮文件' }));
   await screen.findByText('a.ts');
   fireEvent.click(screen.getByRole('button', { name: '撤销本轮文件改动' }));
   fireEvent.click(screen.getByRole('button', { name: '确认撤销' }));
@@ -49,7 +48,6 @@ it('isolates pending identity across sessions and reads the latest disabled stat
   const view = render(
     <TurnFileReview store={store} projectId="p" sessionId="s" turnId="t" disabled={false} />,
   );
-  fireEvent.click(screen.getByRole('button', { name: '审阅本轮文件' }));
   await screen.findByText('a.ts');
   view.rerender(
     <TurnFileReview store={store} projectId="p" sessionId="other" turnId="t" disabled={false} />,
@@ -58,7 +56,7 @@ it('isolates pending identity across sessions and reads the latest disabled stat
   view.rerender(
     <TurnFileReview store={store} projectId="p" sessionId="s" turnId="t" disabled={true} />,
   );
-  expect(screen.getByRole('button', { name: '审阅本轮文件' })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: '撤销本轮文件改动' })).toHaveProperty('disabled', true);
 });
 
 it('bounds closed settled unsubscribed reviews to the newest 32 while protecting active entries', () => {
