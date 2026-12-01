@@ -12,7 +12,7 @@ import {
 const maxSnapshotBytes = 24_576;
 const maxFrameBytes = 256 * 1024;
 const bytes = new TextEncoder();
-const stopReceiptSchema = z.strictObject({ tasks: z.array(agentTaskViewSchema).max(4) });
+const stopReceiptSchema = z.strictObject({ tasks: z.array(agentTaskViewSchema).max(16) });
 
 export class TaskApiError extends Error {
   constructor(

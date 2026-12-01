@@ -1,6 +1,15 @@
-import { Copy, MoreHorizontal, PanelRightOpen, Square, Trash2 } from 'lucide-react';
+import {
+  Copy,
+  FileText,
+  MoreHorizontal,
+  PanelRightOpen,
+  Search,
+  Square,
+  Trash2,
+} from 'lucide-react';
 import type { ReactElement } from 'react';
 
+import { findShortcutLabel } from '../features/conversation/use-find-shortcut.js';
 import type { useAgentTasks } from '../features/tasks/use-agent-tasks.js';
 import { isSettledTask } from '../features/tasks/task-panel.js';
 import { TaskHeaderBadge } from '../features/tasks/task-header-badge.js';
@@ -23,6 +32,8 @@ export type ChatHeaderProps = {
   readonly showNotice: (message: string) => void;
   readonly clearActiveRunState: () => void;
   readonly selectProjectSession: (projectId: string, sessionId: string) => void;
+  readonly onOpenFind: () => void;
+  readonly onToggleTranscript: () => void;
 };
 
 /** Breadcrumb, child-task stop, session menu and context-panel toggle. */
@@ -41,6 +52,8 @@ export function ChatHeader({
   showNotice,
   clearActiveRunState,
   selectProjectSession,
+  onOpenFind,
+  onToggleTranscript,
 }: ChatHeaderProps): ReactElement {
   return (
     <header className="chat-header">
@@ -95,6 +108,32 @@ export function ChatHeader({
           </button>
           {openMenu === 'more' ? (
             <div className="popup-menu popup-menu-right" role="menu" aria-label="会话操作">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  toggleMenu('more');
+                  onOpenFind();
+                }}
+              >
+                <span className="menu-icon">
+                  <Search aria-hidden="true" />
+                </span>
+                查找会话内容（{findShortcutLabel()}）
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  toggleMenu('more');
+                  onToggleTranscript();
+                }}
+              >
+                <span className="menu-icon">
+                  <FileText aria-hidden="true" />
+                </span>
+                完整文本
+              </button>
               <button
                 type="button"
                 role="menuitem"

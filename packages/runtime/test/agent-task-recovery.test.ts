@@ -23,7 +23,7 @@ import {
 
 type ChildStage = 'missing' | 'created' | 'queued' | 'running' | 'terminal' | 'wrong-origin';
 
-async function seed(store: SessionEventStore, stage: ChildStage, cancel = false) {
+async function seed(store: SessionEventStore, stage: ChildStage, cancel = false, queued = false) {
   const request = { title: 'Review', prompt: 'Review the patch', access: 'read-only' } as const;
   const taskId = randomUUID();
   const task: AgentTaskAccepted = {
@@ -42,6 +42,7 @@ async function seed(store: SessionEventStore, stage: ChildStage, cancel = false)
     requestDigest: agentTaskRequestDigest(request),
     depth: 1,
     ...request,
+    ...(queued ? { queued: true as const } : {}),
     settings: {
       provider: 'mock',
       model: 'test',
@@ -194,6 +195,26 @@ function runtime(
 }
 
 describe('Agent task cold recovery', () => {
+  it('marks a queued task that never started as interrupted without starting it', async () => {
+    const store = createInMemorySessionEventStore();
+    try {
+      const task = await seed(store, 'missing', false, true);
+      const { tasks, execution, reserve, run } = runtime(store, [task]);
+      await tasks.recover([task.rootSessionId], (ids) => execution.recover(ids));
+      expect(tasks.snapshot(task.rootSessionId)).toMatchObject([
+        { taskId: task.taskId, status: 'interrupted', reason: 'preparation-interrupted' },
+      ]);
+      const events = await store.read(task.rootSessionId);
+      expect(events.filter(({ type }) => type === 'agent.task.started')).toHaveLength(0);
+      expect(events.filter(({ type }) => type === 'agent.task.settled')).toHaveLength(1);
+      expect(await store.read(task.childSessionId)).toHaveLength(0);
+      expect(reserve).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
+    } finally {
+      await store.close();
+    }
+  });
+
   it('recovers a confirmed stop batch before any per-task intent was written', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'weave-cold-task-stop-'));
     const filename = join(directory, 'sessions.sqlite');

@@ -135,3 +135,36 @@ describe('Agent task protocol', () => {
     expect(protocol.taskSettlementSchema?.safeParse(settlement).success).toBe(false);
   });
 });
+
+describe('Agent task view queue position', () => {
+  const view = {
+    taskId: id,
+    rootSessionId: 'root',
+    parentSessionId: 'root',
+    parentTurnId: 'turn',
+    childSessionId: 'aa120f04-f884-4a45-841a-092e32990b15',
+    childExecutionId: 'ba120f04-f884-4a45-841a-092e32990b15',
+    childTurnId: 'ca120f04-f884-4a45-841a-092e32990b16',
+    title: 'Review',
+    access: 'read-only',
+    permissionMode: 'ask',
+    acceptedAt: '2026-11-30T00:00:00.000Z',
+    status: 'queued',
+    resultKind: 'none',
+    preview: '',
+    previewTruncated: false,
+    pendingApprovalIds: [],
+    pendingApprovalCount: 0,
+  };
+
+  it('allows a 1-based position only on a queued task', () => {
+    const parse = (patch: object) => protocol.agentTaskViewSchema.safeParse({ ...view, ...patch });
+    expect(parse({}).success).toBe(true);
+    expect(parse({ queuePosition: 3 }).success).toBe(true);
+    expect(parse({ queuePosition: 0 }).success).toBe(false);
+    expect(parse({ status: 'running', queuePosition: 1 }).success).toBe(false);
+    expect(parse({ status: 'cancelled', reason: 'task-cancelled', queuePosition: 1 }).success).toBe(
+      false,
+    );
+  });
+});

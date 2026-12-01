@@ -24,6 +24,8 @@ function headerProps(overrides: Partial<ChatHeaderProps> = {}): ChatHeaderProps 
     showNotice: vi.fn(),
     clearActiveRunState: vi.fn(),
     selectProjectSession: vi.fn(),
+    onOpenFind: vi.fn(),
+    onToggleTranscript: vi.fn(),
     ...overrides,
   };
 }
@@ -47,6 +49,16 @@ describe('ChatHeader', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /清空运行状态/ }));
     expect(props.clearActiveRunState).toHaveBeenCalledTimes(1);
     expect(props.showNotice).toHaveBeenLastCalledWith('运行状态已清空');
+  });
+
+  it('offers find and full text in the session menu and closes it', () => {
+    const props = headerProps({ openMenu: 'more' });
+    render(<ChatHeader {...props} />);
+    fireEvent.click(screen.getByRole('menuitem', { name: /查找会话内容（(⌘F|Ctrl\+F)）/ }));
+    expect(props.onOpenFind).toHaveBeenCalledTimes(1);
+    expect(props.toggleMenu).toHaveBeenCalledWith('more');
+    fireEvent.click(screen.getByRole('menuitem', { name: /完整文本/ }));
+    expect(props.onToggleTranscript).toHaveBeenCalledTimes(1);
   });
 
   it('offers a parent link for task sessions and a context toggle when collapsed', () => {

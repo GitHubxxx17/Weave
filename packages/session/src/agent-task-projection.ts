@@ -6,6 +6,7 @@ import {
   type AgentTaskDispatched,
   type AgentTaskOrigin,
   type AgentTaskSettled,
+  type AgentTaskStarted,
   type AgentTasksStopRequested,
 } from './agent-task-events.js';
 
@@ -24,6 +25,9 @@ export interface SessionAgentTask {
   readonly title: string;
   readonly access: AgentTaskAccepted['access'];
   readonly isolation?: AgentTaskAccepted['isolation'];
+  /** True from a queued acceptance until its `agent.task.started` fact. */
+  readonly queued?: true;
+  readonly started?: FactAtSequence<AgentTaskStarted>;
   readonly dispatched?: FactAtSequence<AgentTaskDispatched>;
   readonly cancellation?: FactAtSequence<AgentTaskCancelRequested>;
   readonly settled?: FactAtSequence<AgentTaskSettled>;
@@ -38,6 +42,7 @@ export interface SessionAgentTasks {
 interface TaskState {
   task: SessionAgentTask;
   readonly acceptanceDigest: string;
+  readonly acceptedQueued: boolean;
   readonly cancelOperations: Map<string, AgentTaskCancelRequested['reason']>;
 }
 
@@ -128,6 +133,7 @@ export function applyAgentTaskEvent(
   }
   if (
     event.type !== 'agent.task.accepted' &&
+    event.type !== 'agent.task.started' &&
     event.type !== 'agent.task.dispatched' &&
     event.type !== 'agent.task.cancel-requested' &&
     event.type !== 'agent.task.settled'
@@ -166,6 +172,7 @@ export function applyAgentTaskEvent(
     for (const id of ids) state.assignedIds.add(id);
     state.tasks.set(taskId, {
       acceptanceDigest: digest,
+      acceptedQueued: accepted.queued === true,
       cancelOperations: new Map(),
       task: {
         taskId,
@@ -178,6 +185,7 @@ export function applyAgentTaskEvent(
         title: accepted.title,
         access: accepted.access,
         ...(accepted.isolation === undefined ? {} : { isolation: accepted.isolation }),
+        ...(accepted.queued === true ? { queued: true as const } : {}),
         acceptedSequence: sequence,
         acceptedAt: event.occurredAt,
       },
@@ -187,7 +195,15 @@ export function applyAgentTaskEvent(
 
   if (record === undefined) throw invalid('Task fact requires a prior acceptance');
   const { task } = record;
-  if (event.type === 'agent.task.dispatched') {
+  if (event.type === 'agent.task.started') {
+    if (task.started !== undefined) return;
+    if (!record.acceptedQueued || task.settled !== undefined || task.dispatched !== undefined)
+      throw invalid('Task start requires an unsettled queued acceptance');
+    const { queued: _queued, ...rest } = task;
+    void _queued;
+    record.task = { ...rest, started: { ...event.payload, sequence } };
+  } else if (event.type === 'agent.task.dispatched') {
+    if (task.queued === true) throw invalid('Task dispatch requires a started task');
     if (task.dispatched !== undefined) {
       if (
         task.dispatched.childExecutionAcceptedSequence !==

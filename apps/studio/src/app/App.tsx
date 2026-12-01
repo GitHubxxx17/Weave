@@ -29,8 +29,9 @@ import {
 } from '../features/conversation/conversation-model.js';
 import type {
   ConversationAction,
-  TimelineHandle,
+  ConversationPaneHandle,
 } from '../features/conversation/conversation-types.js';
+import { useFindShortcut } from '../features/conversation/use-find-shortcut.js';
 import { createTurnFileReviewStore } from '../features/file-undo/turn-file-review-store.js';
 import { ConnectedConversationPanels } from '../features/conversation/connected-conversation-panels.js';
 import { useComposerDraft } from '../features/composer/use-composer-draft.js';
@@ -144,7 +145,12 @@ function StudioApp(): ReactElement {
   const [projects, setProjects] = useState<readonly StudioProject[]>([]);
   const [conversationStore] = useState(createConversationStore);
   const [fileReviewStore] = useState(createTurnFileReviewStore);
-  const timelineRef = useRef<TimelineHandle>(null);
+  const timelineRef = useRef<ConversationPaneHandle>(null);
+  const openConversationFind = useCallback(() => timelineRef.current?.openSearch(), []);
+  const toggleConversationTranscript = useCallback(
+    () => timelineRef.current?.toggleTranscript(),
+    [],
+  );
   useLayoutEffect(() => {
     for (const project of projects)
       for (const session of project.sessions) {
@@ -166,6 +172,7 @@ function StudioApp(): ReactElement {
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [workspaceLoadKey, setWorkspaceLoadKey] = useState(0);
   const [activeView, setActiveView] = useState<ProductView>('studio');
+  useFindShortcut(activeView === 'studio', openConversationFind);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const {
     isOpen: isActivityPanelOpen,
@@ -1184,6 +1191,8 @@ function StudioApp(): ReactElement {
             showNotice={showNotice}
             clearActiveRunState={clearActiveRunState}
             selectProjectSession={selectProjectSession}
+            onOpenFind={openConversationFind}
+            onToggleTranscript={toggleConversationTranscript}
           />
 
           <ConversationPane
