@@ -48,6 +48,19 @@ export interface ConversationTimelineProps {
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const noPins: readonly string[] = [];
 
+/**
+ * `virtualizer.measure()` only clears the size cache. Mounted rows whose own
+ * size did not change never fire their ResizeObserver, so they would stay at
+ * the estimated height and the rows after them would overlap. Measure the
+ * mounted rows again right after clearing.
+ */
+export function remeasureMountedRows(
+  container: HTMLElement,
+  measureElement: (row: HTMLElement) => void,
+): void {
+  for (const row of container.querySelectorAll<HTMLElement>('[data-index]')) measureElement(row);
+}
+
 /** Briefly highlights a revealed row; the class is removed once the animation has run. */
 function flashRow(row: HTMLElement): void {
   row.classList.add('search-hit-flash');
@@ -155,6 +168,10 @@ export const ConversationTimeline = forwardRef<TimelineHandle, ConversationTimel
         if (width === element.clientWidth) return;
         width = element.clientWidth;
         virtualizer.measure();
+        // The cleared cache is only rebuilt on the next render, so measure after it.
+        requestAnimationFrame(() => {
+          if (active.current) remeasureMountedRows(element, virtualizer.measureElement);
+        });
         viewport.scheduleReconcile();
       });
       observer.observe(element);
