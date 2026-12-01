@@ -332,6 +332,21 @@ describe('Git panel history routes', { timeout: 30_000 }, () => {
     });
   });
 
+  it('reads the parent side of a renamed file through oldPath', async () => {
+    const { app, projectId, folder, home } = await setup();
+    git(folder, home, 'mv', 'a.txt', 'renamed.txt');
+    git(folder, home, 'commit', '-q', '-m', 'rename a');
+    const sha = git(folder, home, 'rev-parse', 'HEAD').trim();
+    const response = await app.request(
+      `/projects/${projectId}/git/commits/${sha}/file?path=renamed.txt&oldPath=a.txt`,
+      { headers },
+    );
+    expect(await response.json()).toMatchObject({
+      oldContent: 'one\n',
+      newContent: 'one\n',
+    });
+  });
+
   it('rejects bad commit ids, unknown commits and bad paths', async () => {
     const { app, projectId } = await setup();
     const bad = await app.request(`/projects/${projectId}/git/commits/--output=x`, { headers });

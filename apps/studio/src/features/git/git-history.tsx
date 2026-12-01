@@ -327,6 +327,11 @@ export function GitHistory({ projectId, revision }: GitHistoryProps): ReactEleme
                         projectId={projectId}
                         sha={commit.sha}
                         path={openFile}
+                        originalPath={
+                          files.kind === 'ready'
+                            ? files.files.find((file) => file.path === openFile)?.originalPath
+                            : undefined
+                        }
                         onClose={() => setOpenFile(null)}
                       />
                     )}
@@ -371,11 +376,13 @@ function CommitFileDiff({
   projectId,
   sha,
   path,
+  originalPath,
   onClose,
 }: {
   readonly projectId: string;
   readonly sha: string;
   readonly path: string;
+  readonly originalPath: string | undefined;
   readonly onClose: () => void;
 }): ReactElement {
   const [state, setState] = useState<DiffState>({ kind: 'loading' });
@@ -383,7 +390,10 @@ function CommitFileDiff({
   useEffect(() => {
     const controller = new AbortController();
     setState({ kind: 'loading' });
-    void fetchGitCommitFileContents(projectId, sha, path, { signal: controller.signal })
+    void fetchGitCommitFileContents(projectId, sha, path, {
+      signal: controller.signal,
+      ...(originalPath === undefined ? {} : { originalPath }),
+    })
       .then((result) => {
         if (controller.signal.aborted) return;
         setState(
@@ -406,7 +416,7 @@ function CommitFileDiff({
         });
       });
     return () => controller.abort();
-  }, [projectId, sha, path]);
+  }, [projectId, sha, path, originalPath]);
 
   return (
     <div className="git-panel-diff git-history-diff" role="region" aria-label="提交文件改动">
@@ -436,14 +446,18 @@ function CommitFileDiff({
             {state.truncated ? (
               <p className="file-viewer-note">文件较大，只比较了前 1 MiB。</p>
             ) : null}
-            <Suspense fallback={<p className="file-tree-hint">加载改动…</p>}>
-              <CapturedFileDiffView
-                path={path}
-                oldContent={state.oldContent ?? ''}
-                newContent={state.newContent ?? ''}
-                existedBefore={state.oldContent !== null}
-              />
-            </Suspense>
+            {state.oldContent !== null && state.oldContent === state.newContent ? (
+              <p className="file-viewer-note">文件内容没有变化（仅重命名或权限变化）。</p>
+            ) : (
+              <Suspense fallback={<p className="file-tree-hint">加载改动…</p>}>
+                <CapturedFileDiffView
+                  path={path}
+                  oldContent={state.oldContent ?? ''}
+                  newContent={state.newContent ?? ''}
+                  existedBefore={state.oldContent !== null}
+                />
+              </Suspense>
+            )}
           </>
         )}
       </div>

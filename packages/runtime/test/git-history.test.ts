@@ -263,6 +263,23 @@ describe('readGitCommitFileContents', { timeout: 30_000 }, () => {
     });
   });
 
+  it('reads the parent side of a rename from the original path', async () => {
+    const repo = await createRepo();
+    await commitFile(repo, 'old.txt', 'line one\nline two\nline three\n', 'base');
+    repo.git('mv', 'old.txt', 'new.txt');
+    repo.git('commit', '-q', '-m', 'rename');
+    const sha = repo.git('rev-parse', 'HEAD').trim();
+    expect(await readGitCommitFileContents(repo.options, sha, 'new.txt', 'old.txt')).toEqual({
+      oldContent: 'line one\nline two\nline three\n',
+      newContent: 'line one\nline two\nline three\n',
+      truncated: false,
+    });
+    expect((await readGitCommitFileContents(repo.options, sha, 'new.txt')).oldContent).toBeNull();
+    await expect(
+      readGitCommitFileContents(repo.options, sha, 'new.txt', '../x'),
+    ).rejects.toMatchObject({ code: 'git-invalid-argument' });
+  });
+
   it('rejects paths outside the folder and malformed commit ids', async () => {
     const repo = await createRepo();
     const sha = await commitFile(repo, 'a.txt', 'one\n', 'first');

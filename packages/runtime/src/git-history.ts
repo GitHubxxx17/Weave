@@ -297,32 +297,40 @@ async function showAt(
   return { content: result.stdout, truncated: result.truncated };
 }
 
-/**
- * One file's content in the first parent and in the commit. The path goes
- * through the Workspace path policy; a side where the file does not exist is
- * `null`.
- */
-export async function readGitCommitFileContents(
-  options: GitRunOptions,
-  sha: string,
-  filePath: string,
-): Promise<GitCommitFileContents> {
+function relativeInFolder(options: GitRunOptions, filePath: string): string {
   const [normalized = ''] = normalizeGitPaths([filePath]);
   const policy = createWorkspacePolicy({ root: options.cwd });
-  let relative: string;
   try {
-    relative = toPosixPath(resolveLexicalPath(policy, normalized, 'read').relativePath);
+    return toPosixPath(resolveLexicalPath(policy, normalized, 'read').relativePath);
   } catch {
     throw new GitOperationError(
       'git-invalid-argument',
       `路径不在项目文件夹内：${filePath.slice(0, 200)}`,
     );
   }
+}
+
+/**
+ * One file's content in the first parent and in the commit. The path goes
+ * through the Workspace path policy; a side where the file does not exist is
+ * `null`. For a rename, `originalPath` names the file in the parent.
+ */
+export async function readGitCommitFileContents(
+  options: GitRunOptions,
+  sha: string,
+  filePath: string,
+  originalPath?: string,
+): Promise<GitCommitFileContents> {
+  const relative = relativeInFolder(options, filePath);
+  const parentRelative =
+    originalPath === undefined ? relative : relativeInFolder(options, originalPath);
   const commit = await resolveCommit(options, sha);
   const parent = await firstParent(options, commit);
   const after = await showAt(options, commit, relative);
   const before =
-    parent === null ? { content: null, truncated: false } : await showAt(options, parent, relative);
+    parent === null
+      ? { content: null, truncated: false }
+      : await showAt(options, parent, parentRelative);
   return {
     oldContent: before.content,
     newContent: after.content,

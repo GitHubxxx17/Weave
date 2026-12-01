@@ -43,7 +43,10 @@ const logQuerySchema = z.strictObject({
   skip: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
-const commitFileQuerySchema = z.strictObject({ path: z.string().min(1).max(1000) });
+const commitFileQuerySchema = z.strictObject({
+  path: z.string().min(1).max(1000),
+  oldPath: z.string().min(1).max(1000).optional(),
+});
 
 function nodeRemoteAddress(context: Context): string | undefined {
   try {
@@ -238,6 +241,7 @@ export function registerGitRoutes(app: Hono, options: GitAppOptions): void {
         git,
         context.req.param('sha') ?? '',
         query.data.path,
+        query.data.oldPath,
       );
       return context.json({ isRepository: true, path: query.data.path, ...result });
     } catch (error) {

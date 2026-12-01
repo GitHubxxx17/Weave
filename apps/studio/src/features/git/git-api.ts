@@ -206,12 +206,16 @@ export function fetchGitCommitFileContents(
   projectId: string,
   sha: string,
   path: string,
-  options?: { readonly signal?: AbortSignal },
+  options?: { readonly signal?: AbortSignal; readonly originalPath?: string },
 ): Promise<GitCommitFileContentsResponse> {
+  const old =
+    options?.originalPath === undefined
+      ? ''
+      : `&oldPath=${encodeURIComponent(options.originalPath)}`;
   return request(
     projectPath(
       projectId,
-      `commits/${encodeURIComponent(sha)}/file?path=${encodeURIComponent(path)}`,
+      `commits/${encodeURIComponent(sha)}/file?path=${encodeURIComponent(path)}${old}`,
     ),
     commitFileContentsSchema,
     {

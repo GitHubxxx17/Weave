@@ -277,6 +277,34 @@ describe('GitHistory', () => {
     expect(screen.queryByRole('button', { name: /查看 src\/a.ts/ })).toBeNull();
   });
 
+  it('asks for the parent side of a renamed file by its original path', async () => {
+    const fetchMock = installFetch((url) => {
+      if (url.includes('/file?')) {
+        return Response.json({
+          isRepository: true,
+          path: 'new.ts',
+          oldContent: 'same\n',
+          newContent: 'same\n',
+          truncated: false,
+        });
+      }
+      if (url.includes('/git/commits/')) {
+        return Response.json({
+          isRepository: true,
+          truncated: false,
+          files: [{ status: 'R', path: 'new.ts', originalPath: 'old.ts' }],
+        });
+      }
+      return Response.json({ isRepository: true, commits: [commit(1)], hasMore: false });
+    });
+    render(<GitHistory projectId="p1" revision={0} />);
+    fireEvent.click(await screen.findByRole('button', { name: /提交说明 1$/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /查看 new.ts/ }));
+    expect(await screen.findByText('文件内容没有变化（仅重命名或权限变化）。')).toBeTruthy();
+    expect(screen.queryByTestId('captured-diff-view')).toBeNull();
+    expect(String(fetchMock.mock.calls[2]?.[0])).toContain('/file?path=new.ts&oldPath=old.ts');
+  });
+
   it('shows a new file as having no earlier content', async () => {
     installFetch((url) => {
       if (url.includes('/file?')) {

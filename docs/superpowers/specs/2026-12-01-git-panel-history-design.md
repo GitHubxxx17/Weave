@@ -40,7 +40,7 @@
 - `readGitCommits(options, { limit?, skip? }): Promise<GitCommit[]>` 与 `readGitCommitPage(...)`（多取 1 条得出 `hasMore`）；`limit` 默认 50、最大 200，`skip` 为非负整数。`GitCommit = { sha, shortSha, subject, authorName, authorEmail, authoredAt (ISO 8601 UTC), refs: { name, kind: 'head' | 'branch' | 'remote' | 'tag' }[] }`。`refs` 来自 `%D`（`--decorate=full`）：`HEAD`、本地分支、远程分支（`origin/main`）、标签（`v1`）；`origin/HEAD` 只是远程默认分支的别名，不列出。没有提交时返回 `[]`。
 - **与任务说明的差异**：任务说明写 `refs: string[]`。实现改为带 `kind` 的对象，原因：短名下无法区分本地分支 `feat/x` 与远程分支 `fork/x`，面板需要给远程和标签不同样式。
 - `readGitCommitFiles(options, sha): Promise<{ files: GitCommitFile[]; truncated: boolean }>`；`GitCommitFile = { status: 'A'|'M'|'D'|'R'|'C'|'T', path, originalPath? }`。
-- `readGitCommitFileContents(options, sha, path): Promise<{ oldContent: string | null; newContent: string | null; truncated: boolean }>`；路径经 `normalizeGitPaths` 与工作区路径校验，任一侧不存在为 `null`。
+- `readGitCommitFileContents(options, sha, path, originalPath?): Promise<{ oldContent: string | null; newContent: string | null; truncated: boolean }>`；路径经 `normalizeGitPaths` 与工作区路径校验，任一侧不存在为 `null`；重命名时 `originalPath` 指父提交里的旧路径，否则旧侧会显示为不存在、整份文件按新增显示（界面自查发现）。
 - 新错误码 `git-commit-not-found`。
 
 ### Server
@@ -49,7 +49,7 @@
   - 非仓库：`{ isRepository: false }`
   - 仓库：`{ isRepository: true, commits: GitCommit[], hasMore: boolean }`
 - `GET /projects/:projectId/git/commits/:sha` → `{ isRepository: false }` 或 `{ isRepository: true, files: GitCommitFile[], truncated: boolean }`
-- `GET /projects/:projectId/git/commits/:sha/file?path=<项目相对路径>` → `{ isRepository: true, path, oldContent: string | null, newContent: string | null, truncated: boolean }`（非仓库为 `{ isRepository: false }`）
+- `GET /projects/:projectId/git/commits/:sha/file?path=<项目相对路径>[&oldPath=<父提交中的路径>]` → `{ isRepository: true, path, oldContent: string | null, newContent: string | null, truncated: boolean }`（非仓库为 `{ isRepository: false }`）
 - 错误沿用 `{ error: { code, message } }`：`invalid-request`、`git-invalid-argument` 400；`git-commit-not-found` 404；其余同 `status`。
 - 契约夹具 `test/fixtures/http-contract/git-log.json` 由真实 Server 生成，Studio `http-contract.test.ts` 用真实客户端解析。
 
