@@ -669,6 +669,14 @@ body:has(.panel-resizer-active) .studio-shell {
 .workspace-nav-button small {
   font-size: 0.62rem;
   line-height: 1;
+  white-space: nowrap;
+}
+
+/* The 60px nav column leaves 40px of text width; four CJK characters must fit on one line. */
+@media (max-width: 1180px) {
+  .workspace-nav-button small {
+    font-size: 0.58rem;
+  }
 }
 
 .workspace-nav-settings {
@@ -2883,6 +2891,42 @@ summary:hover > .disclosure-icon {
   gap: 6px;
   padding: 5px 8px 0;
   border-bottom: 1px solid var(--line);
+}
+
+/* The frame carries the edge fades; the list inside scrolls horizontally. */
+.panel-tablist-frame {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+}
+
+.panel-tablist-frame::before,
+.panel-tablist-frame::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 24px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.panel-tablist-frame::before {
+  left: 0;
+  background: linear-gradient(to right, var(--panel-bg), transparent);
+}
+
+.panel-tablist-frame::after {
+  right: 0;
+  background: linear-gradient(to left, var(--panel-bg), transparent);
+}
+
+.panel-tablist-frame[data-fade-start]::before,
+.panel-tablist-frame[data-fade-end]::after {
+  opacity: 1;
 }
 
 .panel-tablist {

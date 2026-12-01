@@ -36,6 +36,26 @@ describe('窄窗口布局样式', () => {
     );
   });
 
+  it('导航文字不换行，1180px 以下缩小字号让四个汉字放进 60px 导航列', () => {
+    const base = /\.workspace-nav-button small \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(base).toMatch(/white-space:\s*nowrap;/);
+    expect(css).toMatch(
+      /@media \(max-width: 1180px\) \{\s*\.workspace-nav-button small \{\s*font-size:\s*0\.58rem;/,
+    );
+  });
+
+  it('面板标签栏横向滚动并在被截断的一侧显示渐隐，不拦截点击', () => {
+    const list = /\.panel-tablist \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(list).toMatch(/overflow-x:\s*auto;/);
+    const fade = /\.panel-tablist-frame::before,\s*\.panel-tablist-frame::after \{([^}]*)\}/.exec(
+      css,
+    )?.[1];
+    expect(fade).toMatch(/pointer-events:\s*none;/);
+    expect(css).toMatch(
+      /\.panel-tablist-frame\[data-fade-start\]::before,\s*\.panel-tablist-frame\[data-fade-end\]::after \{\s*opacity:\s*1;/,
+    );
+  });
+
   it('对话顶部不再保留“并行子任务”折叠栏样式', () => {
     expect(source('task-panel.css')).not.toContain('.task-disclosure');
   });
