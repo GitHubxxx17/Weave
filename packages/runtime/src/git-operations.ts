@@ -20,6 +20,7 @@ export type GitOperationErrorCode =
   | 'git-dirty-worktree'
   | 'git-branch-not-found'
   | 'git-branch-exists'
+  | 'git-commit-not-found'
   | 'git-timeout'
   | 'git-command-failed';
 

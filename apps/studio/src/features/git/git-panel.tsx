@@ -8,7 +8,7 @@ import {
   useState,
   type ReactElement,
 } from 'react';
-import { ArrowDown, ArrowUp, Folder, GitBranch, RotateCcw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Folder, GitBranch, MoreHorizontal, RotateCcw, X } from 'lucide-react';
 
 import {
   GitApiError,
@@ -18,6 +18,7 @@ import {
   type GitStatusEntry,
   type GitStatusResponse,
 } from './git-api.js';
+import { GitHistory } from './git-history.js';
 
 /** The diff view is code-split like the file tree viewer; it loads on first use. */
 const FileDiffView = lazy(() =>
@@ -55,13 +56,22 @@ export function describeGitEntry(entry: GitStatusEntry): { label: string; staged
   return { label: labels[code] ?? code, staged: entry.index !== '.' };
 }
 
+/** Splits a folder path into the parent part (with its trailing separator) and the last segment. */
+export function splitFolderPath(folderPath: string): { parent: string; name: string } {
+  const trimmed = folderPath.replace(/[\\/]+$/, '');
+  const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+  if (cut < 0) return { parent: '', name: trimmed === '' ? folderPath : trimmed };
+  return { parent: trimmed.slice(0, cut + 1), name: trimmed.slice(cut + 1) };
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : '操作失败';
 }
 
 /**
- * Git panel: current branch, upstream state, changed files with checkboxes,
- * a commit form and a new-branch form. Reads and writes go through the Server
+ * Git panel: repository folder, current branch, upstream state and the commit
+ * history. Changed files with checkboxes and the commit form appear only while
+ * the work tree has changes; a new-branch form opens from the "更多" menu. Reads and writes go through the Server
  * Git routes (no shell, local machine only); a file name opens the same
  * single-file diff as the file tree. Actions here are the user's own, so they
  * do not go through Agent Approval.
@@ -80,6 +90,8 @@ export function GitPanel({
   const [busy, setBusy] = useState<'commit' | 'branch' | null>(null);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [diffPath, setDiffPath] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [branchFormOpen, setBranchFormOpen] = useState(false);
   const epoch = useRef(0);
 
   const refresh = useCallback(() => setRevision((current) => current + 1), []);
@@ -121,6 +133,8 @@ export function GitPanel({
     setBranchName('');
     setNotice(null);
     setDiffPath(null);
+    setMenuOpen(false);
+    setBranchFormOpen(false);
   }, [projectId]);
 
   const status = state.kind === 'ready' && state.status.isRepository ? state.status : undefined;
@@ -176,6 +190,7 @@ export function GitPanel({
       const created = await createGitBranchRequest(projectId, name);
       setNotice({ kind: 'ok', text: `已新建并切换到分支 ${created}` });
       setBranchName('');
+      setBranchFormOpen(false);
       refresh();
     } catch (error: unknown) {
       setNotice({ kind: 'error', text: messageOf(error) });
@@ -249,8 +264,19 @@ export function GitPanel({
     );
   }
 
+  const folder = splitFolderPath(folderPath);
+  const dirty = entries.length > 0;
+
   return (
     <div className="panel-body git-panel" role="region" aria-label="Git">
+      <div className="git-panel-repo" title={folderPath}>
+        <Folder aria-hidden="true" />
+        <span className="git-panel-repo-path">
+          {folder.parent === '' ? null : <span>{folder.parent}</span>}
+          <strong>{folder.name}</strong>
+        </span>
+        <span className="git-panel-badge">项目</span>
+      </div>
       <div className="git-panel-header">
         <GitBranch aria-hidden="true" />
         <strong className="git-panel-branch" title={status.branch ?? undefined}>
@@ -271,6 +297,9 @@ export function GitPanel({
             </span>
           </span>
         )}
+        <span className={`git-panel-state${dirty ? ' git-panel-state-dirty' : ''}`}>
+          {dirty ? `${entries.length} 个改动` : '干净'}
+        </span>
         <button
           type="button"
           className="icon-button"
@@ -280,6 +309,34 @@ export function GitPanel({
         >
           <RotateCcw aria-hidden="true" />
         </button>
+        <div className="git-panel-menu">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="更多 Git 操作"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            title="更多"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <MoreHorizontal aria-hidden="true" />
+          </button>
+          {menuOpen ? (
+            <div className="git-panel-menu-list" role="menu" aria-label="更多 Git 操作">
+              <button
+                type="button"
+                role="menuitem"
+                className="git-panel-menu-item"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setBranchFormOpen(true);
+                }}
+              >
+                新建分支…
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       {notice === null ? null : (
@@ -291,131 +348,148 @@ export function GitPanel({
         </p>
       )}
 
-      <section className="git-panel-section" aria-label="改动文件">
-        <div className="git-panel-section-heading">
-          <label className="git-panel-check">
+      {branchFormOpen ? (
+        <section className="git-panel-section" aria-label="新建分支">
+          <div className="git-panel-branch-row">
             <input
-              type="checkbox"
-              aria-label="全选改动文件"
-              checked={entries.length > 0 && selected.length === entries.length}
-              disabled={entries.length === 0}
-              onChange={toggleAll}
+              type="text"
+              className="file-tree-filter"
+              aria-label="新分支名"
+              placeholder="新分支名，例如 feat/login"
+              spellCheck={false}
+              autoFocus
+              value={branchName}
+              disabled={busy !== null}
+              onChange={(event) => setBranchName(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void createBranch();
+                if (event.key === 'Escape') setBranchFormOpen(false);
+              }}
             />
-            改动文件
-          </label>
-          <span className="git-panel-count-text">
-            {entries.length === 0 ? '无改动' : `已选 ${selected.length}/${entries.length}`}
-          </span>
-        </div>
-        {entries.length === 0 ? (
-          <p className="file-tree-hint">工作区干净，没有可提交的改动。</p>
-        ) : (
-          <ul className="git-panel-files">
-            {entries.map((entry) => {
-              const info = describeGitEntry(entry);
-              return (
-                <li
-                  key={entry.path}
-                  className={`git-panel-file${diffPath === entry.path ? ' git-panel-file-active' : ''}`}
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={`提交 ${entry.path}`}
-                    checked={!unchecked.has(entry.path)}
-                    onChange={() => toggle(entry.path)}
-                  />
-                  <button
-                    type="button"
-                    className="git-panel-file-name"
-                    title={entry.path}
-                    aria-label={`查看 ${entry.path} 的改动`}
-                    onClick={() => setDiffPath(diffPath === entry.path ? null : entry.path)}
-                  >
-                    {entry.path}
-                  </button>
-                  <span className="git-panel-file-state">
-                    {info.staged ? '已暂存 · ' : ''}
-                    {info.label}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      {diffPath === null ? null : (
-        <section className="git-panel-diff" aria-label="文件改动">
-          <div className="file-viewer-bar">
-            <span className="file-viewer-path" title={diffPath}>
-              {diffPath}
-            </span>
             <button
               type="button"
-              className="icon-button"
-              aria-label="关闭改动"
-              title="关闭"
-              onClick={() => setDiffPath(null)}
+              className="git-panel-button"
+              disabled={busy !== null || branchName.trim() === ''}
+              onClick={() => void createBranch()}
             >
-              <X aria-hidden="true" />
+              {busy === 'branch' ? '创建中…' : '新建并切换'}
+            </button>
+            <button
+              type="button"
+              className="git-panel-button"
+              onClick={() => setBranchFormOpen(false)}
+            >
+              取消
             </button>
           </div>
-          <div className="file-viewer">
-            <Suspense fallback={<p className="file-tree-hint">加载改动…</p>}>
-              <FileDiffView projectId={projectId} path={diffPath} />
-            </Suspense>
-          </div>
         </section>
-      )}
+      ) : null}
 
-      <section className="git-panel-section" aria-label="提交">
-        <textarea
-          className="git-panel-input"
-          aria-label="提交信息"
-          placeholder="提交信息"
-          rows={3}
-          value={message}
-          disabled={busy !== null}
-          onChange={(event) => setMessage(event.target.value)}
-        />
-        <div className="git-panel-actions">
-          <button
-            type="button"
-            className="git-panel-button git-panel-button-primary"
-            disabled={!canCommit}
-            onClick={() => void commit()}
-          >
-            {busy === 'commit' ? '提交中…' : `提交 ${selected.length} 个文件`}
-          </button>
-        </div>
-        <p className="git-panel-hint">提交会运行仓库里的 Git 钩子（pre-commit 等）。</p>
-      </section>
+      {dirty ? (
+        <>
+          <section className="git-panel-section" aria-label="改动文件">
+            <div className="git-panel-section-heading">
+              <label className="git-panel-check">
+                <input
+                  type="checkbox"
+                  aria-label="全选改动文件"
+                  checked={entries.length > 0 && selected.length === entries.length}
+                  disabled={entries.length === 0}
+                  onChange={toggleAll}
+                />
+                改动文件
+              </label>
+              <span className="git-panel-count-text">
+                {entries.length === 0 ? '无改动' : `已选 ${selected.length}/${entries.length}`}
+              </span>
+            </div>
+            {entries.length === 0 ? (
+              <p className="file-tree-hint">工作区干净，没有可提交的改动。</p>
+            ) : (
+              <ul className="git-panel-files">
+                {entries.map((entry) => {
+                  const info = describeGitEntry(entry);
+                  return (
+                    <li
+                      key={entry.path}
+                      className={`git-panel-file${diffPath === entry.path ? ' git-panel-file-active' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        aria-label={`提交 ${entry.path}`}
+                        checked={!unchecked.has(entry.path)}
+                        onChange={() => toggle(entry.path)}
+                      />
+                      <button
+                        type="button"
+                        className="git-panel-file-name"
+                        title={entry.path}
+                        aria-label={`查看 ${entry.path} 的改动`}
+                        onClick={() => setDiffPath(diffPath === entry.path ? null : entry.path)}
+                      >
+                        {entry.path}
+                      </button>
+                      <span className="git-panel-file-state">
+                        {info.staged ? '已暂存 · ' : ''}
+                        {info.label}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
-      <section className="git-panel-section" aria-label="新建分支">
-        <div className="git-panel-branch-row">
-          <input
-            type="text"
-            className="file-tree-filter"
-            aria-label="新分支名"
-            placeholder="新分支名，例如 feat/login"
-            spellCheck={false}
-            value={branchName}
-            disabled={busy !== null}
-            onChange={(event) => setBranchName(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void createBranch();
-            }}
-          />
-          <button
-            type="button"
-            className="git-panel-button"
-            disabled={busy !== null || branchName.trim() === ''}
-            onClick={() => void createBranch()}
-          >
-            {busy === 'branch' ? '创建中…' : '新建并切换'}
-          </button>
-        </div>
-      </section>
+          {diffPath === null ? null : (
+            <section className="git-panel-diff" aria-label="文件改动">
+              <div className="file-viewer-bar">
+                <span className="file-viewer-path" title={diffPath}>
+                  {diffPath}
+                </span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="关闭改动"
+                  title="关闭"
+                  onClick={() => setDiffPath(null)}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </div>
+              <div className="file-viewer">
+                <Suspense fallback={<p className="file-tree-hint">加载改动…</p>}>
+                  <FileDiffView projectId={projectId} path={diffPath} />
+                </Suspense>
+              </div>
+            </section>
+          )}
+
+          <section className="git-panel-section" aria-label="提交">
+            <textarea
+              className="git-panel-input"
+              aria-label="提交信息"
+              placeholder="提交信息"
+              rows={3}
+              value={message}
+              disabled={busy !== null}
+              onChange={(event) => setMessage(event.target.value)}
+            />
+            <div className="git-panel-actions">
+              <button
+                type="button"
+                className="git-panel-button git-panel-button-primary"
+                disabled={!canCommit}
+                onClick={() => void commit()}
+              >
+                {busy === 'commit' ? '提交中…' : `提交 ${selected.length} 个文件`}
+              </button>
+            </div>
+            <p className="git-panel-hint">提交会运行仓库里的 Git 钩子（pre-commit 等）。</p>
+          </section>
+        </>
+      ) : null}
+
+      <GitHistory projectId={projectId} revision={revision} />
     </div>
   );
 }

@@ -912,8 +912,12 @@ Studio's optional Git panel (`apps/studio/src/features/git`) reads and writes
 through `GET /projects/:id/git/status`, `POST /projects/:id/git/commit` and
 `POST /projects/:id/git/branches`. The routes call the same Runtime Git
 operations; the write routes accept loopback peers only (`git-local-only`) and
-sit behind the global local request guard. Design:
-`docs/superpowers/specs/2026-11-30-studio-git-panel-design.md`.
+sit behind the global local request guard. The panel also lists the commit
+history through three read-only routes, `GET /projects/:id/git/log`,
+`/git/commits/:sha` and `/git/commits/:sha/file`, backed by
+`packages/runtime/src/git-history.ts` (structured, paged, `sha` validated).
+Design: `docs/superpowers/specs/2026-11-30-studio-git-panel-design.md` and
+`docs/superpowers/specs/2026-12-01-git-panel-history-design.md`.
 
 `/review` is a builtin slash command contributed by the `builtin-commands`
 plugin (`packages/plugin-builtins`) through the ordinary `weave.commands`

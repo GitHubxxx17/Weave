@@ -4,6 +4,7 @@ import approvalsFixture from '../../../test/fixtures/http-contract/approvals.jso
 import agentsFixture from '../../../test/fixtures/http-contract/agents.json';
 import executionFixture from '../../../test/fixtures/http-contract/execution.json';
 import gitFixture from '../../../test/fixtures/http-contract/git.json';
+import gitLogFixture from '../../../test/fixtures/http-contract/git-log.json';
 import hooksFixture from '../../../test/fixtures/http-contract/hooks.json';
 import historyFixture from '../../../test/fixtures/http-contract/history.json';
 import searchFixture from '../../../test/fixtures/http-contract/search.json';
@@ -32,6 +33,9 @@ import {
   GitApiError,
   commitGitChanges,
   createGitBranchRequest,
+  fetchGitCommitFileContents,
+  fetchGitCommitFiles,
+  fetchGitLog,
   fetchGitStatus,
 } from '../src/features/git/git-api.js';
 import { forkSession } from '../src/features/fork/fork-api.js';
@@ -368,6 +372,58 @@ describe('Studio Git client parses the real Server Git responses', () => {
         }),
     });
     await expect(fetchGitStatus('p-bad')).rejects.toMatchObject({ code: 'git-invalid' });
+  });
+});
+
+describe('Studio Git history client parses the real Server history responses', () => {
+  it('log, commit files, file contents, a non-repository and an unknown commit', async () => {
+    const sha = gitLogFixture.log.commits[0]!.sha;
+    serve({
+      '/projects/p-git/git/log?limit=50': () => Response.json(gitLogFixture.log),
+      '/projects/p-plain/git/log': () => Response.json(gitLogFixture.notRepository),
+      [`/projects/p-git/git/commits/${sha}`]: () => Response.json(gitLogFixture.files),
+      [`/projects/p-git/git/commits/${sha}/file?path=a.txt`]: () =>
+        Response.json(gitLogFixture.file),
+      '/projects/p-git/git/commits/deadbeef': () =>
+        Response.json(gitLogFixture.failure, { status: 404 }),
+    });
+
+    const log = await fetchGitLog('p-git', { limit: 50 });
+    expect(log.isRepository && log.commits[0]).toMatchObject({
+      subject: 'first',
+      authorName: 'Contract',
+      refs: [
+        { name: 'HEAD', kind: 'head' },
+        { name: 'main', kind: 'branch' },
+        { name: 'v1', kind: 'tag' },
+      ],
+    });
+    expect(log.isRepository && log.hasMore).toBe(false);
+    expect(await fetchGitLog('p-plain')).toEqual({ isRepository: false });
+    const files = await fetchGitCommitFiles('p-git', sha);
+    expect(files.isRepository && files.files.map((file) => file.path)).toEqual(['a.txt', 'b.txt']);
+    const file = await fetchGitCommitFileContents('p-git', sha, 'a.txt');
+    expect(file).toMatchObject({ oldContent: null, newContent: 'one\n', truncated: false });
+    await expect(fetchGitCommitFiles('p-git', 'deadbeef')).rejects.toMatchObject({
+      code: 'git-commit-not-found',
+      status: 404,
+    });
+  });
+
+  it('rejects a commit that lost a field and an unknown ref kind', async () => {
+    const broken = structuredClone(gitLogFixture.log) as {
+      commits: Record<string, unknown>[];
+    };
+    delete broken.commits[0]!.authoredAt;
+    serve({ '/projects/p-bad/git/log': () => Response.json(broken) });
+    await expect(fetchGitLog('p-bad')).rejects.toMatchObject({ code: 'git-invalid' });
+
+    const unknownKind = structuredClone(gitLogFixture.log) as {
+      commits: { refs: { kind: string }[] }[];
+    };
+    unknownKind.commits[0]!.refs[0]!.kind = 'stash';
+    serve({ '/projects/p-kind/git/log': () => Response.json(unknownKind) });
+    await expect(fetchGitLog('p-kind')).rejects.toMatchObject({ code: 'git-invalid' });
   });
 });
 
