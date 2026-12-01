@@ -27,6 +27,7 @@ export interface HttpContractFixtures {
   readonly fork: Record<string, unknown>;
   readonly hooks: Record<string, unknown>;
   readonly agents: Record<string, unknown>;
+  readonly taskQueue: Record<string, unknown>;
 }
 
 /** Durations vary with the wall clock; the contract only needs a stable number. */
@@ -129,7 +130,10 @@ export function neutralizeContract<T>(value: T, temporaryDirectory: string): T {
   return walk(value) as T;
 }
 
-function reply(value: string | { readonly name: string; readonly arguments: object }): Response {
+function reply(
+  value: string | { readonly name: string; readonly arguments: object },
+  callId = 'call-contract',
+): Response {
   const call = typeof value !== 'string';
   const chunk = {
     id: 'chatcmpl-contract',
@@ -144,7 +148,7 @@ function reply(value: string | { readonly name: string; readonly arguments: obje
               tool_calls: [
                 {
                   index: 0,
-                  id: 'call-contract',
+                  id: callId,
                   type: 'function',
                   function: { name: value.name, arguments: JSON.stringify(value.arguments) },
                 },
@@ -237,6 +241,17 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
           arguments: { title: 'Workspace review', prompt: 'Workspace child.', access: 'workspace' },
         });
       return reply('Delegated.');
+    }
+    if (prompt === 'Delegate five reviews.') {
+      if (step < 5)
+        return reply(
+          {
+            name: 'agent_spawn',
+            arguments: { title: `Queued review ${step + 1}`, prompt: `block-child-${step + 1}` },
+          },
+          `call-queue-${step + 1}`,
+        );
+      return reply('Delegated five.');
     }
     if (prompt === 'Workspace child.' && step === 0)
       return reply({
@@ -589,7 +604,36 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
       ),
     };
 
-    return neutralizeContract({ ...captured, git, hooks, agents }, directory);
+    // Task queue: five children whose Provider calls stay open. Four run, the fifth waits.
+    const queueParent = (await (await post(`/projects/${project.id}/sessions`, {})).json()) as {
+      id: string;
+    };
+    await launch(queueParent.id, 'Delegate five reviews.');
+    const treeStatuses = async () =>
+      (
+        (await getJson(`/sessions/${queueParent.id}/tasks`)) as {
+          tasks: { status: string }[];
+        }
+      ).tasks.map(({ status }) => status);
+    await poll(async () => {
+      const statuses = await treeStatuses();
+      return (
+        statuses.length === 5 &&
+        statuses.filter((status) => status === 'running').length === 4 &&
+        statuses.filter((status) => status === 'queued').length === 1
+      );
+    });
+    const queuedTree = (await getJson(`/sessions/${queueParent.id}/tasks`)) as {
+      tasks: { taskId: string; status: string }[];
+    };
+    const queuedTask = queuedTree.tasks.find(({ status }) => status === 'queued')!;
+    const taskQueue = {
+      // The revision counts the changes this scenario's polling happened to observe.
+      tree: { ...queuedTree, revision: 1 },
+      queued: await getJson(`/sessions/${queueParent.id}/tasks/${queuedTask.taskId}`),
+    };
+
+    return neutralizeContract({ ...captured, git, hooks, agents, taskQueue }, directory);
   } finally {
     for (const release of gates) release();
     await server.stop();

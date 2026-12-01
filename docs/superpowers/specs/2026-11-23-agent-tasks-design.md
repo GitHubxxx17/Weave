@@ -186,7 +186,7 @@ Execution pump 在其 gate **释放后** 通知不可变 cleanup outcome；termi
 
 ## 8. 容量、观察、取消与父生命周期
 
-固定：每 root 最多 4 个 preparing/live/cancelling/blocked-owned task，全进程最多 16 child（不含普通 root executions）；每 parent Turn 累计 accepted 最多 16，depth=1；每 child 最多 50 model steps，accepted 起十分钟 wall deadline；wait 最多4目标，timeout 0–60,000ms 默认30,000；status 默认分页最多16条，显式 status/wait/cancel 最多4目标，IDs 去重、全数 owner 校验后才变更。容量满立即拒绝，不等槽；取消中仍占容量。没有 hard token/cost guarantee。
+固定：每 root 最多 4 个 preparing/live/cancelling/blocked-owned task，全进程最多 16 child（不含普通 root executions）；每 parent Turn 累计 accepted 最多 16，depth=1；每 child 最多 50 model steps，accepted 起十分钟 wall deadline；wait 最多4目标，timeout 0–60,000ms 默认30,000；status 默认分页最多16条，显式 status/wait/cancel 最多4目标，IDs 去重、全数 owner 校验后才变更。容量满立即拒绝，不等槽；取消中仍占容量。没有 hard token/cost guarantee。（2026-11-30 修订：根并发或进程并发满时改为受理为 `queued` 按序启动，十分钟截止从开始运行算起；父回合 16 与总量上限仍拒绝。见 `2026-11-30-agent-task-queue-design.md`。）
 
 资源与 bookkeeping 分开：Generation lease 在 materializer 不可能 late-start、execution pump/iterator/tool cleanup 结束且 child finished 已 durable（或已确认无 execution acceptance）后释放，不等待 parent settled append 或整个 Generation dispose。task capacity 直到 parent settled durable 才归还；parent append uncertain 保守 blocked/保留容量，但不无限保留已无执行的 plugin 资源。child terminal persistence uncertain 时先 fence/drain live资源，再保留 evidence/reservation 到 reconcile，不用旧 lease 重新 launch。所有 release 幂等。
 

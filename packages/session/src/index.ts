@@ -21,6 +21,7 @@ export {
   agentTaskFactDigest,
   agentTaskOriginPayloadSchema,
   agentTaskSettledPayloadSchema,
+  agentTaskStartedPayloadSchema,
   agentTasksStopRequestedPayloadSchema,
 } from './agent-task-events.js';
 export type {
@@ -30,6 +31,7 @@ export type {
   AgentTaskOrigin,
   AgentTaskProject,
   AgentTaskSettled,
+  AgentTaskStarted,
   AgentTaskToolIdentity,
   AgentTasksStopRequested,
 } from './agent-task-events.js';

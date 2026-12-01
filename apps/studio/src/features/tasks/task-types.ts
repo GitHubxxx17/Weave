@@ -68,6 +68,7 @@ export const agentTaskViewSchema = z
     acceptedAt: z.iso.datetime(),
     settledAt: z.iso.datetime().optional(),
     status: agentTaskViewStatusSchema,
+    queuePosition: z.number().int().positive().safe().optional(),
     resultKind: taskResultKindSchema,
     reason: taskReasonSchema.optional(),
     preview: z
@@ -82,6 +83,7 @@ export const agentTaskViewSchema = z
   .refine(
     (view) =>
       view.rootSessionId === view.parentSessionId &&
+      (view.queuePosition === undefined || view.status === 'queued') &&
       view.pendingApprovalIds.length <= view.pendingApprovalCount &&
       new Set(view.pendingApprovalIds).size === view.pendingApprovalIds.length &&
       (view.result === undefined ||

@@ -49,9 +49,16 @@ import {
 } from './agent-tool-authority.js';
 import type { ToolExecutionContext } from './tool-types.js';
 
+/** Tasks one root runs at the same time; further accepted tasks wait in a FIFO queue. */
 const maxRootTasks = 4;
+/** Tasks the process runs at the same time. Queued tasks do not count. */
 const maxProcessTasks = 16;
+/** Tasks one parent Turn can have accepted, running or queued. */
 const maxTurnTasks = 16;
+/** Unsettled tasks per root: the running ones plus at most this many queued. */
+const maxRootQueued = 12;
+/** Queued tasks across the process. */
+const maxProcessQueued = 64;
 const taskDeadlineMs = 600_000;
 
 export type AgentTaskErrorCode =
@@ -80,7 +87,7 @@ export class AgentTaskError extends Error {
 export interface AgentTaskSpawnReceipt {
   readonly taskId: string;
   readonly childSessionId: string;
-  readonly status: 'preparing';
+  readonly status: 'preparing' | 'queued';
   readonly cursor: string;
 }
 
@@ -139,6 +146,8 @@ interface TaskRecord {
   readonly payload: AgentTaskAccepted;
   readonly control: TaskControl;
   reservation?: AgentTaskReservation;
+  /** Accepted but not started: no materializer, no deadline, no running slot. */
+  queued?: true;
   acceptance?: AcceptedTaskFact;
   receipt?: AgentTaskSpawnReceipt;
   materializer?: AgentTaskMaterializer;
@@ -300,6 +309,8 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
   let admittedLiveTask = false;
   let recoverExecutions: Parameters<AgentTaskService['recover']>[1] | undefined;
   let tail = Promise.resolve();
+  /** A settled task frees a running slot. Wired to the queue pump once that is defined. */
+  let onSettled = (): void => undefined;
 
   const gate = <T>(operation: () => Promise<T>): Promise<T> => {
     const result = tail.then(operation);
@@ -513,6 +524,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
         throw persistence('The task settlement did not commit');
       record.settled = fact;
       transition(record, result.settlement.status);
+      onSettled();
     } else if (record.control.reason !== undefined) transition(record, 'cancelling');
     else if (result.kind !== 'preparing') transition(record, 'running');
   };
@@ -596,7 +608,29 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
     delete record.issue;
   };
 
+  const createMaterializer = (record: TaskRecord, acceptance: AcceptedTaskFact): void => {
+    record.materializer = new AgentTaskMaterializer(
+      acceptance,
+      record.reservation!,
+      record.control.lifetime,
+      execution,
+      () => readEvidence(record),
+      gate,
+    );
+  };
+
   const schedule = (record: TaskRecord): void => {
+    // A stopped queued task never starts. Its materializer only settles the preparation.
+    if (
+      record.queued === true &&
+      record.acceptance !== undefined &&
+      record.control.reason !== undefined &&
+      record.materializer === undefined &&
+      record.settled === undefined
+    ) {
+      delete record.queued;
+      createMaterializer(record, record.acceptance);
+    }
     if (
       (record.materializer === undefined && record.cleanup === undefined) ||
       record.job !== undefined ||
@@ -615,26 +649,10 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
     });
   };
 
-  const confirmAcceptance = (
-    record: TaskRecord,
-    acceptance: AcceptedTaskFact,
-  ): AgentTaskSpawnReceipt => {
-    record.acceptance = acceptance;
-    record.receipt = Object.freeze({
-      taskId: record.payload.taskId,
-      childSessionId: record.payload.childSessionId,
-      status: 'preparing',
-      cursor: `task:${record.payload.taskId}:${acceptance.sequence}`,
-    });
-    record.materializer = new AgentTaskMaterializer(
-      acceptance,
-      record.reservation!,
-      record.control.lifetime,
-      execution,
-      () => readEvidence(record),
-      gate,
-    );
-    record.control.deadlineAt = Date.parse(acceptance.occurredAt) + taskDeadlineMs;
+  /** Starts preparation. The deadline counts from `startedAt`, so queue time is not part of it. */
+  const beginRunning = (record: TaskRecord, acceptance: AcceptedTaskFact, startedAt: string) => {
+    createMaterializer(record, acceptance);
+    record.control.deadlineAt = Date.parse(startedAt) + taskDeadlineMs;
     record.deadline = setTimeout(
       () => record.control.lifetime.requestStop('task-deadline'),
       Math.max(0, record.control.deadlineAt - Date.now()),
@@ -642,8 +660,85 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
     record.deadline.unref();
     transition(record, 'preparing');
     schedule(record);
+  };
+
+  const confirmAcceptance = (
+    record: TaskRecord,
+    acceptance: AcceptedTaskFact,
+  ): AgentTaskSpawnReceipt => {
+    record.acceptance = acceptance;
+    const queued = acceptance.payload.queued === true;
+    record.receipt = Object.freeze({
+      taskId: record.payload.taskId,
+      childSessionId: record.payload.childSessionId,
+      status: queued ? 'queued' : 'preparing',
+      cursor: `task:${record.payload.taskId}:${acceptance.sequence}`,
+    });
+    if (queued) {
+      record.queued = true;
+      transition(record, 'queued');
+    } else {
+      beginRunning(record, acceptance, acceptance.occurredAt);
+    }
     return record.receipt;
   };
+
+  /** Takes a running slot for the oldest queued task and records `agent.task.started`. */
+  const startQueued = async (record: TaskRecord): Promise<boolean> => {
+    const { acceptance } = record;
+    if (acceptance === undefined || record.queued !== true) return false;
+    // Leaving the queue first keeps the slot counted while the fact is appended.
+    delete record.queued;
+    try {
+      const fact = await appendFact(record.payload.rootSessionId, {
+        type: 'agent.task.started',
+        payload: { version: 1, taskId: record.payload.taskId },
+      });
+      if (fact?.type !== 'agent.task.started') throw persistence('The task start did not commit');
+      delete record.issue;
+      beginRunning(record, acceptance, fact.occurredAt);
+      return true;
+    } catch (cause: unknown) {
+      record.queued = true;
+      record.issue = cause;
+      return false;
+    }
+  };
+
+  /** Runs inside the Task gate. Starts queued tasks in acceptance order while slots are free. */
+  const pump = async (): Promise<void> => {
+    for (;;) {
+      if (closed) return;
+      let processRunning = 0;
+      const rootRunning = new Map<string, number>();
+      for (const { settled, queued, payload } of records.values()) {
+        if (settled !== undefined || queued === true) continue;
+        processRunning += 1;
+        rootRunning.set(payload.rootSessionId, (rootRunning.get(payload.rootSessionId) ?? 0) + 1);
+      }
+      if (processRunning >= maxProcessTasks) return;
+      const next = [...records.values()].find(
+        (record) =>
+          record.queued === true &&
+          record.settled === undefined &&
+          record.acceptance !== undefined &&
+          record.control.reason === undefined &&
+          (rootRunning.get(record.payload.rootSessionId) ?? 0) < maxRootTasks,
+      );
+      if (next === undefined || !(await startQueued(next))) return;
+    }
+  };
+
+  let pumpRequested = false;
+  const requestPump = (): void => {
+    if (pumpRequested || closed) return;
+    pumpRequested = true;
+    setImmediate(() => {
+      pumpRequested = false;
+      void gate(pump).catch(() => undefined);
+    });
+  };
+  onSettled = requestPump;
 
   const reconcileAcceptance = async (
     record: TaskRecord,
@@ -767,14 +862,18 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
       exactInvocation(context);
       checkParent(parent, caller);
       const owned = [...records.values()].filter((record) => record.settled === undefined);
-      const rootOwned = new Set(
-        owned
-          .filter(({ payload }) => payload.rootSessionId === root)
-          .map(({ payload }) => payload.taskId),
-      );
-      for (const task of projectSession(parent).agentTasks?.tasks ?? []) {
-        if (task.settled === undefined) rootOwned.add(task.taskId);
+      const rootRunning = new Set<string>();
+      const rootQueued = new Set<string>();
+      for (const { payload, queued } of owned) {
+        if (payload.rootSessionId === root)
+          (queued === true ? rootQueued : rootRunning).add(payload.taskId);
       }
+      for (const task of projectSession(parent).agentTasks?.tasks ?? []) {
+        if (task.settled === undefined && !records.has(task.taskId))
+          (task.queued === true ? rootQueued : rootRunning).add(task.taskId);
+      }
+      const processQueued = owned.filter(({ queued }) => queued === true).length;
+      const processRunning = owned.length - processQueued;
       const acceptedThisTurn = new Set(
         durablyAccepted
           .filter(({ payload }) => payload.parentTurnId === turnId)
@@ -784,10 +883,16 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
         if (payload.rootSessionId === root && payload.parentTurnId === turnId)
           acceptedThisTurn.add(payload.taskId);
       }
+      // A task waits when the root or the process runs its maximum, or when older tasks already
+      // wait, so that tasks start in the order they were accepted.
+      const queueTask =
+        rootQueued.size > 0 ||
+        rootRunning.size >= maxRootTasks ||
+        processRunning >= maxProcessTasks;
       if (
-        owned.length >= maxProcessTasks ||
-        rootOwned.size >= maxRootTasks ||
-        acceptedThisTurn.size >= maxTurnTasks
+        acceptedThisTurn.size >= maxTurnTasks ||
+        rootRunning.size + rootQueued.size >= maxRootTasks + maxRootQueued ||
+        (queueTask && processQueued >= maxProcessQueued)
       )
         throw new AgentTaskError('agent-task-capacity', 'Agent task capacity is full');
       const taskId = randomUUID();
@@ -867,6 +972,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
           prompt: parsed.data.prompt,
           access,
           ...(isolation === 'worktree' ? { isolation } : {}),
+          ...(queueTask ? { queued: true } : {}),
           settings: childSettings,
           tools,
           project: reservation.project,
@@ -1201,6 +1307,7 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
           markBlocked(record, cause);
         }
       }
+      await pump();
     });
     for (const record of candidates) {
       abort(record);
@@ -1216,9 +1323,16 @@ export function createAgentTaskService(options: AgentTaskServiceOptions): AgentT
     withTaskSessionsIdle,
     recover,
     snapshot(root) {
-      return [...records.values()].flatMap(({ payload, view }) =>
-        payload.rootSessionId === root && view !== undefined ? [structuredClone(view)] : [],
-      );
+      let position = 0;
+      return [...records.values()].flatMap(({ payload, view, queued }) => {
+        if (payload.rootSessionId !== root || view === undefined) return [];
+        // Records keep acceptance order, which is also the order queued tasks start in.
+        if (queued === true && view.status === 'queued') {
+          position += 1;
+          return [structuredClone({ ...view, queuePosition: position })];
+        }
+        return [structuredClone(view)];
+      });
     },
     subscribe(listener) {
       listeners.add(listener);
