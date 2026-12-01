@@ -5,7 +5,6 @@ import { projectConversationView } from '../src/features/conversation/conversati
 import { ConversationTranscript } from '../src/features/conversation/conversation-transcript.js';
 import {
   conversationTranscript,
-  reasoningParagraphs,
   toolSummary,
 } from '../src/features/conversation/conversation-transcript-model.js';
 
@@ -30,7 +29,7 @@ const snapshot = projectConversationView({
       turnId: 't1',
       role: 'assistant',
       text: '好的。\n```ts\nconst a = 1;\n```',
-      reasoning: 'I will read it in parallel.Let me start.',
+      reasoning: 'I will read it in parallel.\n\nLet me start.',
       tools: [
         {
           toolCallId: 'c1',
@@ -62,13 +61,7 @@ describe('transcript format', () => {
     );
     expect(toolSummary({ name: 'noop', arguments: '{}' })).toBe('工具 noop');
   });
-  it('splits reasoning that was concatenated without a separator', () => {
-    expect(reasoningParagraphs('in parallel.Let me check')).toEqual([
-      'in parallel.',
-      'Let me check',
-    ]);
-    expect(reasoningParagraphs('Mr.smith')).toEqual(['Mr.smith']);
-  });
+
   it('omits reasoning and tools by default', () => {
     const markdown = conversationTranscript(snapshot);
     expect(markdown).toMatch(/^## 你/);

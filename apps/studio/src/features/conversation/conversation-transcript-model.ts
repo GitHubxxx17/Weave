@@ -1,5 +1,6 @@
 import { getConversationRow } from './conversation-model.js';
 import type { ConversationSnapshot } from './conversation-types.js';
+import { splitReasoningSteps } from './reasoning-steps.js';
 import type { ToolStepData } from './tool-step.js';
 
 export interface TranscriptOptions {
@@ -68,21 +69,6 @@ export function toolSummary(tool: Pick<ToolStepData, 'name' | 'arguments'>): str
   return hint === '' ? `工具 ${tool.name}` : `工具 ${tool.name}（${hint}）`;
 }
 
-/**
- * The stored reasoning of a multi-step answer is the model steps' reasoning
- * concatenated without a separator, which leaves "in parallel.Let me". The
- * row cannot say where the steps meet, so a sentence end glued to a capital
- * letter is treated as a step boundary here (view and export only; storage is
- * unchanged).
- */
-export function reasoningParagraphs(reasoning: string): readonly string[] {
-  return reasoning
-    .replace(/([.!?。！？])(?=[A-Z])/g, '$1\n\n')
-    .split(/\n{2,}/)
-    .map((part) => part.trim())
-    .filter((part) => part !== '');
-}
-
 function clock(occurredAt: string): string {
   const date = new Date(occurredAt);
   if (occurredAt === '' || Number.isNaN(date.getTime())) return '';
@@ -102,7 +88,7 @@ export function transcriptMessages(
       speaker: row.role === 'user' ? '你' : 'Weave Agent',
       time: clock(row.occurredAt),
       text: row.text,
-      reasoning: options.reasoning ? reasoningParagraphs(row.reasoning) : [],
+      reasoning: options.reasoning ? splitReasoningSteps(row.reasoning) : [],
       tools: options.tools
         ? row.tools.map((tool) => ({
             summary: toolSummary(tool),
