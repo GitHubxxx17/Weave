@@ -73,13 +73,13 @@ describe('conversation full text navigation', () => {
       />,
     );
     act(() => ref.current!.toggleTranscript());
-    expect(screen.getByRole('textbox', { name: '完整会话文本内容' })).toBeTruthy();
+    expect(screen.getByLabelText('完整会话文本内容')).toBeTruthy();
     let result: string | undefined;
     await act(async () => {
       result = await ref.current!.reveal({ kind: 'row', sessionId: 'session', rowId: 'one' });
     });
     expect(result).toBe('revealed');
-    expect(screen.queryByRole('textbox', { name: '完整会话文本内容' })).toBeNull();
+    expect(screen.queryByLabelText('完整会话文本内容')).toBeNull();
     expect(document.activeElement?.getAttribute('data-message-id')).toBe('one');
     store.dispose();
   });
@@ -141,9 +141,9 @@ describe('conversation find overlay', () => {
   it('toggles the full text view', () => {
     const { ref, dispose } = mount();
     act(() => ref.current!.toggleTranscript());
-    expect(screen.getByRole('textbox', { name: '完整会话文本内容' })).toBeTruthy();
+    expect(screen.getByLabelText('完整会话文本内容')).toBeTruthy();
     act(() => ref.current!.toggleTranscript());
-    expect(screen.queryByRole('textbox', { name: '完整会话文本内容' })).toBeNull();
+    expect(screen.queryByLabelText('完整会话文本内容')).toBeNull();
     dispose();
   });
 });

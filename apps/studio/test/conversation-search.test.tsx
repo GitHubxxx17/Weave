@@ -61,12 +61,11 @@ describe('full logical conversation search', () => {
       toolCallId: 'tool',
     });
   });
-  it('includes all logical text, reasoning, arguments, results and original URL in transcript', () => {
-    const transcript = conversationTranscript(snapshot);
+  it('includes all logical text, reasoning and tool summary when the options are on', () => {
+    const transcript = conversationTranscript(snapshot, { reasoning: true, tools: true });
     expect(transcript).toContain('message 0');
     expect(transcript).toContain('message 99');
     expect(transcript).toContain('https://example.test/full?q=1');
-    expect(transcript).toContain('{"path":"far-sentinel.ts"}');
-    expect(transcript).toContain('exact complete result');
+    expect(transcript).toContain('工具 read_file（far-sentinel.ts）');
   });
 });
