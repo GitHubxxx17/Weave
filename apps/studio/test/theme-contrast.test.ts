@@ -223,4 +223,23 @@ describe('主题对比度（WCAG）', () => {
     const failures = results.filter(({ pair, ratio }) => ratio < minimum[pair.level]);
     expect(failures.map(describePair)).toEqual([]);
   });
+
+  it('项目搜索页与记忆页的强调色使用应用主色', () => {
+    const accentTokens = [
+      '--memory-primary',
+      '--memory-icon',
+      '--memory-access-icon',
+      '--memory-focus-outline',
+      '--retrieval-primary',
+      '--retrieval-icon',
+      '--retrieval-focus-outline',
+    ];
+    for (const theme of [light, dark]) {
+      for (const token of accentTokens)
+        expect([token, theme.get(token)]).toEqual([token, theme.get('--accent')]);
+      expect(theme.get('--retrieval-primary-hover')).toBe(theme.get('--accent-dark'));
+      expect(theme.get('--memory-selected-bg')).toBe(theme.get('--accent-soft'));
+      expect(theme.get('--memory-selected-border')).toBe(theme.get('--accent-border-soft'));
+    }
+  });
 });
