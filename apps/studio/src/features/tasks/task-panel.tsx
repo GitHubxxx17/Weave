@@ -5,7 +5,6 @@ import {
   CircleAlert,
   Clock,
   LoaderCircle,
-  Square,
   StopCircle,
 } from 'lucide-react';
 import type { AgentTaskResultPointer, AgentTaskView } from './task-types.js';
@@ -120,6 +119,11 @@ export function AgentTaskPanel({
             <h3 className="task-group-heading">
               {dispatchTime(group.dispatchedAt)} 派发 · {group.tasks.length} 个子任务
             </h3>
+            {group.tasks.some((task) => task.permissionMode === 'yolo') ? (
+              <p className="task-group-warning" role="note">
+                完全访问：继承该权限的子任务不经审批执行写入和命令
+              </p>
+            ) : null}
             <ul className="task-list">
               {group.tasks.map((task) => {
                 const terminal = isSettledTask(task);
@@ -171,16 +175,8 @@ export function AgentTaskPanel({
                         </p>
                       )}
                       {task.isolation === 'worktree' ? (
-                        <p className="task-item-note" role="note">
-                          <CircleAlert aria-hidden="true" />
+                        <p className="task-item-hint">
                           在独立 Git worktree 中工作，从启动时的 HEAD 开始，不含项目里未提交的改动
-                        </p>
-                      ) : null}
-                      {task.permissionMode === 'yolo' ? (
-                        <p className="task-item-note task-item-warning" role="note">
-                          <CircleAlert aria-hidden="true" />
-                          完全访问：该子任务继承父回合权限，
-                          {task.access === 'workspace' ? '写入和命令都不经审批' : '操作不经审批'}
                         </p>
                       ) : null}
                       {task.reason === undefined ? null : (
@@ -216,10 +212,12 @@ export function AgentTaskPanel({
                         type="button"
                         disabled={stopping}
                         onClick={() => onStop(task.taskId)}
-                        aria-label={`停止任务：${task.title}`}
-                        title="停止任务"
+                        aria-label={`${task.status === 'queued' ? '取消' : '停止'}子任务：${task.title}`}
                       >
-                        {stopping ? <LoaderCircle className="task-spin" /> : <Square />}
+                        {stopping ? (
+                          <LoaderCircle className="task-spin" aria-hidden="true" />
+                        ) : null}
+                        {task.status === 'queued' ? '取消' : '停止'}
                       </button>
                     )}
                   </li>

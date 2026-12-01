@@ -67,7 +67,28 @@ describe('子任务汇总', () => {
       make({ status: 'interrupted', reason: 'child-interrupted' }),
       make({ status: 'blocked', pendingApprovalCount: 2 }),
     ];
-    expect(summaryText(tasks)).toBe('子任务 · 1 个待审批 · 1 个失败 · 1 个已中断 · 1 个已停止');
+    expect(summaryText(tasks)).toBe(
+      '子任务 · 1 个并行中（其中 1 个待审批） · 1 个失败 · 1 个已中断 · 1 个已停止',
+    );
+  });
+
+  it('等待审批的任务计入并行中', () => {
+    const tasks = [
+      make({ status: 'blocked', pendingApprovalCount: 1 }),
+      make({ status: 'blocked', pendingApprovalCount: 2 }),
+      make({ status: 'completed' }),
+      make({ status: 'completed' }),
+    ];
+    expect(summaryText(tasks)).toBe('子任务 · 2 个并行中（其中 2 个待审批） · 2 个已完成');
+    expect(summaryText([make(), make({ status: 'blocked', pendingApprovalCount: 1 })])).toBe(
+      '子任务 · 2 个并行中（其中 1 个待审批）',
+    );
+    expect(
+      summaryText([
+        make({ status: 'queued' }),
+        make({ status: 'blocked', pendingApprovalCount: 1 }),
+      ]),
+    ).toBe('子任务 · 1 个并行中（其中 1 个待审批） · 1 个排队中');
   });
 
   it('排队中的任务显示队列位置', () => {
@@ -99,13 +120,13 @@ describe('子任务汇总', () => {
 
   it('标题栏标记只在有运行或排队中的任务时出现', () => {
     expect(headerBadgeText([make({ status: 'completed' })])).toBeUndefined();
-    expect(headerBadgeText([make(), make({ status: 'preparing' })])).toBe('2 个子任务运行中');
+    expect(headerBadgeText([make(), make({ status: 'preparing' })])).toBe('2 个子任务并行中');
     expect(headerBadgeText([make({ status: 'blocked', pendingApprovalCount: 1 })])).toBe(
-      '1 个子任务运行中 · 有待审批',
+      '1 个子任务并行中（其中 1 个待审批）',
     );
     expect(headerBadgeText([make({ status: 'queued' })])).toBe('1 个子任务排队中');
     expect(headerBadgeText([make(), make({ status: 'queued' })])).toBe(
-      '1 个子任务运行中 · 1 个排队中',
+      '1 个子任务并行中 · 1 个排队中',
     );
   });
 

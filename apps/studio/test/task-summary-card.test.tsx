@@ -106,7 +106,9 @@ describe('对话内汇总卡片', () => {
       make({ status: 'blocked', pendingApprovalCount: 1, pendingApprovalIds: ['a'] }),
     ];
     render(withTasks(context(mixed), <TurnTaskCard sessionId="root" turnId="turn-1" />));
-    expect(screen.getByText('子任务 · 1 个待审批 · 1 个失败 · 1 个已停止')).toBeTruthy();
+    expect(
+      screen.getByText('子任务 · 1 个并行中（其中 1 个待审批） · 1 个失败 · 1 个已停止'),
+    ).toBeTruthy();
     expect(screen.getByText('子任务运行失败')).toBeTruthy();
     expect(screen.getByText(/待审批 1/)).toBeTruthy();
   });
@@ -153,7 +155,7 @@ describe('标题栏标记', () => {
   it('有运行中的子任务时显示，点击打开右侧面板', () => {
     const value = context([make({ status: 'blocked', pendingApprovalCount: 1 })]);
     render(withTasks(value, <TaskHeaderBadge />));
-    fireEvent.click(screen.getByRole('button', { name: '1 个子任务运行中 · 有待审批' }));
+    fireEvent.click(screen.getByRole('button', { name: '1 个子任务并行中（其中 1 个待审批）' }));
     expect(value.openPanel).toHaveBeenCalledWith();
   });
 
@@ -183,7 +185,7 @@ describe('右侧“子任务”页', () => {
     expect(headings).toHaveLength(2);
     const titles = screen.getAllByRole('button', { name: /^打开子会话/ });
     expect(titles.map((button) => button.textContent)).toEqual(['新一轮', '旧一轮']);
-    fireEvent.click(screen.getByRole('button', { name: '停止任务：旧一轮' }));
+    fireEvent.click(screen.getByRole('button', { name: '停止子任务：旧一轮' }));
     expect(value.stop).toHaveBeenCalledWith(older.taskId);
     fireEvent.click(screen.getByRole('button', { name: '打开子会话：新一轮' }));
     expect(value.openChild).toHaveBeenCalledWith(newer);

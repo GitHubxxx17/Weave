@@ -129,9 +129,15 @@
   font-size: 11px;
   color: var(--task-warning-text);
 }
-.task-item-warning {
-  font-weight: 600;
-  color: var(--danger);
+.task-group-warning {
+  margin: 0;
+  font-size: 11px;
+  color: var(--task-warning-text);
+}
+.task-item-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--task-text-muted);
 }
 .task-item-note svg {
   width: 14px;
@@ -148,9 +154,15 @@
 .task-stop-button {
   align-self: start;
   border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--task-border-strong);
+  border-radius: 6px;
   background: none;
-  color: var(--task-text-muted);
-  padding: 3px;
+  color: var(--task-text-secondary);
+  padding: 2px 8px;
+  font-size: 12px;
   cursor: pointer;
 }
 .task-stop-button:hover {
