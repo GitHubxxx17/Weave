@@ -42,6 +42,9 @@ const parentInput = {
   },
 };
 
+/** Test timeout for queue tests that wait for several waves of children to finish. */
+const QUEUE_DRAIN_TEST_TIMEOUT = 30_000;
+
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => {
@@ -1104,150 +1107,220 @@ describe('Agent task queue', () => {
   const statuses = (tasks: ReturnType<typeof setup>['tasks'], root = 'root') =>
     tasks.snapshot(root).map(({ status }) => status);
 
-  it('queues from the fifth child, numbers the queue and starts children in acceptance order', async () => {
-    const allowCreate = deferred();
-    const { tasks, original, starts, reserves, onSpawn } = setup({
-      beforeCreate: () => allowCreate.promise,
+  /**
+   * Waits for an explicit set of statuses. A queue drains in waves of four, each wave running real
+   * Session store work, so the default one-second `vi.waitFor` budget is a wall-clock guess that a
+   * loaded CI runner exceeds. The bound is the Vitest test timeout, not a tuned delay.
+   */
+  const waitForStatuses = (
+    tasks: ReturnType<typeof setup>['tasks'],
+    expected: readonly string[],
+    root = 'root',
+  ) =>
+    vi.waitFor(() => expect(statuses(tasks, root)).toEqual(expected), {
+      timeout: QUEUE_DRAIN_TEST_TIMEOUT,
+      interval: 5,
     });
-    const receipts: Awaited<ReturnType<typeof tasks.spawn>>[] = [];
-    try {
-      await onSpawn(
-        async (context) => {
-          receipts.push(await tasks.spawn(request, context));
-        },
-        { count: 7 },
-      );
-      expect(receipts.map(({ status }) => status)).toEqual([
-        ...Array(4).fill('preparing'),
-        'queued',
-        'queued',
-        'queued',
-      ]);
-      expect(
-        tasks.snapshot('root').map(({ status, queuePosition }) => [status, queuePosition]),
-      ).toEqual([
-        ...Array(4).fill(['preparing', undefined]),
-        ['queued', 1],
-        ['queued', 2],
-        ['queued', 3],
-      ]);
-      expect(reserves).toHaveLength(7);
+
+  it(
+    'queues from the fifth child, numbers the queue and starts children in acceptance order',
+    async () => {
+      const allowCreate = deferred();
+      const { tasks, original, starts, reserves, onSpawn } = setup({
+        beforeCreate: () => allowCreate.promise,
+      });
+      const receipts: Awaited<ReturnType<typeof tasks.spawn>>[] = [];
+      try {
+        await onSpawn(
+          async (context) => {
+            receipts.push(await tasks.spawn(request, context));
+          },
+          { count: 7 },
+        );
+        expect(receipts.map(({ status }) => status)).toEqual([
+          ...Array(4).fill('preparing'),
+          'queued',
+          'queued',
+          'queued',
+        ]);
+        expect(
+          tasks.snapshot('root').map(({ status, queuePosition }) => [status, queuePosition]),
+        ).toEqual([
+          ...Array(4).fill(['preparing', undefined]),
+          ['queued', 1],
+          ['queued', 2],
+          ['queued', 3],
+        ]);
+        expect(reserves).toHaveLength(7);
+        const facts = await original.read('root');
+        expect(
+          facts.flatMap((event) =>
+            event.type === 'agent.task.accepted' ? [event.payload.queued] : [],
+          ),
+        ).toEqual([...Array(4).fill(undefined), true, true, true]);
+        expect(facts.filter(({ type }) => type === 'agent.task.started')).toHaveLength(0);
+        expect(projectSession(facts).agentTasks?.tasks.map(({ queued }) => queued)).toEqual([
+          ...Array(4).fill(undefined),
+          true,
+          true,
+          true,
+        ]);
+      } finally {
+        allowCreate.resolve();
+      }
+      await waitForStatuses(tasks, Array(7).fill('completed'));
       const facts = await original.read('root');
       expect(
         facts.flatMap((event) =>
-          event.type === 'agent.task.accepted' ? [event.payload.queued] : [],
+          event.type === 'agent.task.started' ? [event.payload.taskId] : [],
         ),
-      ).toEqual([...Array(4).fill(undefined), true, true, true]);
-      expect(facts.filter(({ type }) => type === 'agent.task.started')).toHaveLength(0);
-      expect(projectSession(facts).agentTasks?.tasks.map(({ queued }) => queued)).toEqual([
-        ...Array(4).fill(undefined),
-        true,
-        true,
-        true,
-      ]);
-    } finally {
-      allowCreate.resolve();
-    }
-    await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(7).fill('completed')));
-    const facts = await original.read('root');
-    expect(
-      facts.flatMap((event) => (event.type === 'agent.task.started' ? [event.payload.taskId] : [])),
-    ).toEqual(receipts.slice(4).map(({ taskId }) => taskId));
-    expect(starts.slice(4)).toEqual(receipts.slice(4).map(({ childSessionId }) => childSessionId));
-    expect(
-      projectSession(facts).agentTasks?.tasks.map(({ queued, started }) => [
-        queued,
-        started !== undefined,
-      ]),
-    ).toEqual([...Array(4).fill([undefined, false]), ...Array(3).fill([undefined, true])]);
-  });
-
-  it('counts queued children toward the sixteen accepted per parent Turn', async () => {
-    const allowCreate = deferred();
-    const { tasks, original, onSpawn } = setup({ beforeCreate: () => allowCreate.promise });
-    try {
-      await onSpawn(
-        async (context, index) => {
-          if (index === 16)
-            await expect(tasks.spawn(request, context)).rejects.toMatchObject({
-              code: 'agent-task-capacity',
-            });
-          else await tasks.spawn(request, context);
-        },
-        { count: 17 },
+      ).toEqual(receipts.slice(4).map(({ taskId }) => taskId));
+      expect(starts.slice(4)).toEqual(
+        receipts.slice(4).map(({ childSessionId }) => childSessionId),
       );
-      expect(await acceptedFacts(original)).toHaveLength(16);
-      expect(statuses(tasks).filter((status) => status === 'queued')).toHaveLength(12);
-    } finally {
-      allowCreate.resolve();
-    }
-    await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(16).fill('completed')));
-  });
+      expect(
+        projectSession(facts).agentTasks?.tasks.map(({ queued, started }) => [
+          queued,
+          started !== undefined,
+        ]),
+      ).toEqual([...Array(4).fill([undefined, false]), ...Array(3).fill([undefined, true])]);
+    },
+    QUEUE_DRAIN_TEST_TIMEOUT,
+  );
 
-  it('counts only running children toward the process limit', async () => {
-    const allowCreate = deferred();
-    const { tasks, onSpawn } = setup({ beforeCreate: () => allowCreate.promise });
-    try {
-      await onSpawn(
-        async (context) => {
-          await tasks.spawn(request, context);
+  it(
+    'counts queued children toward the sixteen accepted per parent Turn',
+    async () => {
+      const allowCreate = deferred();
+      const { tasks, original, onSpawn } = setup({ beforeCreate: () => allowCreate.promise });
+      try {
+        await onSpawn(
+          async (context, index) => {
+            if (index === 16)
+              await expect(tasks.spawn(request, context)).rejects.toMatchObject({
+                code: 'agent-task-capacity',
+              });
+            else await tasks.spawn(request, context);
+          },
+          { count: 17 },
+        );
+        expect(await acceptedFacts(original)).toHaveLength(16);
+        expect(statuses(tasks).filter((status) => status === 'queued')).toHaveLength(12);
+      } finally {
+        allowCreate.resolve();
+      }
+      await waitForStatuses(tasks, Array(16).fill('completed'));
+    },
+    QUEUE_DRAIN_TEST_TIMEOUT,
+  );
+
+  it(
+    'drains every queued child when each wave of four takes longer than one second',
+    async () => {
+      // Reproduces the slow CI runner deterministically: four waves of 300ms exceed the one-second
+      // default `vi.waitFor` budget that the original queue tests relied on.
+      const allowCreate = deferred();
+      const { tasks, onSpawn } = setup({
+        beforeCreate: async () => {
+          await allowCreate.promise;
+          await new Promise((resolve) => setTimeout(resolve, 300));
         },
-        { root: 'root-a', count: 7 },
-      );
-      for (const root of ['root-b', 'root-c', 'root-d']) {
+      });
+      try {
         await onSpawn(
           async (context) => {
             await tasks.spawn(request, context);
           },
-          { root, count: 4 },
+          { count: 16 },
         );
+        expect(statuses(tasks).filter((status) => status === 'queued')).toHaveLength(12);
+      } finally {
+        allowCreate.resolve();
       }
-      expect(statuses(tasks, 'root-a').filter((status) => status === 'queued')).toHaveLength(3);
-      expect(statuses(tasks, 'root-d')).toEqual(Array(4).fill('preparing'));
-      await onSpawn(
-        async (context) => {
-          await expect(tasks.spawn(request, context)).resolves.toMatchObject({ status: 'queued' });
-        },
-        { root: 'root-e' },
-      );
-    } finally {
-      allowCreate.resolve();
-    }
-    await vi.waitFor(() => {
-      for (const root of ['root-a', 'root-e'])
-        expect(statuses(tasks, root).every((status) => status === 'completed')).toBe(true);
-    });
-  });
+      const startedAt = performance.now();
+      await waitForStatuses(tasks, Array(16).fill('completed'));
+      expect(performance.now() - startedAt).toBeGreaterThan(1000);
+    },
+    QUEUE_DRAIN_TEST_TIMEOUT,
+  );
 
-  it('measures the deadline from the start of a queued child', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      const first = new Date('2026-12-01T00:00:00.000Z').getTime();
-      vi.setSystemTime(first);
-      const allowFirst = deferred();
-      const allowFifth = deferred();
-      let creates = 0;
-      const { tasks, onSpawn } = setup({
-        beforeCreate: () => (creates++ < 4 ? allowFirst.promise : allowFifth.promise),
-      });
-      await onSpawn(
-        async (context) => {
-          await tasks.spawn(request, context);
+  it(
+    'counts only running children toward the process limit',
+    async () => {
+      const allowCreate = deferred();
+      const { tasks, onSpawn } = setup({ beforeCreate: () => allowCreate.promise });
+      try {
+        await onSpawn(
+          async (context) => {
+            await tasks.spawn(request, context);
+          },
+          { root: 'root-a', count: 7 },
+        );
+        for (const root of ['root-b', 'root-c', 'root-d']) {
+          await onSpawn(
+            async (context) => {
+              await tasks.spawn(request, context);
+            },
+            { root, count: 4 },
+          );
+        }
+        expect(statuses(tasks, 'root-a').filter((status) => status === 'queued')).toHaveLength(3);
+        expect(statuses(tasks, 'root-d')).toEqual(Array(4).fill('preparing'));
+        await onSpawn(
+          async (context) => {
+            await expect(tasks.spawn(request, context)).resolves.toMatchObject({
+              status: 'queued',
+            });
+          },
+          { root: 'root-e' },
+        );
+      } finally {
+        allowCreate.resolve();
+      }
+      await vi.waitFor(
+        () => {
+          for (const root of ['root-a', 'root-e'])
+            expect(statuses(tasks, root).every((status) => status === 'completed')).toBe(true);
         },
-        { count: 5 },
+        { timeout: QUEUE_DRAIN_TEST_TIMEOUT, interval: 5 },
       );
-      expect(statuses(tasks)[4]).toBe('queued');
-      // Nine minutes in the queue, then two minutes of work: past ten minutes since acceptance.
-      vi.setSystemTime(first + 9 * 60_000);
-      allowFirst.resolve();
-      await vi.waitFor(() => expect(statuses(tasks)[4]).toBe('preparing'));
-      vi.setSystemTime(first + 11 * 60_000);
-      allowFifth.resolve();
-      await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(5).fill('completed')));
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    },
+    QUEUE_DRAIN_TEST_TIMEOUT,
+  );
+
+  it(
+    'measures the deadline from the start of a queued child',
+    async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const first = new Date('2026-12-01T00:00:00.000Z').getTime();
+        vi.setSystemTime(first);
+        const allowFirst = deferred();
+        const allowFifth = deferred();
+        let creates = 0;
+        const { tasks, onSpawn } = setup({
+          beforeCreate: () => (creates++ < 4 ? allowFirst.promise : allowFifth.promise),
+        });
+        await onSpawn(
+          async (context) => {
+            await tasks.spawn(request, context);
+          },
+          { count: 5 },
+        );
+        expect(statuses(tasks)[4]).toBe('queued');
+        // Nine minutes in the queue, then two minutes of work: past ten minutes since acceptance.
+        vi.setSystemTime(first + 9 * 60_000);
+        allowFirst.resolve();
+        await vi.waitFor(() => expect(statuses(tasks)[4]).toBe('preparing'));
+        vi.setSystemTime(first + 11 * 60_000);
+        allowFifth.resolve();
+        await waitForStatuses(tasks, Array(5).fill('completed'));
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+    QUEUE_DRAIN_TEST_TIMEOUT,
+  );
 
   it('cancels a queued child without starting it or taking a running slot', async () => {
     const allowCreate = deferred();
@@ -1341,37 +1414,41 @@ describe('Agent task queue', () => {
     expect(starts).toEqual([]);
   });
 
-  it('retries a start whose fact could not be written and keeps the queue order', async () => {
-    const allowCreate = deferred();
-    let failStarts = true;
-    const { tasks, onSpawn } = setup({
-      beforeCreate: () => allowCreate.promise,
-      async append(actual, id, events) {
-        if (failStarts && events.some(({ type }) => type === 'agent.task.started'))
-          throw new Error('Start write rejected');
-        return actual.append(id, events);
-      },
-    });
-    try {
-      await onSpawn(
-        async (context) => {
-          await tasks.spawn(request, context);
+  it(
+    'retries a start whose fact could not be written and keeps the queue order',
+    async () => {
+      const allowCreate = deferred();
+      let failStarts = true;
+      const { tasks, onSpawn } = setup({
+        beforeCreate: () => allowCreate.promise,
+        async append(actual, id, events) {
+          if (failStarts && events.some(({ type }) => type === 'agent.task.started'))
+            throw new Error('Start write rejected');
+          return actual.append(id, events);
         },
-        { count: 6 },
+      });
+      try {
+        await onSpawn(
+          async (context) => {
+            await tasks.spawn(request, context);
+          },
+          { count: 6 },
+        );
+      } finally {
+        allowCreate.resolve();
+      }
+      await vi.waitFor(() =>
+        expect(statuses(tasks)).toEqual([...Array(4).fill('completed'), 'queued', 'queued']),
       );
-    } finally {
-      allowCreate.resolve();
-    }
-    await vi.waitFor(() =>
-      expect(statuses(tasks)).toEqual([...Array(4).fill('completed'), 'queued', 'queued']),
-    );
-    expect(tasks.snapshot('root').map(({ queuePosition }) => queuePosition)).toEqual([
-      ...Array(4).fill(undefined),
-      1,
-      2,
-    ]);
-    failStarts = false;
-    await tasks.retry('root');
-    await vi.waitFor(() => expect(statuses(tasks)).toEqual(Array(6).fill('completed')));
-  });
+      expect(tasks.snapshot('root').map(({ queuePosition }) => queuePosition)).toEqual([
+        ...Array(4).fill(undefined),
+        1,
+        2,
+      ]);
+      failStarts = false;
+      await tasks.retry('root');
+      await waitForStatuses(tasks, Array(6).fill('completed'));
+    },
+    QUEUE_DRAIN_TEST_TIMEOUT,
+  );
 });
