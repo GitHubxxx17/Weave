@@ -78,6 +78,24 @@ export function writeReasoningEffort(
   writeItem(reasoningKey(provider, model), effort);
 }
 
+/**
+ * Whether the Agent may start child tasks on its own. One setting for every Session, read
+ * when a message is sent. Anything missing or invalid means "auto".
+ */
+export const delegationSchema = z.enum(['auto', 'off']);
+export type Delegation = z.infer<typeof delegationSchema>;
+export const defaultDelegation: Delegation = 'auto';
+const delegationKey = 'weave.studio.delegation.v1';
+
+export function readDelegation(): Delegation {
+  const parsed = delegationSchema.safeParse(readItem(delegationKey));
+  return parsed.success ? parsed.data : defaultDelegation;
+}
+export function writeDelegation(delegation: Delegation): void {
+  const parsed = delegationSchema.safeParse(delegation);
+  if (parsed.success) writeItem(delegationKey, parsed.data);
+}
+
 /** Permission mode of the active Session; choices made before a Session exists apply to its first send. */
 export function usePermissionMode(activeSessionId: string) {
   const [cache, setCache] = useState<Readonly<Record<string, PermissionMode>>>({});

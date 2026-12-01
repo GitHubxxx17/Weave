@@ -288,6 +288,12 @@ A root runs at most four children at once. Further children are accepted as
 `queued` (`agent.task.accepted` with `queued: true`) and start in acceptance
 order after an append-only `agent.task.started`; the ten-minute deadline counts
 from the start. See the [queue design](../superpowers/specs/2026-11-30-agent-task-queue-design.md).
+The Agent decides for itself when to delegate: the system prompt carries a short
+"when to delegate" section whenever `agent_spawn` is in the run's tools. The
+optional execution field `delegation: 'off'` (a Studio setting, default on) keeps
+the four child task tools out of that run's tool authority, so they are neither
+offered nor executable. See the
+[auto delegation design](../superpowers/specs/2026-11-30-agent-auto-delegation-design.md).
 
 Generic plugin-host retained leases pin the actual parent Generation and pass
 through its existing Session queue. Server binds private run authority and the

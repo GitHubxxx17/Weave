@@ -60,6 +60,8 @@ export interface AgentRunRequestInput {
   readonly permissionMode?: 'ask' | 'trust' | 'yolo' | undefined;
   /** Custom Agent of this run; absent means the default Weave Agent. */
   readonly agent?: AgentRef | undefined;
+  /** `off` keeps the child task tools away from this run; absent means `auto`. */
+  readonly delegation?: 'auto' | 'off' | undefined;
 }
 
 /** Runtime event payloads that Studio can render without importing Runtime. */
@@ -166,6 +168,7 @@ export const agentRunRequestSchema: z.ZodType<AgentRunRequestInput> = z
     reasoningEffort: nonEmptyStringSchema.optional(),
     permissionMode: z.enum(['ask', 'trust', 'yolo']).optional(),
     agent: agentRefSchema.optional(),
+    delegation: z.enum(['auto', 'off']).optional(),
   })
   .strict();
 

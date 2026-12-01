@@ -1106,6 +1106,48 @@ body:has(.panel-resizer-active) .studio-shell {
   border-color: var(--accent);
 }
 
+.permission-settings-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.permission-settings-choice .permission-settings-switch-copy {
+  display: grid;
+  gap: 4px;
+  color: var(--ink);
+  font-size: inherit;
+}
+
+.permission-settings-switch-track {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  background: var(--line-strong);
+  border-radius: 999px;
+  transition: background-color 0.15s ease;
+}
+
+.permission-settings-switch[aria-checked='true'] .permission-settings-switch-track {
+  background: var(--accent);
+}
+
+.permission-settings-switch-knob {
+  width: 16px;
+  height: 16px;
+  background: var(--surface);
+  border-radius: 50%;
+  transition: transform 0.15s ease;
+}
+
+.permission-settings-switch[aria-checked='true'] .permission-settings-switch-knob {
+  transform: translateX(14px);
+}
+
 .permission-settings-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

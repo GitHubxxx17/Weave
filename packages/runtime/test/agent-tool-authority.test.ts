@@ -820,6 +820,68 @@ describe('Agent tool refusal reasons', () => {
     expect(result.result.content).toContain('可用工具：read_file');
   });
 
+  describe('delegation', () => {
+    const taskTools = ['agent_spawn', 'agent_status', 'agent_wait', 'agent_cancel'];
+
+    function registered() {
+      const fixtures = tools();
+      fixtures.register(tool('read_file', true));
+      for (const name of taskTools) fixtures.register(tool(name, name !== 'agent_spawn'));
+      fixtures.register(tool('agent_apply_task_changes', false));
+      return fixtures;
+    }
+
+    it.each([['auto' as const], [undefined]])(
+      'offers every task tool when delegation is %s',
+      async (delegation) => {
+        const fixtures = registered();
+        const token = createAgentToolAuthority({
+          identity: root,
+          ...fixtures,
+          ...(delegation === undefined ? {} : { delegation }),
+        });
+        const requests: LlmRequest[] = [];
+        await Array.fromAsync(
+          runner(provider([[finish]], requests), fixtures.registry).run(input(root, token)),
+        );
+        expect(requests[0]?.tools?.map(({ name }) => name)).toEqual(
+          expect.arrayContaining([...taskTools, 'read_file']),
+        );
+      },
+    );
+
+    it('refuses a forged call to a withheld task tool through the Pipeline', async () => {
+      const fixtures = registered();
+      const token = createAgentToolAuthority({ identity: root, ...fixtures, delegation: 'off' });
+      const events = await Array.fromAsync(
+        runner(provider([callTool('agent_spawn'), [finish]]), fixtures.registry).run(
+          input(root, token),
+        ),
+      );
+      const result = failedResult(events);
+      expect(result).toMatchObject({
+        status: 'failed',
+        errorCode: 'tool-not-permitted',
+        errorReason: 'run-authority',
+      });
+      expect(result.result.content).toContain('当前设置已关闭自动派发子任务');
+      expect(result.result.content).toContain('可用工具：agent_apply_task_changes、read_file');
+    });
+
+    it('does not show the model the withheld tools', async () => {
+      const fixtures = registered();
+      const token = createAgentToolAuthority({ identity: root, ...fixtures, delegation: 'off' });
+      const requests: LlmRequest[] = [];
+      await Array.fromAsync(
+        runner(provider([[finish]], requests), fixtures.registry).run(input(root, token)),
+      );
+      expect(requests[0]?.tools?.map(({ name }) => name).sort()).toEqual([
+        'agent_apply_task_changes',
+        'read_file',
+      ]);
+    });
+  });
+
   it('lists at most twenty available tools', async () => {
     const fixtures = tools();
     for (let index = 0; index < 25; index += 1)

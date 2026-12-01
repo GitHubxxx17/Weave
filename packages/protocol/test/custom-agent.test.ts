@@ -60,4 +60,15 @@ describe('custom Agent definitions', () => {
         .success,
     ).toBe(false);
   });
+
+  it('accepts the delegation switch as auto or off and rejects anything else', () => {
+    const base = { provider: 'p', model: 'm', permissionMode: 'ask' };
+    expect(turnRequestMetadataSchema.parse(base)).not.toHaveProperty('delegation');
+    for (const delegation of ['auto', 'off'])
+      expect(turnRequestMetadataSchema.parse({ ...base, delegation })).toMatchObject({
+        delegation,
+      });
+    for (const delegation of ['on', 'AUTO', true, '', null])
+      expect(turnRequestMetadataSchema.safeParse({ ...base, delegation }).success).toBe(false);
+  });
 });

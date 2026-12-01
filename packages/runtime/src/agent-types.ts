@@ -55,6 +55,8 @@ export interface AgentRunRequest {
   readonly temperature?: number | undefined;
   /** False preserves a captured sampling snapshot, including absent values. */
   readonly useProviderDefaults?: boolean | undefined;
+  /** `off` withholds the child task tools from this run; absent means `auto`. */
+  readonly delegation?: 'auto' | 'off' | undefined;
   readonly maxTokens?: number | undefined;
   readonly reasoningEffort?: string | undefined;
   /** Tools available to this run; defaults to `workspace`. */
@@ -107,6 +109,7 @@ export const agentRunRequestSchema: z.ZodType<AgentRunRequest> = z
     reasoningEffort: nonEmptyStringSchema.optional(),
     permissionMode: toolPermissionModeSchema.optional(),
     agent: agentRefSchema.optional(),
+    delegation: z.enum(['auto', 'off']).optional(),
     skills: skillRefsSchema.optional(),
     files: fileReferencesSchema.optional(),
     contexts: executionContextsSchema.optional(),

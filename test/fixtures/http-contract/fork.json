@@ -134,7 +134,8 @@
           "provider": "contract",
           "model": "contract",
           "useProviderDefaults": false,
-          "permissionMode": "ask"
+          "permissionMode": "ask",
+          "delegation": "off"
         },
         "status": "completed",
         "startedAt": "2026-11-24T00:00:00.000Z",
@@ -197,6 +198,7 @@
       "model": "contract",
       "useProviderDefaults": false,
       "permissionMode": "ask",
+      "delegation": "off",
       "userMessage": {
         "role": "user",
         "content": [

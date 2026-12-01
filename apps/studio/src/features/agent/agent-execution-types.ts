@@ -33,6 +33,7 @@ export const agentExecutionInputSchema = z.strictObject({
   reasoningEffort: z.string().min(1).optional(),
   permissionMode: z.enum(['ask', 'trust', 'yolo']),
   agent: agentRefSchema.optional(),
+  delegation: z.enum(['auto', 'off']).optional(),
   skills: skillRefsSchema.optional(),
   files: fileReferencesSchema.optional(),
   contexts: executionContextsSchema.optional(),

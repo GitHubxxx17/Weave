@@ -69,6 +69,11 @@ export interface CreateAgentToolAuthorityOptions extends AgentToolAuthorityLifet
   readonly allowTool?: ((name: string) => boolean) | undefined;
   /** Display name of that Agent, used only in the refusal message. */
   readonly agentName?: string | undefined;
+  /**
+   * `off` leaves the child task tools out of this run, so the model is not offered them
+   * and the Pipeline refuses a call to one. Absent or `auto` changes nothing.
+   */
+  readonly delegation?: 'auto' | 'off' | undefined;
 }
 
 export interface DeriveAgentToolAuthorityOptions extends AgentToolAuthorityLifetime {
@@ -120,6 +125,13 @@ const taskToolNames = new Set([
   'agent_cancel',
   'agent_apply_task_changes',
   'agent_discard_task_changes',
+]);
+/** The tools a run needs to start and manage child tasks; the Studio switch `off` withholds them. */
+const delegationToolNames: ReadonlySet<string> = new Set([
+  'agent_spawn',
+  'agent_status',
+  'agent_wait',
+  'agent_cancel',
 ]);
 const jsonSchema = z.json();
 
@@ -176,6 +188,10 @@ export function createAgentToolAuthority(
   const entries = new Map<string, CapturedTool>();
   const excluded = new Map<string, ToolDenialReason>();
   for (const definition of options.registry.list()) {
+    if (options.delegation === 'off' && delegationToolNames.has(definition.name)) {
+      excluded.set(definition.name, 'run-authority');
+      continue;
+    }
     if (options.allowTool?.(definition.name) === false) {
       excluded.set(definition.name, 'agent-allowlist');
       continue;
@@ -227,6 +243,12 @@ function deniedByScope(state: AuthorityState, toolName: string): ToolExecutionEr
     names.length === 0
       ? '当前没有可用工具'
       : `可用工具：${listed}${names.length > maxListedTools ? `等共 ${names.length} 个` : ''}`;
+  if (reason === 'run-authority')
+    return new ToolExecutionError(
+      'tool-not-permitted',
+      `当前设置已关闭自动派发子任务，本轮不能使用工具 ${toolName}；${available}`,
+      { reason },
+    );
   const agentId = state.agentId ?? state.settings?.agent?.id;
   const agent = state.agentName === undefined ? 'Agent' : `Agent「${state.agentName}」`;
   const message =
