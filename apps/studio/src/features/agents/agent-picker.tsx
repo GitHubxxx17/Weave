@@ -43,6 +43,7 @@ export function AgentPicker({
         type="button"
         aria-expanded={open}
         aria-label={`Agent：${selected?.displayName ?? defaultAgentLabel}`}
+        title={selected?.displayName ?? defaultAgentLabel}
         disabled={disabled}
         onClick={onToggle}
       >
