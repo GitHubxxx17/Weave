@@ -36,6 +36,8 @@ export interface ConversationRow {
   readonly compacting?: boolean | undefined;
   /** The earlier conversation before this row was replaced by a model summary. */
   readonly compactedBefore?: SessionCompaction | undefined;
+  /** Set on a Turn's last reply: some row of the Turn completed a built-in file write tool. */
+  readonly turnFileWrite?: true | undefined;
 }
 export interface ToolIdentity {
   readonly sessionId: string;

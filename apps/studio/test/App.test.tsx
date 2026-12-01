@@ -3625,11 +3625,8 @@ describe('Studio Agent Chat', () => {
     expect(renderedAnswers.findIndex((text) => text?.includes('old durable answer'))).toBeLessThan(
       renderedAnswers.findIndex((text) => text?.includes('next live answer')),
     );
-    expect(
-      screen
-        .getAllByRole<HTMLButtonElement>('button', { name: '审阅本轮文件' })
-        .every((button) => button.disabled),
-    ).toBe(true);
+    // Turns without a completed file write tool show no changes card.
+    expect(document.querySelector('.turn-changes')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '停止本轮及派生任务' }));
     await waitFor(() =>
       expect(api.mock.calls.some(([url]) => String(url).endsWith('/handoff-next/cancel'))).toBe(
@@ -3825,11 +3822,8 @@ describe('Studio Agent Chat', () => {
       expect(answers.findIndex((text) => text?.includes('old canonical answer'))).toBeLessThan(
         answers.findIndex((text) => text?.includes('new canonical answer')),
       );
-      expect(
-        screen
-          .getAllByRole<HTMLButtonElement>('button', { name: '审阅本轮文件' })
-          .some((button) => button.disabled),
-      ).toBe(false);
+      // Turns without a completed file write tool show no changes card.
+      expect(document.querySelector('.turn-changes')).toBeNull();
       expect(historyReads).toBe(2);
     },
   );
@@ -4547,20 +4541,14 @@ describe('Studio Agent Chat', () => {
       await waitFor(() => expect(observations).toBe(2));
       expect(screen.getByText('live exact text')).toBeTruthy();
       expect(screen.getByRole('button', { name: '停止本轮及派生任务' })).toBeTruthy();
-      expect(
-        screen
-          .getAllByRole<HTMLButtonElement>('button', { name: '审阅本轮文件' })
-          .every((button) => button.disabled),
-      ).toBe(true);
+      // Turns without a completed file write tool show no changes card.
+      expect(document.querySelector('.turn-changes')).toBeNull();
       durable = true;
       await screen.findByText('durable exact text');
       expect(screen.queryByText('live exact text')).toBeNull();
       expect(screen.getAllByText('real question')).toHaveLength(1);
-      expect(
-        screen
-          .getAllByRole<HTMLButtonElement>('button', { name: '审阅本轮文件' })
-          .some((button) => button.disabled),
-      ).toBe(false);
+      // Turns without a completed file write tool show no changes card.
+      expect(document.querySelector('.turn-changes')).toBeNull();
       expect(api.mock.calls.some(([url]) => String(url).includes('/agent/runs/stream'))).toBe(
         false,
       );
