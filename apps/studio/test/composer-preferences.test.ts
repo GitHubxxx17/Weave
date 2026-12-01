@@ -2,6 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   readDefaultPermissionMode,
+  readDelegation,
+  writeDelegation,
   readPermissionMode,
   readRecordedPermissionMode,
   readReasoningEffort,
@@ -32,6 +34,26 @@ describe('composer preferences', () => {
     localStorage.setItem('weave.studio.reasoningEffort.v1:p:m', 'extreme');
     expect(readPermissionMode('session-a')).toBe('ask');
     expect(readReasoningEffort('p', 'm')).toBe('medium');
+  });
+});
+
+describe('automatic delegation', () => {
+  it('defaults to auto and remembers off', () => {
+    expect(readDelegation()).toBe('auto');
+    writeDelegation('off');
+    expect(readDelegation()).toBe('off');
+    writeDelegation('auto');
+    expect(readDelegation()).toBe('auto');
+  });
+
+  it('falls back to auto for invalid stored values and ignores invalid writes', () => {
+    for (const value of ['maybe', '', 'OFF', 'true']) {
+      localStorage.setItem('weave.studio.delegation.v1', value);
+      expect(readDelegation()).toBe('auto');
+    }
+    writeDelegation('off');
+    writeDelegation('sometimes' as never);
+    expect(readDelegation()).toBe('off');
   });
 });
 

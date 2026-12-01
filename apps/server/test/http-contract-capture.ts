@@ -294,6 +294,7 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
     sessionId: string,
     text: string,
     contexts?: readonly { readonly kind: string }[],
+    extra: { readonly delegation?: 'auto' | 'off' } = {},
   ) => {
     const response = await post(`/sessions/${sessionId}/executions`, {
       requestId: randomUUID(),
@@ -303,6 +304,7 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
         permissionMode: 'ask',
         userMessage: { role: 'user', content: [{ type: 'text', text }] },
         ...(contexts === undefined ? {} : { contexts }),
+        ...extra,
       },
     });
     if (response.status !== 202) throw new Error(`launch ${response.status}`);
@@ -399,7 +401,9 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
           }
         ).status === 'completed',
     );
-    const secondFork = (await launch(source.id, 'Second fork question.')) as {
+    const secondFork = (await launch(source.id, 'Second fork question.', undefined, {
+      delegation: 'off',
+    })) as {
       executionId: string;
       turnId: string;
     };

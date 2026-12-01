@@ -2,8 +2,11 @@ import { useState, type ReactElement } from 'react';
 
 import {
   readDefaultPermissionMode,
+  readDelegation,
   writeDefaultPermissionMode,
+  writeDelegation,
   type DefaultPermissionMode,
+  type Delegation,
 } from './composer-preferences.js';
 import { permissionOptions } from './app-constants.js';
 
@@ -98,9 +101,17 @@ const defaultChoices = permissionOptions.filter(
 export function PermissionSettingsView(): ReactElement {
   const [defaultMode, setDefaultMode] = useState<DefaultPermissionMode>(readDefaultPermissionMode);
 
+  const [delegation, setDelegation] = useState<Delegation>(readDelegation);
+
   function choose(mode: DefaultPermissionMode): void {
     writeDefaultPermissionMode(mode);
     setDefaultMode(mode);
+  }
+
+  function toggleDelegation(): void {
+    const next: Delegation = delegation === 'auto' ? 'off' : 'auto';
+    writeDelegation(next);
+    setDelegation(next);
   }
 
   return (
@@ -139,6 +150,37 @@ export function PermissionSettingsView(): ReactElement {
         </div>
         <p className="permission-settings-note">
           完全访问不能设为默认，只能在每个会话里手动选择，避免新会话在你不知情时跳过所有确认。
+        </p>
+      </section>
+
+      <section
+        className="permission-settings-section"
+        aria-labelledby="permission-delegation-title"
+      >
+        <h2 id="permission-delegation-title">子任务</h2>
+        <button
+          className="permission-settings-choice permission-settings-switch"
+          type="button"
+          role="switch"
+          aria-checked={delegation === 'auto'}
+          aria-label="允许 Agent 自动派发子任务"
+          onClick={toggleDelegation}
+        >
+          <span className="permission-settings-switch-copy">
+            <strong>允许 Agent 自动派发子任务</strong>
+            <span>
+              Agent
+              会按任务复杂度自行决定是否拆分，把可以同时做的部分交给子任务并行处理，最多同时运行 4
+              个，多出的排队。
+            </span>
+          </span>
+          <span className="permission-settings-switch-track" aria-hidden="true">
+            <span className="permission-settings-switch-knob" />
+          </span>
+        </button>
+        <p className="permission-settings-note">
+          子任务会额外消耗模型用量。关闭后，新发送的消息不会再给 Agent
+          提供派发子任务的工具；已经在运行或排队的消息不受影响。
         </p>
       </section>
 

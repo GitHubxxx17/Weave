@@ -743,6 +743,7 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
                     'reasoningEffort',
                     'permissionMode',
                     'agent',
+                    'delegation',
                   ] as const
                 ).every((field) => isDeepStrictEqual(effective?.[field], validRequest[field])) ||
                 storedEvents.some(
@@ -789,6 +790,9 @@ export function createAgentRunner(options: AgentRunnerOptions): AgentRunner {
                     model: validRequest.model,
                     permissionMode: validRequest.permissionMode ?? 'ask',
                     ...(validRequest.agent === undefined ? {} : { agent: validRequest.agent }),
+                    ...(validRequest.delegation === undefined
+                      ? {}
+                      : { delegation: validRequest.delegation }),
                     useProviderDefaults: false,
                     ...(effectiveTemperature === undefined
                       ? {}

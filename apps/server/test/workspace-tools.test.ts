@@ -502,6 +502,54 @@ describe('Default Agent instructions', () => {
     );
   });
 
+  describe('delegation guidance', () => {
+    const taskTools = [
+      { name: 'agent_spawn' },
+      { name: 'agent_status', readOnly: true },
+      { name: 'agent_wait', readOnly: true },
+      { name: 'agent_cancel' },
+    ];
+    const build = (tools: readonly { name: string; readOnly?: boolean }[]) =>
+      createAgentInstructions({
+        tools: () => tools,
+        resolveWorkspaceRoot: async () => '/Users/me/demo',
+        environment: fixedEnvironment,
+      });
+
+    it('explains when and how to delegate when agent_spawn is available', async () => {
+      const text = await build([...allTools, ...taskTools])({ sessionId: 'session-1' });
+
+      expect(text).toContain('委派子任务（agent_spawn）：');
+      expect(text).toContain('适合委派：任务能拆成两个以上互不依赖、可以同时做的部分');
+      expect(text).toContain('结果会塞满上下文而你只需要结论');
+      expect(text).toContain('需要不受当前上下文影响的独立审查');
+      expect(text).toContain('不要委派：单个小任务；前后有依赖、必须按顺序做的步骤');
+      expect(text).toContain('读一两个文件就能回答的问题');
+      expect(text).toContain('写清目标、输入、负责哪些文件、交回什么、什么时候算完成');
+      expect(text).toContain('isolation: "worktree"');
+      expect(text).toContain('同时最多运行 4 个，多出的会排队');
+      expect(text).toContain('再用 agent_wait 收回结果');
+      expect(text).toContain('不要原样转述');
+    });
+
+    it('leaves the section out when the run has no agent_spawn', async () => {
+      const withoutSpawn = await build([...allTools, ...taskTools.slice(1)])({
+        sessionId: 'session-1',
+      });
+      expect(withoutSpawn).not.toContain('委派子任务');
+      expect(withoutSpawn).not.toContain('agent_wait 收回结果');
+      const plain = await build(allTools)({ sessionId: 'session-1' });
+      expect(plain).not.toContain('委派子任务');
+    });
+
+    it('does not mention agent_wait when only agent_spawn is available', async () => {
+      const text = await build([...allTools, { name: 'agent_spawn' }])({ sessionId: 'session-1' });
+      expect(text).toContain('委派子任务（agent_spawn）：');
+      expect(text).not.toContain('agent_wait');
+      expect(text).toContain('不要原样转述');
+    });
+  });
+
   it('includes the AGENTS.md of the Project folder', async () => {
     const folder = await createTemporaryFolder();
     await writeFile(

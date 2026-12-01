@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { readDefaultPermissionMode } from '../src/app/composer-preferences.js';
+import { readDefaultPermissionMode, readDelegation } from '../src/app/composer-preferences.js';
 import { PermissionSettingsView } from '../src/app/permission-settings-view.js';
 import { filterSettingsCategories, settingsCategories } from '../src/app/settings-categories.js';
 
@@ -15,7 +15,7 @@ afterEach(() => {
 describe('permission settings', () => {
   it('makes the category available and searchable by its keywords', () => {
     expect(settingsCategories.find(({ id }) => id === 'permissions')?.available).toBe(true);
-    for (const word of ['默认', '模式', '完全访问', '敏感', '密钥', '白名单']) {
+    for (const word of ['默认', '模式', '完全访问', '敏感', '密钥', '白名单', '子任务', '派发']) {
       expect(filterSettingsCategories(word).map(({ id }) => id)).toContain('permissions');
     }
   });
@@ -45,6 +45,44 @@ describe('permission settings', () => {
     localStorage.setItem('weave.studio.defaultPermissionMode.v1', 'yolo');
     render(<PermissionSettingsView />);
     expect(screen.getByRole('radio', { name: /常规/ }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  describe('automatic delegation switch', () => {
+    const switchName = '允许 Agent 自动派发子任务';
+
+    it('is on by default and says that child tasks cost extra model usage', () => {
+      render(<PermissionSettingsView />);
+      expect(screen.getByRole('switch', { name: switchName }).getAttribute('aria-checked')).toBe(
+        'true',
+      );
+      expect(screen.getByText(/子任务会额外消耗模型用量/)).toBeTruthy();
+      expect(readDelegation()).toBe('auto');
+    });
+
+    it('stores the choice and restores it on the next render', () => {
+      const { unmount } = render(<PermissionSettingsView />);
+      fireEvent.click(screen.getByRole('switch', { name: switchName }));
+      expect(readDelegation()).toBe('off');
+      expect(localStorage.getItem('weave.studio.delegation.v1')).toBe('off');
+      expect(screen.getByRole('switch', { name: switchName }).getAttribute('aria-checked')).toBe(
+        'false',
+      );
+      unmount();
+      render(<PermissionSettingsView />);
+      expect(screen.getByRole('switch', { name: switchName }).getAttribute('aria-checked')).toBe(
+        'false',
+      );
+      fireEvent.click(screen.getByRole('switch', { name: switchName }));
+      expect(readDelegation()).toBe('auto');
+    });
+
+    it('treats an invalid stored value as on', () => {
+      localStorage.setItem('weave.studio.delegation.v1', 'maybe');
+      render(<PermissionSettingsView />);
+      expect(screen.getByRole('switch', { name: switchName }).getAttribute('aria-checked')).toBe(
+        'true',
+      );
+    });
   });
 
   it('describes what each mode asks about and the sensitive write paths', () => {

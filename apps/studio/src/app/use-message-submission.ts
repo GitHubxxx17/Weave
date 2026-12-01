@@ -31,7 +31,7 @@ import {
   type PendingImage,
   type StudioProject,
 } from './app-types.js';
-import type { PermissionMode } from './composer-preferences.js';
+import { readDelegation, type PermissionMode } from './composer-preferences.js';
 import type { useSessionExecutions } from './use-session-executions.js';
 import type { useSessionLifecycle } from './use-session-lifecycle.js';
 
@@ -191,6 +191,8 @@ export function useMessageSubmission({
     const selectedRevision = resend?.selectedRevision ?? sessionSkills.draft.revision;
     const selectedSessionId = activeSessionId;
     const copiedInput = composerDraft.draft.sampling;
+    // Only "off" is sent; the Server treats an absent field as "auto".
+    const delegation = readDelegation() === 'off' ? ({ delegation: 'off' } as const) : {};
     const settings =
       copiedInput !== undefined &&
       copiedInput.provider === selectedProviderId &&
@@ -208,6 +210,7 @@ export function useMessageSubmission({
             reasoningEffort,
             permissionMode,
             ...(agentId === 'weave' ? {} : { agent: { id: agentId } }),
+            ...delegation,
           }
         : {
             provider: selectedProviderId,
@@ -222,6 +225,7 @@ export function useMessageSubmission({
             reasoningEffort,
             permissionMode,
             ...(agentId === 'weave' ? {} : { agent: { id: agentId } }),
+            ...delegation,
           };
     if ((text === '' && images.length === 0 && files.length === 0) || admitting[activeSessionId]) {
       return;

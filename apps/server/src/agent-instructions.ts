@@ -264,6 +264,20 @@ export function createAgentInstructions(options: {
       );
     }
 
+    if (names.has('agent_spawn')) {
+      sections.push(
+        [
+          '委派子任务（agent_spawn）：',
+          '- 适合委派：任务能拆成两个以上互不依赖、可以同时做的部分；某一步调查范围很大，结果会塞满上下文而你只需要结论；需要不受当前上下文影响的独立审查。',
+          '- 不要委派：单个小任务；前后有依赖、必须按顺序做的步骤；读一两个文件就能回答的问题。这些自己做。',
+          '- 怎么委派：每个子任务的说明要自成一体，写清目标、输入、负责哪些文件、交回什么、什么时候算完成。只调查时保持只读；多个子任务同时改文件时设置 isolation: "worktree"。同时最多运行 4 个，多出的会排队。',
+          names.has('agent_wait')
+            ? '- 派出后继续做和子任务不重叠的部分，再用 agent_wait 收回结果。核对子任务的结论（它可能出错或遗漏）后再向用户汇报，不要原样转述。'
+            : '- 核对子任务的结论（它可能出错或遗漏）后再向用户汇报，不要原样转述。',
+        ].join('\n'),
+      );
+    }
+
     if (folder !== undefined) {
       const project = await environment.projectInstructions(folder);
       if (project !== undefined) {

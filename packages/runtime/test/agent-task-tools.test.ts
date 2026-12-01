@@ -67,6 +67,10 @@ describe('Agent task tools', () => {
     const { spawn, status, wait, cancel } = createAgentTaskTools({ service, observer });
     expect(spawn.description).toMatch(/At most 4 children run at the same time/);
     expect(spawn.description).toMatch(/"queued"/);
+    expect(spawn.description).toMatch(
+      /two or more independent parts that can run at the same time/,
+    );
+    expect(spawn.description).toMatch(/do the work yourself when it is one small task/);
     expect([spawn.readOnly, status.readOnly, wait.readOnly, cancel.readOnly]).toEqual([
       false,
       true,

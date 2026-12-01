@@ -42,6 +42,8 @@ export const settingsCategories: readonly SettingsCategory[] = [
       '敏感',
       '密钥',
       '白名单',
+      '子任务',
+      '派发',
     ],
   },
   {

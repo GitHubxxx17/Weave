@@ -156,6 +156,7 @@ export const turnRequestMetadataSchema = z.strictObject({
   reasoningEffort: nonEmptyStringSchema.optional(),
   permissionMode: z.enum(['ask', 'trust', 'yolo']),
   agent: agentRefSchema.optional(),
+  delegation: z.enum(['auto', 'off']).optional(),
 });
 /** Per-Turn timing, attribution, and token usage summed over its model steps. */
 export const turnSummarySchema = z.object({

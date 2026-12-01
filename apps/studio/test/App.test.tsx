@@ -2308,6 +2308,35 @@ describe('Studio Agent Chat', () => {
     );
   });
 
+  it('sends delegation only when automatic delegation is switched off in Settings', async () => {
+    streamAgentRunMock.mockImplementation(async (_request, handlers) => {
+      handlers.onEvent({ type: 'completed', turnId: 'turn-delegation' });
+    });
+
+    await renderApp();
+
+    fireEvent.change(screen.getByLabelText('发送消息'), { target: { value: '默认委派' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('默认委派')).toBeTruthy();
+    expect(streamAgentRunMock.mock.calls[0]?.[0]).not.toHaveProperty('delegation');
+
+    localStorage.setItem('weave.studio.delegation.v1', 'off');
+    fireEvent.change(screen.getByLabelText('发送消息'), { target: { value: '关闭委派' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('关闭委派')).toBeTruthy();
+    expect(streamAgentRunMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ delegation: 'off' }),
+      expect.anything(),
+      expect.anything(),
+    );
+
+    localStorage.setItem('weave.studio.delegation.v1', 'auto');
+    fireEvent.change(screen.getByLabelText('发送消息'), { target: { value: '重新开启' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    expect(await screen.findByText('重新开启')).toBeTruthy();
+    expect(streamAgentRunMock.mock.calls.at(-1)?.[0]).not.toHaveProperty('delegation');
+  });
+
   it('restores the permission mode per Session and starts new Sessions at the default', async () => {
     const first = render(<App />);
     await waitFor(() => expect(screen.getByRole('region', { name: '智能对话' })).toBeTruthy());

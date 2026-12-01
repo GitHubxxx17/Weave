@@ -452,6 +452,7 @@ export async function assembleServerGeneration(
               ...(agent === undefined
                 ? {}
                 : { allowTool: agent.allowTool, agentName: agent.definition.displayName }),
+              ...(request.delegation === 'off' ? { delegation: 'off' as const } : {}),
             });
             if (agent !== undefined) bindAgentPrompt(token, taskAgentOf(agent));
             authorityScopes.set(token, scope);

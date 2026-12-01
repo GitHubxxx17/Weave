@@ -144,6 +144,8 @@ export const turnRequestMetadataSchema = z
     permissionMode: z.enum(['ask', 'trust', 'yolo']),
     /** Custom Agent applied to this run; absent means the default Weave Agent. */
     agent: agentRefSchema.optional(),
+    /** `off` withholds the child task tools from this run; absent means `auto`. */
+    delegation: z.enum(['auto', 'off']).optional(),
   })
   .strict();
 export type TurnRequestMetadata = z.infer<typeof turnRequestMetadataSchema>;
