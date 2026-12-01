@@ -33,6 +33,9 @@ export interface ConversationRowProps {
   readonly onAction: (action: ConversationAction) => void;
   readonly uiState: ConversationUiState;
   readonly fileReviewStore: TurnFileReviewStore;
+  /** The Turn's live (not yet merged into history) rows completed a file write. */
+  readonly liveFileWrite?: boolean;
+  readonly onOpenChangedFiles?: (() => void) | undefined;
 }
 
 const timeFormat = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' });
@@ -79,6 +82,8 @@ export const ConversationRow = memo(function ConversationRow({
   onAction,
   uiState,
   fileReviewStore,
+  liveFileWrite = false,
+  onOpenChangedFiles,
 }: ConversationRowProps): ReactElement {
   const subscribe = useCallback(
     (listener: () => void) => uiState.subscribe(sessionId, row.id, listener),
@@ -248,13 +253,14 @@ export const ConversationRow = memo(function ConversationRow({
       ) : null}
       {row.role === 'assistant' && row.turnId !== undefined && isLastReply && !streaming ? (
         <>
-          {row.turnFileWrite === true && turn?.status !== 'running' ? (
+          {(row.turnFileWrite === true || liveFileWrite) && turn?.status !== 'running' ? (
             <TurnFileReview
               projectId={projectId}
               sessionId={sessionId}
               turnId={row.turnId}
               disabled={sessionHasWork || !canCompose}
               store={fileReviewStore}
+              onOpenChangedFiles={onOpenChangedFiles}
             />
           ) : null}
           <MessageFooter

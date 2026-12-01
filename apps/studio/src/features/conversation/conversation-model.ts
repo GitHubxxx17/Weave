@@ -57,6 +57,21 @@ function retrySubmission(
 /** Built-in tools whose successful writes the Server records for file undo. */
 const fileWriteTools: ReadonlySet<string> = new Set(['write_file', 'edit_file']);
 
+/** True when a live execution's rows for the Turn completed a successful file write tool. */
+export function overlayWroteFiles(
+  overlay: { readonly rowsById: ReadonlyMap<string, ConversationRow> },
+  turnId: string,
+): boolean {
+  for (const row of overlay.rowsById.values())
+    if (
+      row.turnId === turnId &&
+      row.role === 'assistant' &&
+      row.tools.some((tool) => tool.status === 'completed' && fileWriteTools.has(tool.name))
+    )
+      return true;
+  return false;
+}
+
 /** Ids of each Turn's last reply row when any row of that Turn completed a file write tool. */
 function fileWriteLastReplyIds(messages: readonly ConversationRow[]): ReadonlySet<string> {
   const lastReply = new Map<string, string>();
