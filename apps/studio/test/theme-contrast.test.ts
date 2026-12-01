@@ -88,6 +88,8 @@ export const pairs: readonly Pair[] = [
   { fg: '--ink', bg: '--user-message-bg', level: 'text' },
   { fg: '--ink-soft', bg: '--surface', level: 'text' },
   { fg: '--ink-soft', bg: '--app-bg', level: 'text' },
+  // 完整文本视图：思考引用块。
+  { fg: '--ink-soft', bg: '--surface-soft', level: 'text' },
   { fg: '--text-body', bg: '--surface', level: 'text' },
   { fg: '--page-text', bg: '--surface', level: 'text' },
   { fg: '--nav-text', bg: '--nav', level: 'secondary' },
