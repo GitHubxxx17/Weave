@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { remeasureMountedRows } from '../src/features/conversation/conversation-timeline.js';
 
 describe('remeasureMountedRows', () => {
-  it('measures every mounted row again after the size cache was cleared', () => {
+  it('visits every mounted row', () => {
     const container = document.createElement('div');
     container.innerHTML =
       '<article data-index="3"></article><article data-index="4"></article><p></p>';

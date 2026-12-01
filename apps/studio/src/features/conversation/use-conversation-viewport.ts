@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 interface ViewportAnchor {
   readonly rowId: string;
   readonly offset: number;
+  /** Row height when captured; lets a width change keep the reading position inside a tall row. */
+  readonly height: number;
 }
 export const conversationFollowThreshold = 80;
 
@@ -36,14 +38,18 @@ export function useConversationViewport(sessionId: string, contentVersion: unkno
     for (const row of rows) {
       const rect = row.getBoundingClientRect();
       if (rect.bottom > top && rect.top < top + element.clientHeight) {
-        anchor.current = { rowId: row.dataset.messageId!, offset: rect.top - top };
+        anchor.current = {
+          rowId: row.dataset.messageId!,
+          offset: rect.top - top,
+          height: rect.height,
+        };
         setAnchorRowId(row.dataset.messageId);
         return;
       }
     }
   }, []);
 
-  const reconcile = useCallback(() => {
+  const reconcile = useCallback((options?: { readonly rescale?: boolean }) => {
     const element = scrollRef.current;
     if (element === null) return;
     if (navigating.current) return;
@@ -58,9 +64,19 @@ export function useConversationViewport(sessionId: string, contentVersion: unkno
         (entry) => entry.dataset.messageId === saved.rowId,
       );
       if (row !== undefined) {
-        const displacement =
-          row.getBoundingClientRect().top - element.getBoundingClientRect().top - saved.offset;
+        const rect = row.getBoundingClientRect();
+        // After a width change the row re-wraps. When its top is above the
+        // viewport, keep the same fraction of the row above the viewport edge
+        // instead of the same pixel offset, so the text being read stays put.
+        const rescaled =
+          options?.rescale === true &&
+          saved.offset < 0 &&
+          saved.height > 0 &&
+          Math.abs(rect.height - saved.height) > 0.5;
+        const wanted = rescaled ? (saved.offset * rect.height) / saved.height : saved.offset;
+        const displacement = rect.top - element.getBoundingClientRect().top - wanted;
         if (Math.abs(displacement) > 0.25) element.scrollTop += displacement;
+        if (rescaled) anchor.current = { rowId: saved.rowId, offset: wanted, height: rect.height };
       }
     }
     lastTop.current = element.scrollTop;
@@ -150,5 +166,6 @@ export function useConversationViewport(sessionId: string, contentVersion: unkno
       userScrollUntil.current = performance.now() + 300;
     },
     scheduleReconcile,
+    reconcile,
   };
 }
