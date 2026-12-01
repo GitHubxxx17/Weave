@@ -2747,8 +2747,51 @@ summary:hover > .disclosure-icon {
 .composer-tools,
 .composer-controls {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 7px;
+}
+
+/*
+ * 窄对话区：底栏任何控件内的文字都不折行。空间不够时先让模型名、Agent 名
+ * 用省略号收缩；附件按钮、权限模式、发送/停止/插入按钮永不被挤压。
+ */
+.composer-box {
+  container-type: inline-size;
+  container-name: composer-box;
+}
+
+.composer-toolbar {
+  flex-wrap: nowrap;
+}
+
+.composer-tools {
+  flex: 0 1 auto;
+}
+
+.composer-controls {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+.composer-tools .menu-anchor:has(.agent-button),
+.composer-controls .menu-anchor:has(.model-button) {
+  min-width: 0;
+}
+
+.composer-tools .menu-anchor:has(.agent-button) {
+  flex: 0 1 auto;
+}
+
+.composer-controls .menu-anchor:has(.model-button) {
+  flex: 0 1 auto;
+}
+
+.composer-tools .menu-anchor:not(:has(.agent-button)),
+.composer-tool-button,
+.send-button,
+.send-button-insert {
+  flex-shrink: 0;
 }
 
 .composer-tool-button,
@@ -2781,6 +2824,7 @@ summary:hover > .disclosure-icon {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
   padding: 5px 7px;
   color: var(--muted);
   background: transparent;
@@ -2797,6 +2841,12 @@ summary:hover > .disclosure-icon {
 .permission-button svg {
   width: 13px;
   height: 13px;
+  flex-shrink: 0;
+}
+
+.permission-button.agent-button {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .send-button {
@@ -2822,7 +2872,12 @@ summary:hover > .disclosure-icon {
 }
 
 .execution-connection-status {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
   align-self: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   max-width: 12rem;
   color: var(--ink-muted);
   font-size: 0.65rem;
@@ -2832,6 +2887,7 @@ summary:hover > .disclosure-icon {
 .send-button-insert {
   display: inline-flex;
   width: auto;
+  white-space: nowrap;
   align-items: center;
   gap: 4px;
   padding: 0 9px;
@@ -4862,6 +4918,8 @@ body:has(.panel-resizer-active) {
 
 .composer-context {
   display: inline-flex;
+  flex-shrink: 0;
+  white-space: nowrap;
   align-items: center;
   gap: 6px;
   padding: 4px 7px;
@@ -4906,8 +4964,11 @@ body:has(.panel-resizer-active) {
 
 .model-button {
   display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
   padding: 5px 7px;
   color: var(--muted);
   background: transparent;
@@ -4925,6 +4986,13 @@ body:has(.panel-resizer-active) {
 .model-button svg {
   width: 12px;
   height: 12px;
+  flex-shrink: 0;
+}
+
+.model-button-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .provider-menu-copy {
@@ -4946,7 +5014,21 @@ body:has(.panel-resizer-active) {
 }
 
 .model-button-strength {
+  flex-shrink: 0;
   color: var(--subtle, var(--muted));
+}
+
+/* 上下文占用：输入框不足 520px 时收起进度条只留百分比；不足 400px 时整个隐藏（详情仍可在右侧面板查看）。 */
+@container composer-box (max-width: 519.98px) {
+  .composer-context-track {
+    display: none;
+  }
+}
+
+@container composer-box (max-width: 399.98px) {
+  .composer-context {
+    display: none;
+  }
 }
 
 .model-strength {

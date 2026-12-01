@@ -607,6 +607,10 @@ export function Composer({
                   type="button"
                   aria-expanded={openMenu === 'model'}
                   aria-label="模型与强度"
+                  title={`${selectedProvider?.label ?? selectedModel} · ${
+                    reasoningEffortOptions.find((option) => option.value === reasoningEffort)
+                      ?.label ?? '默认'
+                  }`}
                   onClick={() => toggleMenu('model')}
                 >
                   <span className="model-button-label">
