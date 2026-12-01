@@ -63,7 +63,7 @@ it('exposes task status, scoped stop and a distinct stop-all control', () => {
   expect(screen.getByText('待审批 1')).toBeDefined();
   fireEvent.click(screen.getByRole('button', { name: '打开子会话：检查变更' }));
   expect(onOpen).toHaveBeenCalledWith(task);
-  fireEvent.click(screen.getByRole('button', { name: '停止任务：检查变更' }));
+  fireEvent.click(screen.getByRole('button', { name: '停止子任务：检查变更' }));
   fireEvent.click(screen.getByRole('button', { name: '停止全部子任务' }));
   expect(onStop.mock.calls).toEqual([[task.taskId], []]);
 });
@@ -81,7 +81,56 @@ it('shows each task permission mode and warns on full access', () => {
     />,
   );
   expect(screen.getByText('权限：完全访问')).toBeDefined();
-  expect(screen.getByRole('note').textContent).toContain('写入和命令都不经审批');
+  expect(screen.getByRole('note').textContent).toContain('不经审批');
+});
+
+it('shows the full-access notice once per group and only when relevant', () => {
+  const props = { onOpen: vi.fn(), onStop: vi.fn(), pending: new Set<string>() };
+  const yolo = { ...task, permissionMode: 'yolo' as const, access: 'workspace' as const };
+  const other = {
+    ...yolo,
+    taskId: '00000000-0000-4000-8000-000000000011',
+    title: '另一个',
+  };
+  const separate = {
+    ...task,
+    taskId: '00000000-0000-4000-8000-000000000012',
+    parentTurnId: 'turn-ask',
+    title: '常规任务',
+  };
+  render(<AgentTaskPanel {...props} tasks={[yolo, other, separate]} />);
+  expect(screen.getAllByRole('note')).toHaveLength(1);
+});
+
+it('renders the worktree explanation as a muted hint, not a warning note', () => {
+  const props = { onOpen: vi.fn(), onStop: vi.fn(), pending: new Set<string>() };
+  const { container } = render(
+    <AgentTaskPanel {...props} tasks={[{ ...task, access: 'workspace', isolation: 'worktree' }]} />,
+  );
+  const hint = container.querySelector('.task-item-hint');
+  expect(hint?.textContent).toContain('独立 Git worktree');
+  expect(container.querySelector('.task-item-warning')).toBeNull();
+  expect(screen.queryByRole('note')).toBeNull();
+});
+
+it('labels the stop button with text, and queued tasks with cancel', () => {
+  const props = { onOpen: vi.fn(), onStop: vi.fn(), pending: new Set<string>() };
+  render(
+    <AgentTaskPanel
+      {...props}
+      tasks={[
+        task,
+        {
+          ...task,
+          taskId: '00000000-0000-4000-8000-000000000013',
+          title: '排队的',
+          status: 'queued',
+        },
+      ]}
+    />,
+  );
+  expect(screen.getByRole('button', { name: '停止子任务：检查变更' }).textContent).toBe('停止');
+  expect(screen.getByRole('button', { name: '取消子任务：排队的' }).textContent).toBe('取消');
 });
 
 it('labels step-limited output as partial and opens its result', () => {

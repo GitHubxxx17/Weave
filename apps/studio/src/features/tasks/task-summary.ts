@@ -49,7 +49,6 @@ export function taskBucket(task: AgentTaskView): TaskBucket {
 
 const bucketOrder: readonly { readonly bucket: TaskBucket; readonly label: string }[] = [
   { bucket: 'running', label: '并行中' },
-  { bucket: 'approval', label: '待审批' },
   { bucket: 'completed', label: '已完成' },
   { bucket: 'queued', label: '排队中' },
   { bucket: 'failed', label: '失败' },
@@ -71,12 +70,22 @@ export function countBuckets(tasks: readonly AgentTaskView[]): Record<TaskBucket
   return counts;
 }
 
+/** 并行中包含等待审批的任务：它们仍在运行。 */
+function parallelCount(counts: Record<TaskBucket, number>, bucket: TaskBucket): number {
+  return bucket === 'running' ? counts.running + counts.approval : counts[bucket];
+}
+
+function bucketSuffix(label: string, counts: Record<TaskBucket, number>): string {
+  return label === '并行中' && counts.approval > 0 ? `（其中 ${counts.approval} 个待审批）` : '';
+}
+
 /** 例如“子任务 · 3 个并行中 · 2 个已完成 · 1 个排队中”；数量为 0 的类别不显示。 */
 export function summaryText(tasks: readonly AgentTaskView[]): string {
   const counts = countBuckets(tasks);
   const parts = bucketOrder
-    .filter(({ bucket }) => counts[bucket] > 0)
-    .map(({ bucket, label }) => `${counts[bucket]} 个${label}`);
+    .map(({ bucket, label }) => ({ label, count: parallelCount(counts, bucket) }))
+    .filter(({ count }) => count > 0)
+    .map(({ label, count }) => `${count} 个${label}${bucketSuffix(label, counts)}`);
   return ['子任务', ...parts].join(' · ');
 }
 
@@ -163,10 +172,12 @@ export function headerBadgeText(tasks: readonly AgentTaskView[]): string | undef
   const running = counts.running + counts.approval;
   if (running + counts.queued === 0) return undefined;
   const parts: string[] = [];
-  if (running > 0) parts.push(`${running} 个子任务运行中`);
+  if (running > 0)
+    parts.push(
+      `${running} 个子任务并行中${counts.approval > 0 ? `（其中 ${counts.approval} 个待审批）` : ''}`,
+    );
   if (counts.queued > 0)
     parts.push(running > 0 ? `${counts.queued} 个排队中` : `${counts.queued} 个子任务排队中`);
-  if (counts.approval > 0) parts.push('有待审批');
   return parts.join(' · ');
 }
 

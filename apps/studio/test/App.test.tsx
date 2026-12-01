@@ -1028,7 +1028,9 @@ describe('Agent Tasks in Studio', () => {
     const detail = Promise.withResolvers<void>();
     installTasks({ delayDetail: detail.promise });
     await renderApp();
-    fireEvent.click(await screen.findByRole('button', { name: '1 个子任务运行中 · 有待审批' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: '1 个子任务并行中（其中 1 个待审批）' }),
+    );
     fireEvent.change(screen.getByLabelText('发送消息'), { target: { value: '先保留这条草稿' } });
     const draft = (screen.getByLabelText('发送消息') as HTMLTextAreaElement).value;
     expect(draft).toBe('先保留这条草稿');
@@ -1168,7 +1170,9 @@ describe('Agent Tasks in Studio', () => {
   it('keeps the root Session highlighted and remembered while a task Session is open', async () => {
     installTasks({ childOrigin: true, listChild: true });
     await renderApp();
-    fireEvent.click(await screen.findByRole('button', { name: '1 个子任务运行中 · 有待审批' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: '1 个子任务并行中（其中 1 个待审批）' }),
+    );
     expect(screen.queryByRole('button', { name: '会话：检查变更' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '打开子会话：检查变更' }));
     await screen.findByText('子会话只读。返回父会话继续发送。');
