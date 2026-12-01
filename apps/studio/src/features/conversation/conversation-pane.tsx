@@ -36,6 +36,7 @@ export interface ConversationPaneProps {
   readonly onAction: (action: ConversationAction) => void;
   readonly emptyContent?: ReactNode;
   readonly fileReviewStore: TurnFileReviewStore;
+  readonly onOpenChangedFiles?: (() => void) | undefined;
   readonly expandedMessageId?: string | undefined;
 }
 
@@ -53,6 +54,7 @@ export const ConversationPane = memo(
       onAction,
       emptyContent,
       fileReviewStore,
+      onOpenChangedFiles,
       expandedMessageId,
     },
     ref,
@@ -166,6 +168,7 @@ export const ConversationPane = memo(
             onAction={onAction}
             uiState={uiState}
             fileReviewStore={fileReviewStore}
+            onOpenChangedFiles={onOpenChangedFiles}
             emptyContent={
               isChildSession ? (
                 <p className="task-child-empty">子任务会话暂无消息。</p>

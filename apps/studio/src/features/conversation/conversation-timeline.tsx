@@ -19,6 +19,7 @@ import {
   conversationTurns,
   getConversationRow,
   getConversationTurn,
+  overlayWroteFiles,
   resolveConversationTarget,
 } from './conversation-model.js';
 import { ConversationRow } from './conversation-row.js';
@@ -43,6 +44,7 @@ export interface ConversationTimelineProps {
   readonly onAction: (action: ConversationAction) => void;
   readonly uiState: ConversationUiState;
   readonly fileReviewStore: TurnFileReviewStore;
+  readonly onOpenChangedFiles?: (() => void) | undefined;
   readonly emptyContent?: ReactNode;
 }
 
@@ -74,6 +76,7 @@ export const ConversationTimeline = forwardRef<TimelineHandle, ConversationTimel
       onAction,
       uiState,
       fileReviewStore,
+      onOpenChangedFiles,
       emptyContent,
     },
     ref,
@@ -376,11 +379,13 @@ export const ConversationTimeline = forwardRef<TimelineHandle, ConversationTimel
                   row.turnId === undefined ? undefined : snapshot.lastReplyIdByTurn.get(row.turnId);
                 let hasUser = row.turnId !== undefined && snapshot.userByTurn.has(row.turnId);
                 let hasRetry = row.turnId !== undefined && snapshot.retryByTurn.has(row.turnId);
+                let liveFileWrite = false;
                 for (const overlay of snapshot.liveOverlays.values()) {
                   if (row.turnId === undefined || overlay.owner.turnId !== row.turnId) continue;
                   lastReply = overlay.lastReplyIdByTurn.get(row.turnId) ?? lastReply;
                   hasUser ||= overlay.userByTurn.has(row.turnId);
                   hasRetry ||= overlay.retryByTurn.has(row.turnId);
+                  liveFileWrite ||= overlayWroteFiles(overlay, row.turnId);
                 }
                 return (
                   <article
@@ -413,6 +418,8 @@ export const ConversationTimeline = forwardRef<TimelineHandle, ConversationTimel
                       onAction={onAction}
                       uiState={uiState}
                       fileReviewStore={fileReviewStore}
+                      liveFileWrite={liveFileWrite}
+                      onOpenChangedFiles={onOpenChangedFiles}
                     />
                   </article>
                 );

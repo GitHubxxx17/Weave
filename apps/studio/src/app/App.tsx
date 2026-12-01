@@ -385,6 +385,10 @@ function StudioApp(): ReactElement {
     },
     [setIsActivityPanelOpen],
   );
+  const openChangedFilesPanel = useCallback(() => {
+    setIsActivityPanelOpen(true);
+    requestOpenPanel('files');
+  }, [setIsActivityPanelOpen]);
   const agentTasksValue = useMemo<AgentTasksContextValue>(
     () => ({
       tasks: taskState.tasks,
@@ -1206,6 +1210,7 @@ function StudioApp(): ReactElement {
             isChildSession={isChildSession}
             onAction={onConversationAction}
             fileReviewStore={fileReviewStore}
+            onOpenChangedFiles={openChangedFilesPanel}
             expandedMessageId={expandedMessageIds.at(-1)}
             emptyContent={emptyConversation}
           />
