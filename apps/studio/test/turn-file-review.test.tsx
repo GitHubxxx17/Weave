@@ -131,9 +131,11 @@ it('shows the totals, per-file counts and a bar proportional to additions and re
   expect(rows).toHaveLength(3);
   expect(rows[0]?.textContent).toContain('new.ts');
   expect(rows[0]?.textContent).toContain('+4');
-  expect(rows[0]?.textContent).toContain('-0');
+  expect(rows[0]?.textContent).not.toContain('-0');
+  expect(rows[0]?.textContent).not.toContain('-');
   expect(rows[1]?.textContent).toContain('+2-1');
-  expect(rows[2]?.textContent).toContain('+0-2');
+  expect(rows[2]?.textContent).toContain('-2');
+  expect(rows[2]?.textContent).not.toContain('+0');
   const bars = [...document.querySelectorAll<HTMLElement>('.turn-changes-bar')];
   expect(bars.map((bar) => bar.dataset.added)).toEqual(['5', '3', '0']);
   expect(bars[1]?.querySelectorAll('.is-added')).toHaveLength(3);
@@ -177,4 +179,37 @@ it('lists unavailable files with their reason and no counts', async () => {
   await screen.findByText('legacy');
   expect(screen.getByText(/无法安全撤销：旧快照缺少成功写入证明/)).toBeTruthy();
   expect(document.querySelectorAll('.turn-changes-bar')).toHaveLength(1);
+});
+
+it('omits a zero addition count in the title for a delete-only turn', async () => {
+  const onlyTrim = { turnId: 't', files: [grown.files[2]!] };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(onlyTrim))));
+  render(<TurnFileReview projectId="p" sessionId="s" turnId="t" disabled={false} />);
+  await screen.findByText('1 个文件已更改 · 2 处删除');
+  expect(document.querySelector('.turn-changes-count.is-added')).toBeNull();
+});
+
+it('opens the changed-files panel from the header button', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(grown))));
+  const open = vi.fn();
+  render(
+    <TurnFileReview
+      projectId="p"
+      sessionId="s"
+      turnId="t"
+      disabled={false}
+      onOpenChangedFiles={open}
+    />,
+  );
+  const button = await screen.findByRole('button', { name: '在改动文件面板中查看' });
+  expect(button.getAttribute('title')).toBe('在改动文件面板中查看');
+  fireEvent.click(button);
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
+it('has no panel button without a handler', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(grown))));
+  render(<TurnFileReview projectId="p" sessionId="s" turnId="t" disabled={false} />);
+  await screen.findByText('3 个文件已更改 · 6 处新增 · 3 处删除');
+  expect(screen.queryByRole('button', { name: '在改动文件面板中查看' })).toBeNull();
 });

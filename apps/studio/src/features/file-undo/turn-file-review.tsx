@@ -9,7 +9,7 @@ import {
   useSyncExternalStore,
   type ReactElement,
 } from 'react';
-import { ChevronRight, FileDiff, FileText, Undo2 } from 'lucide-react';
+import { ChevronRight, FileDiff, FileText, PanelRight, Undo2 } from 'lucide-react';
 import { splitPath } from '../panel/panel-data.js';
 import type { UndoFileResult, UndoRequest } from './file-undo-api.js';
 import { createTurnFileReviewStore, type TurnFileReviewStore } from './turn-file-review-store.js';
@@ -47,6 +47,8 @@ export interface TurnFileReviewProps {
   readonly turnId: string;
   readonly disabled: boolean;
   readonly store?: TurnFileReviewStore;
+  /** Opens the right-hand "改动文件" panel; the button is hidden when absent. */
+  readonly onOpenChangedFiles?: (() => void) | undefined;
 }
 
 function ChangeBar({ stats }: { readonly stats: LineStats }): ReactElement {
@@ -79,6 +81,7 @@ export function TurnFileReview({
   turnId,
   disabled,
   store: providedStore,
+  onOpenChangedFiles,
 }: TurnFileReviewProps): ReactElement | null {
   const [localStore] = useState(createTurnFileReviewStore);
   const store = providedStore ?? localStore;
@@ -136,9 +139,25 @@ export function TurnFileReview({
         <FileDiff className="turn-changes-icon" aria-hidden="true" />
         <h4 className="turn-changes-title">
           {files.length} 个文件已更改
-          {stats.added > 0 ? ` · ${stats.added} 处新增` : ''}
-          {stats.removed > 0 ? ` · ${stats.removed} 处删除` : ''}
+          {[
+            stats.added > 0 ? `${stats.added} 处新增` : '',
+            stats.removed > 0 ? `${stats.removed} 处删除` : '',
+          ]
+            .filter((part) => part !== '')
+            .map((part) => ` · ${part}`)
+            .join('')}
         </h4>
+        {onOpenChangedFiles === undefined ? null : (
+          <button
+            type="button"
+            className="turn-changes-icon-button"
+            aria-label="在改动文件面板中查看"
+            title="在改动文件面板中查看"
+            onClick={onOpenChangedFiles}
+          >
+            <PanelRight aria-hidden="true" />
+          </button>
+        )}
         {showRestore ? (
           <button
             type="button"
@@ -205,8 +224,12 @@ export function TurnFileReview({
                 {lines === undefined ? null : (
                   <>
                     <ChangeBar stats={lines} />
-                    <span className="turn-changes-count is-added">+{lines.added}</span>
-                    <span className="turn-changes-count is-removed">-{lines.removed}</span>
+                    {lines.added > 0 ? (
+                      <span className="turn-changes-count is-added">+{lines.added}</span>
+                    ) : null}
+                    {lines.removed > 0 ? (
+                      <span className="turn-changes-count is-removed">-{lines.removed}</span>
+                    ) : null}
                   </>
                 )}
               </button>

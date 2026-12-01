@@ -106,6 +106,18 @@ describe('PanelContainer multi-tab', () => {
     expect(screen.getAllByRole('tab', { name: '子任务' })).toHaveLength(1);
   });
 
+  it('focuses the 改动文件 tab on an open request even when another tab is active', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('tab', { name: '工具' }));
+    expect(screen.getByRole('tab', { name: '改动文件' }).getAttribute('aria-selected')).toBe(
+      'false',
+    );
+    act(() => requestOpenPanel('files'));
+    expect(screen.getByRole('tab', { name: '改动文件' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+  });
+
   it('opens two independent preview tabs and numbers the duplicates', () => {
     renderPanel();
 
