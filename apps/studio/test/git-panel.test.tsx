@@ -7,6 +7,21 @@ vi.mock('../src/features/files-tree/file-diff-view.js', () => ({
   FileDiffView: ({ projectId, path }: { projectId: string; path: string }) => (
     <div data-testid="file-diff-view">{`改动预览 ${projectId}:${path}`}</div>
   ),
+  CapturedFileDiffView: ({
+    path,
+    oldContent,
+    newContent,
+    existedBefore,
+  }: {
+    path: string;
+    oldContent: string;
+    newContent: string;
+    existedBefore: boolean;
+  }) => (
+    <div data-testid="captured-diff-view">
+      {`提交改动 ${path}|${oldContent}|${newContent}|${String(existedBefore)}`}
+    </div>
+  ),
 }));
 
 import {
@@ -15,15 +30,22 @@ import {
   createGitBranchRequest,
   fetchGitStatus,
 } from '../src/features/git/git-api.js';
-import { GitPanel, describeGitEntry } from '../src/features/git/git-panel.js';
+import { GitPanel, describeGitEntry, splitFolderPath } from '../src/features/git/git-panel.js';
 import { panelDescriptor, isPanelKind } from '../src/features/panel/panel-registry.js';
 
 type Handler = (url: string, init: RequestInit | undefined) => Response | Promise<Response>;
 
-function installFetch(handler: Handler): ReturnType<typeof vi.fn> {
-  const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-    handler(String(input), init),
-  );
+const emptyLog = { isRepository: true, commits: [], hasMore: false };
+
+/** Routes every request to `handler`, except history reads that default to an empty log. */
+function installFetch(handler: Handler, log?: Handler): ReturnType<typeof vi.fn> {
+  const mock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/git/log') || url.includes('/git/commits/')) {
+      return log === undefined ? Response.json(emptyLog) : log(url, init);
+    }
+    return handler(url, init);
+  });
   vi.stubGlobal('fetch', mock);
   return mock;
 }
@@ -59,6 +81,36 @@ afterEach(() => {
 });
 
 describe('GitPanel', () => {
+  it('shows the project folder with its last segment in bold, and a clean state without the commit form', async () => {
+    installFetch(() => Response.json(cleanStatus));
+    render(<GitPanel {...props} />);
+
+    expect(await screen.findByText('干净')).toBeTruthy();
+    expect(screen.getByText('repo', { selector: 'strong' })).toBeTruthy();
+    expect(screen.getByText('/work/')).toBeTruthy();
+    expect(screen.getByText('项目')).toBeTruthy();
+    expect(screen.queryByLabelText('提交信息')).toBeNull();
+    expect(screen.queryByRole('region', { name: '改动文件' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^提交 \d+ 个文件$/ })).toBeNull();
+    expect(screen.queryByLabelText('新分支名')).toBeNull();
+  });
+
+  it('shows the change count, changed files and the commit form while the work tree is dirty', async () => {
+    installFetch(() => Response.json(repositoryStatus));
+    render(<GitPanel {...props} />);
+
+    expect(await screen.findByText('4 个改动')).toBeTruthy();
+    expect(screen.getByRole('region', { name: '改动文件' })).toBeTruthy();
+    expect(screen.getByLabelText('提交信息')).toBeTruthy();
+  });
+
+  it('splits folder paths', () => {
+    expect(splitFolderPath('/work/repo')).toEqual({ parent: '/work/', name: 'repo' });
+    expect(splitFolderPath('/work/repo/')).toEqual({ parent: '/work/', name: 'repo' });
+    expect(splitFolderPath('C:\\work\\repo')).toEqual({ parent: 'C:\\work\\', name: 'repo' });
+    expect(splitFolderPath('repo')).toEqual({ parent: '', name: 'repo' });
+  });
+
   it('is an addable panel kind, not pinned by default', () => {
     expect(isPanelKind('git')).toBe(true);
     expect(panelDescriptor('git')).toMatchObject({ label: 'Git', defaultPinned: false });
@@ -132,8 +184,8 @@ describe('GitPanel', () => {
       message: '修复登录',
       paths: ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/old.ts'],
     });
-    await screen.findByText('工作区干净，没有可提交的改动。');
-    expect((screen.getByLabelText('提交信息') as HTMLTextAreaElement).value).toBe('');
+    expect(await screen.findByText('干净')).toBeTruthy();
+    expect(screen.queryByLabelText('提交信息')).toBeNull();
   });
 
   it('shows the Server error and keeps the message when a commit fails', async () => {
@@ -186,6 +238,8 @@ describe('GitPanel', () => {
     render(<GitPanel {...props} />);
     await screen.findByText('main');
 
+    fireEvent.click(screen.getByRole('button', { name: '更多 Git 操作' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '新建分支…' }));
     expect(screen.getByRole('button', { name: '新建并切换' }).hasAttribute('disabled')).toBe(true);
     fireEvent.change(screen.getByLabelText('新分支名'), { target: { value: ' feat/login ' } });
     fireEvent.click(screen.getByRole('button', { name: '新建并切换' }));
@@ -210,6 +264,8 @@ describe('GitPanel', () => {
     render(<GitPanel {...props} />);
     await screen.findByText('main');
 
+    fireEvent.click(screen.getByRole('button', { name: '更多 Git 操作' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '新建分支…' }));
     fireEvent.change(screen.getByLabelText('新分支名'), { target: { value: '-x' } });
     fireEvent.click(screen.getByRole('button', { name: '新建并切换' }));
 
@@ -257,17 +313,21 @@ describe('GitPanel', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe('git status 超时');
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
-    expect(await screen.findByText('工作区干净，没有可提交的改动。')).toBeTruthy();
+    expect(await screen.findByText('干净')).toBeTruthy();
   });
 
   it('refreshes when an Agent run ends', async () => {
     const fetchMock = installFetch(() => Response.json(cleanStatus));
+    const count = (part: string): number =>
+      fetchMock.mock.calls.filter(([url]) => String(url).includes(part)).length;
     const { rerender } = render(<GitPanel {...props} isRunning />);
     await screen.findByText('main');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(count('/git/log')).toBe(1));
+    expect(count('/git/status')).toBe(1);
 
     rerender(<GitPanel {...props} isRunning={false} />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(count('/git/status')).toBe(2));
+    await waitFor(() => expect(count('/git/log')).toBe(2));
   });
 });
 

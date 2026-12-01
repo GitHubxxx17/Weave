@@ -1,0 +1,60 @@
+{
+  "log": {
+    "isRepository": true,
+    "commits": [
+      {
+        "sha": "0e4c2dfad8b2131533751b582182ba3e0a88d682",
+        "shortSha": "0e4c2df",
+        "subject": "first",
+        "authorName": "Contract",
+        "authorEmail": "contract@example.com",
+        "authoredAt": "2026-11-24T00:00:00.000Z",
+        "refs": [
+          {
+            "name": "HEAD",
+            "kind": "head"
+          },
+          {
+            "name": "main",
+            "kind": "branch"
+          },
+          {
+            "name": "v1",
+            "kind": "tag"
+          }
+        ]
+      }
+    ],
+    "hasMore": false
+  },
+  "notRepository": {
+    "isRepository": false
+  },
+  "files": {
+    "isRepository": true,
+    "files": [
+      {
+        "status": "A",
+        "path": "a.txt"
+      },
+      {
+        "status": "A",
+        "path": "b.txt"
+      }
+    ],
+    "truncated": false
+  },
+  "file": {
+    "isRepository": true,
+    "path": "a.txt",
+    "oldContent": null,
+    "newContent": "one\n",
+    "truncated": false
+  },
+  "failure": {
+    "error": {
+      "code": "git-commit-not-found",
+      "message": "找不到提交：deadbeef"
+    }
+  }
+}

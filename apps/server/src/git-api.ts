@@ -11,6 +11,10 @@ import {
   createGitBranch,
   defaultCommandShell,
   isGitRepository,
+  maxGitCommitLimit,
+  readGitCommitFileContents,
+  readGitCommitFiles,
+  readGitCommitPage,
   readGitStatus,
   type GitRunOptions,
 } from '@weave/runtime';
@@ -34,6 +38,16 @@ const commitBodySchema = z.strictObject({
 
 const branchBodySchema = z.strictObject({ name: z.string().min(1).max(200) });
 
+const logQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(maxGitCommitLimit).default(50),
+  skip: z.coerce.number().int().min(0).max(1_000_000).default(0),
+});
+
+const commitFileQuerySchema = z.strictObject({
+  path: z.string().min(1).max(1000),
+  oldPath: z.string().min(1).max(1000).optional(),
+});
+
 function nodeRemoteAddress(context: Context): string | undefined {
   try {
     return getConnInfo(context).remote.address;
@@ -52,6 +66,7 @@ function gitErrorStatus(code: string): ErrorStatus {
       return 403;
     case 'workspace-project-not-found':
     case 'git-branch-not-found':
+    case 'git-commit-not-found':
       return 404;
     case 'project-folder-unset':
     case 'git-not-repository':
@@ -163,6 +178,72 @@ export function registerGitRoutes(app: Hono, options: GitAppOptions): void {
         return context.json({ isRepository: false });
       }
       return context.json({ isRepository: true, ...(await readGitStatus(git)) });
+    } catch (error) {
+      return mapGitError(context, error);
+    }
+  });
+
+  app.get('/projects/:projectId/git/log', async (context) => {
+    context.header('Cache-Control', 'no-store');
+    const query = logQuerySchema.safeParse(context.req.query());
+    if (!query.success) {
+      return jsonError(context, 'invalid-request', 'limit must be 1..200 and skip >= 0');
+    }
+    const folder = await resolveFolder(context, options);
+    if (folder instanceof Response) {
+      return folder;
+    }
+    try {
+      const git = runOptions(context, folder);
+      if (!(await isGitRepository(git))) {
+        return context.json({ isRepository: false });
+      }
+      return context.json({ isRepository: true, ...(await readGitCommitPage(git, query.data)) });
+    } catch (error) {
+      return mapGitError(context, error);
+    }
+  });
+
+  app.get('/projects/:projectId/git/commits/:sha', async (context) => {
+    context.header('Cache-Control', 'no-store');
+    const folder = await resolveFolder(context, options);
+    if (folder instanceof Response) {
+      return folder;
+    }
+    try {
+      const git = runOptions(context, folder);
+      if (!(await isGitRepository(git))) {
+        return context.json({ isRepository: false });
+      }
+      const result = await readGitCommitFiles(git, context.req.param('sha') ?? '');
+      return context.json({ isRepository: true, ...result });
+    } catch (error) {
+      return mapGitError(context, error);
+    }
+  });
+
+  app.get('/projects/:projectId/git/commits/:sha/file', async (context) => {
+    context.header('Cache-Control', 'no-store');
+    const query = commitFileQuerySchema.safeParse(context.req.query());
+    if (!query.success) {
+      return jsonError(context, 'invalid-request', 'A path is required');
+    }
+    const folder = await resolveFolder(context, options);
+    if (folder instanceof Response) {
+      return folder;
+    }
+    try {
+      const git = runOptions(context, folder);
+      if (!(await isGitRepository(git))) {
+        return context.json({ isRepository: false });
+      }
+      const result = await readGitCommitFileContents(
+        git,
+        context.req.param('sha') ?? '',
+        query.data.path,
+        query.data.oldPath,
+      );
+      return context.json({ isRepository: true, path: query.data.path, ...result });
     } catch (error) {
       return mapGitError(context, error);
     }

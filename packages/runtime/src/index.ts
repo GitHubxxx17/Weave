@@ -279,6 +279,24 @@ export type {
   GitStatusEntry,
 } from './git-operations.js';
 export {
+  maxGitCommitFileBytes,
+  maxGitCommitFiles,
+  maxGitCommitLimit,
+  readGitCommitFileContents,
+  readGitCommitFiles,
+  readGitCommitPage,
+  readGitCommits,
+} from './git-history.js';
+export type {
+  GitCommit,
+  GitCommitFile,
+  GitCommitFileContents,
+  GitCommitFileStatus,
+  GitCommitFiles,
+  GitCommitRef,
+  GitCommitsInput,
+} from './git-history.js';
+export {
   cachedLoginShellEnvironment,
   defaultCommandShell,
   filterCommandEnvironment,

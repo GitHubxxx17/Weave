@@ -24,6 +24,7 @@ export interface HttpContractFixtures {
   readonly search: Record<string, unknown>;
   readonly commands: Record<string, unknown>;
   readonly git: Record<string, unknown>;
+  readonly 'git-log': Record<string, unknown>;
   readonly fork: Record<string, unknown>;
   readonly hooks: Record<string, unknown>;
   readonly agents: Record<string, unknown>;
@@ -498,11 +499,23 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
     await writeFile(join(repository, 'b.txt'), 'two\n');
     runGit('add', '.');
     runGit('commit', '-q', '-m', 'first');
+    runGit('tag', 'v1');
     await writeFile(join(repository, 'a.txt'), 'changed\n');
     await writeFile(join(repository, 'new.txt'), 'new\n');
     const gitProject = (await (
       await post('/projects', { name: 'Git', folderName: 'repository', folderPath: repository })
     ).json()) as { id: string };
+    // History routes run before the Server's own commit: the fixed dates keep the ids stable.
+    const firstSha = runGit('rev-parse', 'HEAD').trim();
+    const gitLog = {
+      log: await getJson(`/projects/${gitProject.id}/git/log?limit=50`),
+      notRepository: await getJson(`/projects/${project.id}/git/log`),
+      files: await getJson(`/projects/${gitProject.id}/git/commits/${firstSha}`),
+      file: await getJson(`/projects/${gitProject.id}/git/commits/${firstSha}/file?path=a.txt`),
+      failure: (await (
+        await fetch(`${base}/projects/${gitProject.id}/git/commits/deadbeef`)
+      ).json()) as unknown,
+    };
     const gitStatus = await getJson(`/projects/${gitProject.id}/git/status`);
     const notRepository = await getJson(`/projects/${project.id}/git/status`);
     const commitResponse = await post(`/projects/${gitProject.id}/git/commit`, {
@@ -637,7 +650,10 @@ export async function captureHttpContract(): Promise<HttpContractFixtures> {
       queued: await getJson(`/sessions/${queueParent.id}/tasks/${queuedTask.taskId}`),
     };
 
-    return neutralizeContract({ ...captured, git, hooks, agents, taskQueue }, directory);
+    return neutralizeContract(
+      { ...captured, git, 'git-log': gitLog, hooks, agents, taskQueue },
+      directory,
+    );
   } finally {
     for (const release of gates) release();
     await server.stop();

@@ -49,6 +49,60 @@ const errorSchema = z.object({
   error: z.object({ code: z.string(), message: z.string() }),
 });
 
+const commitSchema = z.object({
+  sha: z.string(),
+  shortSha: z.string(),
+  subject: z.string(),
+  authorName: z.string(),
+  authorEmail: z.string(),
+  /** ISO 8601 author date. */
+  authoredAt: z.string(),
+  /** `HEAD`, local branches, remote branches (`origin/main`) and tags. */
+  refs: z.array(z.object({ name: z.string(), kind: z.enum(['head', 'branch', 'remote', 'tag']) })),
+});
+
+const commitFileSchema = z.object({
+  status: z.enum(['A', 'M', 'D', 'R', 'C', 'T']),
+  path: z.string(),
+  originalPath: z.string().optional(),
+});
+
+const logSchema = z.discriminatedUnion('isRepository', [
+  z.object({ isRepository: z.literal(false) }),
+  z.object({
+    isRepository: z.literal(true),
+    commits: z.array(commitSchema),
+    hasMore: z.boolean(),
+  }),
+]);
+
+const commitFilesSchema = z.discriminatedUnion('isRepository', [
+  z.object({ isRepository: z.literal(false) }),
+  z.object({
+    isRepository: z.literal(true),
+    files: z.array(commitFileSchema),
+    truncated: z.boolean(),
+  }),
+]);
+
+const commitFileContentsSchema = z.discriminatedUnion('isRepository', [
+  z.object({ isRepository: z.literal(false) }),
+  z.object({
+    isRepository: z.literal(true),
+    path: z.string(),
+    oldContent: z.string().nullable(),
+    newContent: z.string().nullable(),
+    truncated: z.boolean(),
+  }),
+]);
+
+export type GitCommit = z.infer<typeof commitSchema>;
+export type GitCommitFile = z.infer<typeof commitFileSchema>;
+/** Response of `GET /projects/:id/git/log`. */
+export type GitLogResponse = z.infer<typeof logSchema>;
+export type GitCommitFilesResponse = z.infer<typeof commitFilesSchema>;
+export type GitCommitFileContentsResponse = z.infer<typeof commitFileContentsSchema>;
+
 export type GitStatusEntry = z.infer<typeof entrySchema>;
 /** Response of `GET /projects/:id/git/status`. */
 export type GitStatusResponse = z.infer<typeof statusSchema>;
@@ -117,4 +171,56 @@ export function createGitBranchRequest(projectId: string, name: string): Promise
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name }),
   }).then((result) => result.branch);
+}
+
+/** Reads one page of commits reachable from HEAD, newest first. */
+export function fetchGitLog(
+  projectId: string,
+  input: { readonly limit?: number; readonly skip?: number } = {},
+  options?: { readonly signal?: AbortSignal },
+): Promise<GitLogResponse> {
+  const query = new URLSearchParams();
+  if (input.limit !== undefined) query.set('limit', String(input.limit));
+  if (input.skip !== undefined) query.set('skip', String(input.skip));
+  const suffix = query.size === 0 ? '' : `?${query.toString()}`;
+  return request(projectPath(projectId, `log${suffix}`), logSchema, {
+    method: 'GET',
+    ...(options?.signal === undefined ? {} : { signal: options.signal }),
+  });
+}
+
+/** Lists the files one commit changed. */
+export function fetchGitCommitFiles(
+  projectId: string,
+  sha: string,
+  options?: { readonly signal?: AbortSignal },
+): Promise<GitCommitFilesResponse> {
+  return request(projectPath(projectId, `commits/${encodeURIComponent(sha)}`), commitFilesSchema, {
+    method: 'GET',
+    ...(options?.signal === undefined ? {} : { signal: options.signal }),
+  });
+}
+
+/** Reads one file before and after a commit. */
+export function fetchGitCommitFileContents(
+  projectId: string,
+  sha: string,
+  path: string,
+  options?: { readonly signal?: AbortSignal; readonly originalPath?: string },
+): Promise<GitCommitFileContentsResponse> {
+  const old =
+    options?.originalPath === undefined
+      ? ''
+      : `&oldPath=${encodeURIComponent(options.originalPath)}`;
+  return request(
+    projectPath(
+      projectId,
+      `commits/${encodeURIComponent(sha)}/file?path=${encodeURIComponent(path)}${old}`,
+    ),
+    commitFileContentsSchema,
+    {
+      method: 'GET',
+      ...(options?.signal === undefined ? {} : { signal: options.signal }),
+    },
+  );
 }

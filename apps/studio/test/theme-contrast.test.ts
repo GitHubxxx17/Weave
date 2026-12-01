@@ -165,6 +165,14 @@ export const pairs: readonly Pair[] = [
   { fg: '--retrieval-alert-text', bg: '--surface', level: 'text' },
   { fg: '--retrieval-egress-text', bg: '--retrieval-egress-bg', level: 'text' },
   { fg: '--page-text', bg: '--retrieval-code-bg', level: 'text' },
+  // Git panel history sits on the side panel background; its badges reuse the pairs above.
+  { fg: '--ink', bg: '--panel-bg', level: 'text' },
+  { fg: '--ink-soft', bg: '--panel-bg', level: 'text' },
+  { fg: '--muted', bg: '--panel-bg', level: 'secondary' },
+  { fg: '--text-on-accent', bg: '--accent', level: 'text' },
+  { fg: '--warning', bg: '--panel-bg', level: 'secondary' },
+  { fg: '--muted', bg: '--surface-hover', level: 'secondary' },
+  { fg: '--ink', bg: '--surface-hover', level: 'text' },
 ];
 
 function evaluate(variables: Map<string, string>): Array<{ pair: Pair; ratio: number }> {

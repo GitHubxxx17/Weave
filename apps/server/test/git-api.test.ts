@@ -242,3 +242,156 @@ describe('Git panel HTTP routes', { timeout: 30_000 }, () => {
     expect(git(folder, home, 'branch', '--show-current')).toBe('main\n');
   });
 });
+
+describe('Git panel history routes', { timeout: 30_000 }, () => {
+  const headers = { Host: loopbackHost };
+
+  async function addCommits(folder: string, home: string, count: number): Promise<void> {
+    for (let n = 1; n <= count; n += 1) {
+      await writeFile(join(folder, 'a.txt'), `rev ${n}\n`);
+      git(folder, home, 'commit', '-q', '-am', `update ${n}`);
+    }
+  }
+
+  it('pages the log newest first with hasMore', async () => {
+    const { app, projectId, folder, home } = await setup();
+    await addCommits(folder, home, 4);
+
+    const first = await app.request(`/projects/${projectId}/git/log?limit=2`, { headers });
+    expect(first.status).toBe(200);
+    expect(first.headers.get('Cache-Control')).toBe('no-store');
+    const page = (await first.json()) as {
+      isRepository: boolean;
+      hasMore: boolean;
+      commits: { subject: string; refs: { name: string; kind: string }[] }[];
+    };
+    expect(page.isRepository).toBe(true);
+    expect(page.hasMore).toBe(true);
+    expect(page.commits.map((commit) => commit.subject)).toEqual(['update 4', 'update 3']);
+    expect(page.commits[0]?.refs).toEqual([
+      { name: 'HEAD', kind: 'head' },
+      { name: 'main', kind: 'branch' },
+    ]);
+
+    const last = await app.request(`/projects/${projectId}/git/log?limit=10&skip=2`, { headers });
+    const rest = (await last.json()) as { hasMore: boolean; commits: { subject: string }[] };
+    expect(rest.commits.map((commit) => commit.subject)).toEqual(['update 2', 'update 1', 'first']);
+    expect(rest.hasMore).toBe(false);
+  });
+
+  it('defaults to 50 commits and validates the query', async () => {
+    const { app, projectId } = await setup();
+    const ok = await app.request(`/projects/${projectId}/git/log`, { headers });
+    expect(((await ok.json()) as { commits: unknown[] }).commits).toHaveLength(1);
+    for (const query of ['limit=0', 'limit=201', 'limit=x', 'skip=-1', 'extra=1']) {
+      const response = await app.request(`/projects/${projectId}/git/log?${query}`, { headers });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: 'invalid-request' } });
+    }
+  });
+
+  it('returns an empty list for a repository without commits', async () => {
+    const { app, projectId, folder, home } = await setup({ repository: false });
+    git(folder, home, 'init', '-q');
+    const response = await app.request(`/projects/${projectId}/git/log`, { headers });
+    expect(await response.json()).toEqual({ isRepository: true, commits: [], hasMore: false });
+  });
+
+  it('reports a folder that is not a repository on every history route', async () => {
+    const { app, projectId } = await setup({ repository: false });
+    for (const path of ['log', 'commits/abc1234', 'commits/abc1234/file?path=a.txt']) {
+      const response = await app.request(`/projects/${projectId}/git/${path}`, { headers });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ isRepository: false });
+    }
+  });
+
+  it('lists the files of a commit and returns both sides of one file', async () => {
+    const { app, projectId, folder, home } = await setup();
+    await addCommits(folder, home, 1);
+    const sha = git(folder, home, 'rev-parse', 'HEAD').trim();
+
+    const files = await app.request(`/projects/${projectId}/git/commits/${sha}`, { headers });
+    expect(files.status).toBe(200);
+    expect(await files.json()).toEqual({
+      isRepository: true,
+      files: [{ status: 'M', path: 'a.txt' }],
+      truncated: false,
+    });
+
+    const file = await app.request(
+      `/projects/${projectId}/git/commits/${sha.slice(0, 8)}/file?path=a.txt`,
+      { headers },
+    );
+    expect(await file.json()).toEqual({
+      isRepository: true,
+      path: 'a.txt',
+      oldContent: 'one\n',
+      newContent: 'rev 1\n',
+      truncated: false,
+    });
+  });
+
+  it('reads the parent side of a renamed file through oldPath', async () => {
+    const { app, projectId, folder, home } = await setup();
+    git(folder, home, 'mv', 'a.txt', 'renamed.txt');
+    git(folder, home, 'commit', '-q', '-m', 'rename a');
+    const sha = git(folder, home, 'rev-parse', 'HEAD').trim();
+    const response = await app.request(
+      `/projects/${projectId}/git/commits/${sha}/file?path=renamed.txt&oldPath=a.txt`,
+      { headers },
+    );
+    expect(await response.json()).toMatchObject({
+      oldContent: 'one\n',
+      newContent: 'one\n',
+    });
+  });
+
+  it('rejects bad commit ids, unknown commits and bad paths', async () => {
+    const { app, projectId } = await setup();
+    const bad = await app.request(`/projects/${projectId}/git/commits/--output=x`, { headers });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toMatchObject({ error: { code: 'git-invalid-argument' } });
+    const unknown = await app.request(`/projects/${projectId}/git/commits/deadbeef`, { headers });
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toMatchObject({ error: { code: 'git-commit-not-found' } });
+    const head = (await (
+      await app.request(`/projects/${projectId}/git/log`, { headers })
+    ).json()) as {
+      commits: { sha: string }[];
+    };
+    const sha = head.commits[0]?.sha ?? '';
+    const missing = await app.request(`/projects/${projectId}/git/commits/${sha}/file`, {
+      headers,
+    });
+    expect(missing.status).toBe(400);
+    expect(await missing.json()).toMatchObject({ error: { code: 'invalid-request' } });
+    const outside = await app.request(
+      `/projects/${projectId}/git/commits/${sha}/file?path=${encodeURIComponent('../secret')}`,
+      { headers },
+    );
+    expect(outside.status).toBe(400);
+    expect(await outside.json()).toMatchObject({ error: { code: 'git-invalid-argument' } });
+  });
+
+  it('rejects forged Host and Origin headers', async () => {
+    const { app, projectId } = await setup();
+    for (const path of ['log', 'commits/abc1234', 'commits/abc1234/file?path=a.txt']) {
+      for (const forged of [
+        { Host: 'evil.example:4317' },
+        { Host: loopbackHost, Origin: 'http://evil.example' },
+      ]) {
+        const response = await app.request(`/projects/${projectId}/git/${path}`, {
+          headers: forged,
+        });
+        expect(response.status).toBe(403);
+      }
+    }
+  });
+
+  it('works for a peer that is not on loopback because the routes only read', async () => {
+    const { app, projectId } = await setup({ remote: '192.168.1.5' });
+    const response = await app.request(`/projects/${projectId}/git/log`, { headers });
+    expect(response.status).toBe(200);
+  });
+});
