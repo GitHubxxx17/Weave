@@ -5,6 +5,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -48,12 +49,7 @@ export interface ConversationTimelineProps {
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const noPins: readonly string[] = [];
 
-/**
- * `virtualizer.measure()` only clears the size cache. Mounted rows whose own
- * size did not change never fire their ResizeObserver, so they would stay at
- * the estimated height and the rows after them would overlap. Measure the
- * mounted rows again right after clearing.
- */
+/** Calls `measure` for every mounted row, without waiting for each row's own ResizeObserver. */
 export function remeasureMountedRows(
   container: HTMLElement,
   measureElement: (row: HTMLElement) => void,
@@ -83,6 +79,7 @@ export const ConversationTimeline = forwardRef<TimelineHandle, ConversationTimel
     ref,
   ): ReactElement {
     const viewport = useConversationViewport(snapshot.sessionId, snapshot.revision);
+    const [, renderNow] = useReducer((tick: number) => tick + 1, 0);
     const current = useRef(snapshot);
     current.current = snapshot;
     const navigationTicket = useRef(0);
@@ -167,16 +164,29 @@ export const ConversationTimeline = forwardRef<TimelineHandle, ConversationTimel
       const observer = new ResizeObserver(() => {
         if (width === element.clientWidth) return;
         width = element.clientWidth;
-        virtualizer.measure();
-        // The cleared cache is only rebuilt on the next render, so measure after it.
-        requestAnimationFrame(() => {
-          if (active.current) remeasureMountedRows(element, virtualizer.measureElement);
-        });
-        viewport.scheduleReconcile();
+        if (!active.current) return;
+        // Keep the size cache: unmounted rows keep their last measured height
+        // (closer to the truth than the estimate) and are measured on mount.
+        // Mounted rows are measured and rendered synchronously, before paint, and
+        // the reading position is restored in the same frame.
+        // A second pass picks up rows that mounted because the first one moved the viewport.
+        for (let pass = 0; pass < 2; pass++) {
+          flushSync(() => {
+            // `measureElement` without an observer entry returns the cached size, so
+            // report the live height to the virtualizer directly.
+            remeasureMountedRows(element, (row) =>
+              virtualizer.resizeItem(Number(row.dataset.index), row.offsetHeight),
+            );
+            // The virtualizer may already have taken the new sizes from the rows' own
+            // observers, leaving only a queued render. Render now so row offsets are current.
+            renderNow();
+          });
+          viewport.reconcile({ rescale: true });
+        }
       });
       observer.observe(element);
       return () => observer.disconnect();
-    }, [virtualizer, viewport.scrollRef, viewport.captureAnchor, viewport.scheduleReconcile]);
+    }, [virtualizer, viewport.scrollRef, viewport.reconcile, renderNow]);
     useEffect(() => {
       active.current = true;
       return () => {
