@@ -5048,28 +5048,28 @@ describe('Studio Agent Chat', () => {
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     fireEvent.click(screen.getByRole('button', { name: '添加 AI 服务' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '供应商' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'DeepSeek' }));
+    fireEvent.click(screen.getByRole('combobox', { name: '供应商' }));
+    fireEvent.click(screen.getByRole('option', { name: 'DeepSeek' }));
 
     expect((screen.getByLabelText('显示名称') as HTMLInputElement).value).toBe('DeepSeek');
     expect((screen.getByLabelText('Provider ID') as HTMLInputElement).value).toBe('deepseek');
     expect((screen.getByLabelText('API 地址') as HTMLInputElement).value).toBe(
       'https://api.deepseek.com',
     );
-    expect(screen.getByRole('button', { name: '默认模型' }).textContent).toContain(
+    expect(screen.getByRole('combobox', { name: '默认模型' }).textContent).toContain(
       'deepseek-flash',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '默认模型' }));
-    expect(screen.getByRole('menu', { name: '默认模型' }).parentElement).toBe(document.body);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'deepseek-v4-pro' }));
-    expect(screen.getByRole('button', { name: '默认模型' }).textContent).toContain(
+    fireEvent.click(screen.getByRole('combobox', { name: '默认模型' }));
+    expect(screen.getByRole('listbox', { name: '默认模型' }).parentElement).toBe(document.body);
+    fireEvent.click(screen.getByRole('option', { name: 'deepseek-v4-pro' }));
+    expect(screen.getByRole('combobox', { name: '默认模型' }).textContent).toContain(
       'deepseek-v4-pro',
     );
     expect(screen.queryByLabelText('自定义模型')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '默认模型' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '自定义模型' }));
+    fireEvent.click(screen.getByRole('combobox', { name: '默认模型' }));
+    fireEvent.click(screen.getByRole('option', { name: '自定义模型' }));
     fireEvent.change(screen.getByLabelText('自定义模型'), {
       target: { value: 'deepseek-experimental' },
     });
@@ -5080,8 +5080,8 @@ describe('Studio Agent Chat', () => {
       'https://api.deepseek.com',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '供应商' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: '自定义供应商' }));
+    fireEvent.click(screen.getByRole('combobox', { name: '供应商' }));
+    fireEvent.click(screen.getByRole('option', { name: '自定义供应商' }));
     expect(screen.getByLabelText('自定义供应商名称')).toBeTruthy();
     expect(screen.getByLabelText('自定义模型')).toBeTruthy();
 

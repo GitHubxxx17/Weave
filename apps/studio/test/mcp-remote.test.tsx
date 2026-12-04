@@ -53,11 +53,36 @@ describe('MCP remote configuration types', () => {
   });
 });
 
+describe('McpConfigDialog transport select', () => {
+  it('opens its list inside the dialog and closes only the list on Escape', () => {
+    const onCancel = vi.fn();
+    render(
+      <McpConfigDialog
+        {...shared}
+        onCancel={onCancel}
+        expectedSequence={1}
+        onSave={async () => {}}
+      />,
+    );
+    const transport = screen.getByRole('combobox', { name: '连接方式' });
+    fireEvent.click(transport);
+    const list = screen.getByRole('listbox', { name: '连接方式' });
+    expect(list.closest('[inert]')).toBeNull();
+    expect(list.closest('[data-plugin-dialog-portal]')).not.toBeNull();
+    fireEvent.keyDown(transport, { key: 'Escape' });
+    expect(screen.queryByRole('listbox', { name: '连接方式' })).toBeNull();
+    expect(onCancel).not.toHaveBeenCalled();
+    fireEvent.keyDown(transport, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('McpConfigDialog remote mode', () => {
   it('collects a remote address and header references', async () => {
     const onSave = vi.fn(async () => {});
     render(<McpConfigDialog {...shared} expectedSequence={3} onSave={onSave} />);
-    fireEvent.change(screen.getByLabelText('连接方式'), { target: { value: 'http' } });
+    fireEvent.click(screen.getByRole('combobox', { name: '连接方式' }));
+    fireEvent.click(screen.getByRole('option', { name: '远程地址（Streamable HTTP）' }));
     expect(screen.queryByLabelText('启动程序')).toBeNull();
     fireEvent.change(screen.getByLabelText('服务 ID'), { target: { value: 'remote' } });
     fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: '远程服务' } });
@@ -89,7 +114,9 @@ describe('McpConfigDialog remote mode', () => {
     const { unmount } = render(
       <McpConfigDialog {...shared} initial={remote} expectedSequence={4} onSave={onSave} />,
     );
-    expect((screen.getByLabelText('连接方式') as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByRole('combobox', { name: '连接方式' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
     expect((screen.getByLabelText('服务地址') as HTMLInputElement).value).toBe(remote.url);
     fireEvent.click(screen.getByRole('button', { name: '添加请求头引用' }));
     fireEvent.change(screen.getByLabelText('请求头名称 2'), { target: { value: 'Authorization' } });

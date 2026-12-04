@@ -126,8 +126,7 @@
 }
 
 .agent-settings-form input:not([type='checkbox'], [type='radio']),
-.agent-settings-form textarea,
-.agent-settings-form select {
+.agent-settings-form textarea {
   width: 100%;
   padding: 7px 9px;
   color: var(--ink);

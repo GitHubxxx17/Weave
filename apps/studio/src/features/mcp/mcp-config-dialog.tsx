@@ -1,11 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 
 import { PluginDialog, pluginDialogError } from '../plugins/plugin-dialog.js';
+import { FormSelect } from '../form-select/form-select.js';
 import { McpApiError } from './mcp-api.js';
 import { unboundArgumentPaths } from './mcp-review.js';
 import { mcpServerConfigSchema, type McpServerConfig } from './mcp-types.js';
 
 import './mcp-dialog.css';
+
+const transportOptions = [
+  { value: 'stdio', label: '本地进程（stdio）' },
+  { value: 'http', label: '远程地址（Streamable HTTP）' },
+] as const;
 
 export interface McpConfigDialogProps {
   readonly initial?: McpServerConfig | undefined;
@@ -289,14 +295,15 @@ export function McpConfigDialog({
         </label>
         <label>
           连接方式
-          <select
+          <FormSelect
+            size="compact"
+            className="form-select-soft"
+            label="连接方式"
             value={transport}
             disabled={busy || submitting || captured.initial !== undefined}
-            onChange={(event) => setTransport(event.target.value === 'http' ? 'http' : 'stdio')}
-          >
-            <option value="stdio">本地进程（stdio）</option>
-            <option value="http">远程地址（Streamable HTTP）</option>
-          </select>
+            options={transportOptions}
+            onChange={(value) => setTransport(value === 'http' ? 'http' : 'stdio')}
+          />
         </label>
         {transport === 'http' ? (
           <>

@@ -5797,9 +5797,7 @@ body:has(.panel-resizer-active) {
   font-weight: 680;
 }
 
-.provider-form-field input,
-.provider-form-field select,
-.form-select-trigger {
+.provider-form-field input {
   min-height: 40px;
   width: 100%;
   padding: 0 11px;
@@ -5813,22 +5811,77 @@ body:has(.panel-resizer-active) {
   font-weight: 500;
 }
 
+/*
+ * FormSelect is the only select control in Studio. Pages may set the root
+ * width; size comes from `.form-select-compact`. The root-qualified selectors
+ * keep page-wide `button` rules (memory, retrieval, plugin panels) off the trigger.
+ */
 .form-select {
   position: relative;
+  min-width: 0;
 }
 
-.form-select-trigger {
+.form-select > .form-select-trigger {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  min-height: 40px;
+  width: 100%;
+  padding: 0 11px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  outline: 0;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.3;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.form-select-trigger:hover {
+.form-select-compact > .form-select-trigger {
+  min-height: 34px;
+  padding: 0 9px;
+  font-size: 0.7rem;
+}
+
+/* For forms whose text fields use the soft fill (Agent settings, MCP dialog). */
+.form-select-soft > .form-select-trigger {
+  background: var(--surface-soft);
+}
+
+.form-select > .form-select-trigger:hover:not(:disabled) {
   border-color: var(--field-hover-border);
   background: var(--field-hover-bg);
+}
+
+.form-select > .form-select-trigger:focus-visible {
+  border-color: var(--field-focus-border);
+  box-shadow: 0 0 0 3px var(--focus-ring-color);
+  outline: 0;
+}
+
+.form-select > .form-select-trigger:disabled {
+  color: var(--muted);
+  background: var(--surface-muted);
+  cursor: not-allowed;
+}
+
+.form-select-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.form-select-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--muted);
 }
 
 .form-select-trigger svg {
@@ -5836,10 +5889,13 @@ body:has(.panel-resizer-active) {
   height: 15px;
   flex: 0 0 auto;
   color: var(--muted);
+}
+
+.form-select-chevron {
   transition: transform 160ms ease;
 }
 
-.form-select-open .form-select-trigger svg {
+.form-select-open .form-select-chevron {
   transform: rotate(180deg);
 }
 
@@ -5847,10 +5903,23 @@ body:has(.panel-resizer-active) {
   color: var(--subtle);
 }
 
+/* Native validation target for `required`; invisible but focusable by the form. */
+.form-select-validation {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .form-select-menu {
   position: fixed;
-  /* Portaled to <body>; must sit above the settings modal (backdrop z-index 60). */
-  z-index: 110;
+  /* Portaled to <body>; must sit above every dialog (plugin dialogs use z-index 1000). */
+  z-index: 1100;
   display: grid;
   gap: 3px;
   overflow-y: auto;
@@ -5879,11 +5948,20 @@ body:has(.panel-resizer-active) {
   cursor: pointer;
 }
 
-.form-select-option:hover,
-.form-select-option:focus-visible,
+.form-select-option-active,
 .form-select-option-selected {
   color: var(--ink);
   background: var(--accent-soft);
+}
+
+.form-select-option-active:not(.form-select-option-selected) {
+  background: var(--surface-hover);
+}
+
+.form-select-option[aria-disabled='true'] {
+  color: var(--subtle);
+  background: transparent;
+  cursor: not-allowed;
 }
 
 .form-select-option svg {
@@ -5893,16 +5971,12 @@ body:has(.panel-resizer-active) {
   color: var(--accent);
 }
 
-.provider-form-field input:focus,
-.provider-form-field select:focus,
-.form-select-trigger:focus-visible {
+.provider-form-field input:focus {
   border-color: var(--field-focus-border);
   box-shadow: 0 0 0 3px var(--focus-ring-color);
 }
 
-.provider-form-field input:disabled,
-.provider-form-field select:disabled,
-.form-select-trigger:disabled {
+.provider-form-field input:disabled {
   color: var(--muted);
   background: var(--surface-muted);
   cursor: not-allowed;

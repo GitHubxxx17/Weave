@@ -4,6 +4,7 @@ import type {
   ComposerOwner,
   PreparedInsertion,
 } from '../composer/use-composer-draft.js';
+import { FormSelect } from '../form-select/form-select.js';
 import { preparePanelCommand } from './plugin-panel-api.js';
 import type { PanelBlock, PluginPanelDescriptor } from './plugin-panel-types.js';
 import { samePanelAuthority, type PanelAuthority } from './use-plugin-panel-data.js';
@@ -139,19 +140,19 @@ export function PluginPanelForm({
                 onChange={(e) => setValues((v) => ({ ...v, [field.id]: e.target.checked }))}
               />
             ) : field.type === 'select' ? (
-              <select
+              <FormSelect
+                size="compact"
                 id={`${id}-${field.id}`}
+                label={field.label}
                 required={field.required}
                 value={String(values[field.id] ?? '')}
-                onChange={(e) => setValues((v) => ({ ...v, [field.id]: e.target.value }))}
-              >
-                <option value="">请选择</option>
-                {field.options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+                placeholder="请选择"
+                options={[
+                  ...(field.required ? [] : [{ value: '', label: '请选择' }]),
+                  ...field.options,
+                ]}
+                onChange={(value) => setValues((v) => ({ ...v, [field.id]: value }))}
+              />
             ) : (
               <input
                 id={`${id}-${field.id}`}

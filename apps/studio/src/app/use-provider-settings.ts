@@ -14,7 +14,7 @@ import {
   writeReasoningEffort,
 } from './composer-preferences.js';
 import type { ProviderFormState } from './app-types.js';
-import { parseProviderNumberField } from './form-select.js';
+import { parseProviderNumberField } from './provider-number-field.js';
 
 const providerApi = createProviderApi();
 

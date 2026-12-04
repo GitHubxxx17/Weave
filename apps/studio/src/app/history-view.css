@@ -11,11 +11,6 @@
   min-width: 148px;
 }
 
-.history-filters .form-select-trigger {
-  min-height: 34px;
-  font-size: 0.7rem;
-}
-
 .history-filter-reset {
   min-height: 34px;
   font-size: 0.68rem;

@@ -11,7 +11,6 @@
 }
 .mcp-config-fields input,
 .mcp-config-fields textarea,
-.mcp-config-fields select,
 .mcp-environment-row input {
   box-sizing: border-box;
   min-width: 0;

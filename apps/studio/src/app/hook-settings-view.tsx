@@ -15,7 +15,7 @@ import {
   type UserHook,
   type UserHookDraft,
 } from '../features/hooks/hook-api.js';
-import { FormSelect } from './form-select.js';
+import { FormSelect } from '../features/form-select/form-select.js';
 
 const eventInfo: Readonly<
   Record<HookEvent, { readonly label: string; readonly hint: string; readonly tool: boolean }>

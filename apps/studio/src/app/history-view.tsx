@@ -14,7 +14,7 @@ import {
   useExecutionHistory,
   type HistoryFilters,
 } from '../features/history/use-execution-history.js';
-import { FormSelect } from './form-select.js';
+import { FormSelect } from '../features/form-select/form-select.js';
 import './history-view.css';
 
 export type HistoryViewProps = {
@@ -243,6 +243,7 @@ export function HistoryView({
       </header>
       <div className="history-filters" role="group" aria-label="历史筛选">
         <FormSelect
+          size="compact"
           label="项目筛选"
           value={filters.projectId ?? ''}
           placeholder="全部项目"
@@ -252,6 +253,7 @@ export function HistoryView({
           }
         />
         <FormSelect
+          size="compact"
           label="状态筛选"
           value={filters.status ?? ''}
           placeholder="全部状态"
@@ -264,6 +266,7 @@ export function HistoryView({
           }
         />
         <FormSelect
+          size="compact"
           label="时间范围"
           value={filters.range}
           placeholder="全部时间"

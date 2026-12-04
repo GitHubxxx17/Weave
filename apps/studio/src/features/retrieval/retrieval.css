@@ -101,8 +101,7 @@
   border: 0;
   min-width: 0;
 }
-.retrieval-page button,
-.retrieval-page select,
+.retrieval-page button:not(.form-select-trigger),
 .retrieval-page input:not([type='radio'], [type='checkbox']),
 .retrieval-page textarea,
 .retrieval-query-input {
@@ -113,11 +112,10 @@
   font: inherit;
   min-width: 0;
 }
-.retrieval-page button,
-.retrieval-page select {
+.retrieval-page button:not(.form-select-trigger) {
   padding: 7px 10px;
 }
-.retrieval-page button {
+.retrieval-page button:not(.form-select-trigger) {
   display: inline-flex;
   gap: 6px;
   align-items: center;
@@ -125,10 +123,10 @@
   cursor: pointer;
   min-height: 34px;
 }
-.retrieval-page button:hover:not(:disabled) {
+.retrieval-page button:not(.form-select-trigger):hover:not(:disabled) {
   background: var(--retrieval-hover-bg);
 }
-.retrieval-page button:disabled {
+.retrieval-page button:not(.form-select-trigger):disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -146,7 +144,7 @@
 .retrieval-page button.retrieval-primary:hover:not(:disabled) {
   background: var(--retrieval-primary-hover);
 }
-.retrieval-page :is(input, select, textarea, button, summary):focus-visible {
+.retrieval-page :is(input, textarea, button:not(.form-select-trigger), summary):focus-visible {
   outline: 2px solid var(--retrieval-focus-outline);
   outline-offset: 2px;
 }
@@ -169,9 +167,11 @@
   align-items: center;
   gap: 7px;
 }
-.retrieval-field-inline input,
-.retrieval-field-inline select {
+.retrieval-field-inline input {
   max-width: 175px;
+}
+.retrieval-field-inline .form-select {
+  width: 175px;
 }
 .retrieval-page .retrieval-segmented {
   display: inline-flex;

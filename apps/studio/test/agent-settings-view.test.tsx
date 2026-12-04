@@ -124,7 +124,8 @@ describe('Agent settings', () => {
       within(whitelist).getByText('read_file').closest('label')!.querySelector('input')!,
     );
     fireEvent.change(within(form).getByPlaceholderText('mcp_*'), { target: { value: 'mcp_*' } });
-    fireEvent.change(within(form).getByLabelText('默认模型服务'), { target: { value: 'p' } });
+    fireEvent.click(within(form).getByRole('combobox', { name: '默认模型服务' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Provider P' }));
     fireEvent.click(within(form).getByRole('button', { name: '保存' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     const post = calls.find((call) => call.method === 'POST')!;

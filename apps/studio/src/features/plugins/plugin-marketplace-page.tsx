@@ -16,6 +16,7 @@ import {
   type MarketplaceEntry,
   type MarketplaceInstallSelection,
 } from './plugin-marketplace-types.js';
+import { FormSelect } from '../form-select/form-select.js';
 import { MarketplaceSources } from './marketplace-sources.js';
 import { useMarketplaceSources } from './use-marketplace-sources.js';
 import { usePluginCatalogState, usePluginCatalogStore } from './plugin-catalog-context.js';
@@ -128,17 +129,16 @@ function MarketplaceDetail({
           {entry.category === 'official' ? <p className="marketplace-help">需要安装</p> : null}
           <label className="marketplace-version">
             插件版本
-            <select
+            <FormSelect
+              size="compact"
+              label="插件版本"
               value={release?.manifest.version ?? version}
-              onChange={(event) => setVersion(event.target.value)}
-            >
-              {entry.releases.map(({ manifest, compatibility }) => (
-                <option key={manifest.version} value={manifest.version}>
-                  {manifest.version}
-                  {compatibility === 'incompatible' ? ' · 不兼容' : ''}
-                </option>
-              ))}
-            </select>
+              options={entry.releases.map(({ manifest, compatibility }) => ({
+                value: manifest.version,
+                label: `${manifest.version}${compatibility === 'incompatible' ? ' · 不兼容' : ''}`,
+              }))}
+              onChange={setVersion}
+            />
           </label>
           {release === undefined ? null : (
             <>

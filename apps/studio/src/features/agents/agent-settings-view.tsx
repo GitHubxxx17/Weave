@@ -9,8 +9,16 @@ import {
   type AgentDraft,
   type AgentTool,
 } from './agent-api.js';
+import { FormSelect } from '../form-select/form-select.js';
 import type { AgentList, AgentSummary } from './agent-types.js';
 import './agent-settings.css';
+
+const reasoningEffortOptions = [
+  { value: '', label: '跟随输入框当前选择' },
+  { value: 'low', label: '低' },
+  { value: 'medium', label: '中' },
+  { value: 'high', label: '高' },
+] as const;
 
 export interface AgentSettingsProvider {
   readonly id: string;
@@ -411,17 +419,17 @@ export function AgentSettingsView({
           <div className="agent-settings-grid">
             <label>
               <span>默认模型服务</span>
-              <select
+              <FormSelect
+                size="compact"
+                className="form-select-soft"
+                label="默认模型服务"
                 value={form.provider}
-                onChange={(event) => update({ provider: event.target.value })}
-              >
-                <option value="">跟随输入框当前选择</option>
-                {providers.map((provider) => (
-                  <option key={provider.id} value={provider.id}>
-                    {provider.label}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: '跟随输入框当前选择' },
+                  ...providers.map((provider) => ({ value: provider.id, label: provider.label })),
+                ]}
+                onChange={(provider) => update({ provider })}
+              />
             </label>
             <label>
               <span>默认模型</span>
@@ -437,15 +445,14 @@ export function AgentSettingsView({
             </label>
             <label>
               <span>推理强度</span>
-              <select
+              <FormSelect
+                size="compact"
+                className="form-select-soft"
+                label="推理强度"
                 value={form.reasoningEffort}
-                onChange={(event) => update({ reasoningEffort: event.target.value })}
-              >
-                <option value="">跟随输入框当前选择</option>
-                <option value="low">低</option>
-                <option value="medium">中</option>
-                <option value="high">高</option>
-              </select>
+                options={reasoningEffortOptions}
+                onChange={(reasoningEffort) => update({ reasoningEffort })}
+              />
             </label>
           </div>
           {formError === null ? null : (

@@ -97,25 +97,8 @@
   flex-shrink: 0;
 }
 .marketplace-source-picker {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
+  width: 260px;
   max-width: 100%;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0 11px;
-  background: var(--surface);
-}
-.marketplace-source-picker select {
-  color: var(--ink);
-  background: transparent;
-  border: 0;
-  min-width: 0;
-  max-width: 360px;
-  padding: 10px 0;
-  font: inherit;
-  font-size: 12px;
 }
 .marketplace-source-url,
 .marketplace-detail-source-url {
@@ -425,14 +408,7 @@
   font-size: 12px;
   color: var(--muted);
 }
-.marketplace-version select {
-  padding: 9px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  color: var(--ink);
-  background: var(--surface-soft);
-  font: inherit;
-}
+
 .marketplace-declarations {
   margin: 20px 0;
 }
@@ -548,9 +524,7 @@
   }
   .marketplace-source-picker {
     flex: 1;
-  }
-  .marketplace-source-picker select {
-    width: 100%;
+    width: auto;
   }
   .marketplace-source-management {
     padding: 14px;
