@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { BookOpen, Plus, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { MarkdownMessage } from '../conversation/markdown-message.js';
+import { FormSelect } from '../form-select/form-select.js';
 import { createMemoryClient, MemoryApiError, type MemoryClient } from './client.js';
 import { MemoryEditor } from './MemoryEditor.js';
 import { MemoryHistory } from './MemoryHistory.js';
@@ -108,19 +109,16 @@ export function MemoryPage({
         </div>
         <label className="memory-scope">
           记忆范围
-          <select
-            aria-label="记忆范围"
+          <FormSelect
+            label="记忆范围"
             value={choice}
             disabled={scopes === undefined}
-            onChange={(event) => setChoice(event.target.value)}
-          >
-            {scopes?.map((item) => (
-              <option key={memoryScopeKey(item.scope)} value={memoryScopeKey(item.scope)}>
-                {item.name}
-                {item.scope.kind === 'project' ? ' · 项目' : ''}
-              </option>
-            ))}
-          </select>
+            options={(scopes ?? []).map((item) => ({
+              value: memoryScopeKey(item.scope),
+              label: `${item.name}${item.scope.kind === 'project' ? ' · 项目' : ''}`,
+            }))}
+            onChange={setChoice}
+          />
           {nextCursor === undefined ? null : (
             <button type="button" disabled={loadingMore} onClick={loadMoreScopes}>
               {loadingMore ? '正在加载…' : '加载更多范围'}
@@ -303,20 +301,15 @@ function ScopeMemory({
         </div>
         <label>
           访问级别
-          <select
-            aria-label="Agent 与检索使用权限"
+          <FormSelect
+            label="Agent 与检索使用权限"
             value={access.level}
             disabled={accessBusy}
-            onChange={(event) => {
-              void changeAccess(event.target.value as MemoryAccessLevel);
+            options={Object.entries(levels).map(([value, label]) => ({ value, label }))}
+            onChange={(value) => {
+              void changeAccess(value as MemoryAccessLevel);
             }}
-          >
-            {Object.entries(levels).map(([value, label]) => (
-              <option value={value} key={value}>
-                {label}
-              </option>
-            ))}
-          </select>
+          />
         </label>
         {accessError === undefined ? null : (
           <p role="alert">

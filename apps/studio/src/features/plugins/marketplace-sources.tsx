@@ -1,5 +1,6 @@
 import { useId, useState, type ReactElement } from 'react';
 import { ArrowDown, ArrowUp, Globe, Plus, Settings2, Trash2 } from 'lucide-react';
+import { FormSelect } from '../form-select/form-select.js';
 import type { useMarketplaceSources } from './use-marketplace-sources.js';
 
 type SourcesState = ReturnType<typeof useMarketplaceSources>;
@@ -31,22 +32,19 @@ export function MarketplaceSources({
     <section className="marketplace-sources" aria-label="插件索引源管理">
       <div className="marketplace-source-toolbar">
         {state.sources === undefined ? null : (
-          <label className="marketplace-source-picker">
-            <Globe aria-hidden="true" />
-            <span className="sr-only">插件索引源</span>
-            <select
-              aria-label="插件索引源"
-              value={state.effectiveSourceId ?? ''}
-              disabled={state.busy}
-              onChange={(event) => onSelect(event.target.value)}
-            >
-              {state.sources.sources.map((source) => (
-                <option key={source.id} value={source.id}>
-                  {source.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FormSelect
+            size="compact"
+            className="marketplace-source-picker"
+            icon={<Globe aria-hidden="true" />}
+            label="插件索引源"
+            value={state.effectiveSourceId ?? ''}
+            disabled={state.busy}
+            options={state.sources.sources.map((source) => ({
+              value: source.id,
+              label: source.name,
+            }))}
+            onChange={onSelect}
+          />
         )}
         <button
           className="secondary-button"

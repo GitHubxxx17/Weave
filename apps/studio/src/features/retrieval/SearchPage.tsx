@@ -1,5 +1,6 @@
 import { Search as SearchIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { FormSelect } from '../form-select/form-select.js';
 import { BuildForm } from './BuildForm.js';
 import { createRetrievalClient, retrievalErrorMessage } from './client.js';
 import { JobStatus } from './JobStatus.js';
@@ -209,19 +210,14 @@ export function SearchPage({
         {projects && projects.length > 0 ? (
           <label className="retrieval-field-inline">
             项目
-            <select
+            <FormSelect
+              size="compact"
+              label="项目"
               value={projectId}
-              onChange={(event) =>
-                setSelection({ base: selectedProjectId, projectId: event.currentTarget.value })
-              }
-            >
-              {!valid && <option value={projectId}>选择项目</option>}
-              {projects.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              placeholder="选择项目"
+              options={projects.map(({ id, name }) => ({ value: id, label: name }))}
+              onChange={(value) => setSelection({ base: selectedProjectId, projectId: value })}
+            />
           </label>
         ) : (
           projectName && <span className="retrieval-muted">{projectName}</span>

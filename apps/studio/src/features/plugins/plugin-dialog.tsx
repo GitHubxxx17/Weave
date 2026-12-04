@@ -58,6 +58,8 @@ export function PluginDialog({
   const [portal] = useState(() => {
     const container = document.createElement('div');
     container.dataset.pluginDialogPortal = '';
+    // The background turns inert, so popovers opened inside the dialog (FormSelect lists) render here.
+    container.dataset.popoverRoot = '';
     return container;
   });
 
@@ -82,6 +84,15 @@ export function PluginDialog({
         (element) => available(element) && element.tabIndex >= 0,
       );
     const onKeyDown = (event: KeyboardEvent): void => {
+      // An open select list inside the dialog closes itself on Escape; the dialog stays open.
+      if (
+        event.key === 'Escape' &&
+        event.target instanceof HTMLElement &&
+        portal.contains(event.target) &&
+        event.target.matches('[role="combobox"][aria-expanded="true"]')
+      ) {
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopImmediatePropagation();

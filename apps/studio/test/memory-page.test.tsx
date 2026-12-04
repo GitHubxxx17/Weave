@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StrictMode } from 'react';
 import { MemoryPage } from '../src/features/memory/MemoryPage.js';
+import { selectOption, selectedValue } from './support/form-select.js';
 
 const projectId = '11111111-1111-4111-8111-111111111111';
 const memoryId = '22222222-2222-4222-8222-222222222222';
@@ -141,9 +142,10 @@ describe('Memory management page', () => {
     const more = await screen.findByRole('button', { name: '加载更多范围' });
     expect(screen.queryByRole('option', { name: 'Project Z · 项目' })).toBeNull();
     fireEvent.click(more);
-    await screen.findByRole('option', { name: 'Project Z · 项目' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '加载更多范围' })).toBeNull());
     expect(cursors).toEqual([null, 'c1', 'c2']);
-    expect(screen.queryByRole('button', { name: '加载更多范围' })).toBeNull();
+    fireEvent.click(screen.getByRole('combobox', { name: '记忆范围' }));
+    expect(screen.getByRole('option', { name: 'Project Z · 项目' })).toBeTruthy();
   });
   it('preserves a conflict draft and retries an unchanged failed save with the same requestId', async () => {
     const writes: Array<Record<string, unknown>> = [];
@@ -253,9 +255,7 @@ describe('Memory management page', () => {
         : undefined,
     );
     await waitFor(() => expect(pending).toHaveLength(1));
-    fireEvent.change(screen.getByRole('combobox', { name: '记忆范围' }), {
-      target: { value: 'user' },
-    });
+    selectOption(screen.getByRole('combobox', { name: '记忆范围' }), 'user');
     await waitFor(() => expect(pending).toHaveLength(2));
     await act(async () => {
       pending[1]!.finish(Response.json({ records: [] }));
@@ -263,9 +263,7 @@ describe('Memory management page', () => {
     });
     expect(pending[0]!.signal?.aborted).toBe(true);
     expect(screen.queryByRole('button', { name: '查看 Team preference' })).toBeNull();
-    fireEvent.change(screen.getByRole('combobox', { name: '记忆范围' }), {
-      target: { value: 'project:' + projectId },
-    });
+    selectOption(screen.getByRole('combobox', { name: '记忆范围' }), 'project:' + projectId);
     await waitFor(() => expect(pending).toHaveLength(3));
     for (let i = 0; i < 100; i++) {
       await act(async () => {
@@ -299,7 +297,7 @@ describe('Memory management page', () => {
     fireEvent.click(await screen.findByRole('button', { name: '下一页记忆' }));
     await waitFor(() => expect(calls).toBe(3));
     expect(await screen.findByRole('button', { name: '查看 Team preference' })).toBeDefined();
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: '记忆范围' }).value).toBe(
+    expect(selectedValue(screen.getByRole('combobox', { name: '记忆范围' }))).toBe(
       'project:' + projectId,
     );
   });
@@ -418,22 +416,18 @@ describe('Memory management page', () => {
       }
       return undefined;
     });
-    const access = await screen.findByRole<HTMLSelectElement>('combobox', {
+    const access = await screen.findByRole('combobox', {
       name: 'Agent 与检索使用权限',
     });
-    await waitFor(() => expect(access.value).toBe('read-only'));
-    fireEvent.change(access, { target: { value: 'read-write' } });
-    await waitFor(() => expect(access.value).toBe('read-write'));
-    fireEvent.change(screen.getByRole('combobox', { name: '记忆范围' }), {
-      target: { value: 'user' },
-    });
-    fireEvent.change(screen.getByRole('combobox', { name: '记忆范围' }), {
-      target: { value: 'project:' + projectId },
-    });
+    await waitFor(() => expect(selectedValue(access)).toBe('read-only'));
+    selectOption(access, 'read-write');
+    await waitFor(() => expect(selectedValue(access)).toBe('read-write'));
+    selectOption(screen.getByRole('combobox', { name: '记忆范围' }), 'user');
+    selectOption(screen.getByRole('combobox', { name: '记忆范围' }), 'project:' + projectId);
     await waitFor(() =>
-      expect(
-        screen.getByRole<HTMLSelectElement>('combobox', { name: 'Agent 与检索使用权限' }).value,
-      ).toBe('read-write'),
+      expect(selectedValue(screen.getByRole('combobox', { name: 'Agent 与检索使用权限' }))).toBe(
+        'read-write',
+      ),
     );
   });
 
@@ -458,23 +452,23 @@ describe('Memory management page', () => {
       }
       return undefined;
     });
-    const access = await screen.findByRole<HTMLSelectElement>('combobox', {
+    const access = await screen.findByRole('combobox', {
       name: 'Agent 与检索使用权限',
     });
     // 下拉框在 DOM 中出现时，挂载 effect 可能尚未执行（页面在 effect 里才建立写入用的
     // AbortController，之前的更改会被静默忽略）。旧快照的 GET 与该 controller 在同一次
     // effect 刷新中发出，所以等到 GET 已发出再操作，才保证写入路径已就绪。
     await waitFor(() => expect(finishAccess).toBeDefined());
-    fireEvent.change(access, { target: { value: 'read-write' } });
+    selectOption(access, 'read-write');
     // 下拉框在提交期间被禁用；等到设置写入完成（重新可用且为新值）后，再放行延迟的旧快照。
     await waitFor(() => {
       expect(access.disabled).toBe(false);
-      expect(access.value).toBe('read-write');
+      expect(selectedValue(access)).toBe('read-write');
     });
     await act(async () => {
       finishAccess(Response.json({ access: { scope, level: 'disabled', settingRevision: 0 } }));
     });
-    expect(access.value).toBe('read-write');
+    expect(selectedValue(access)).toBe('read-write');
   });
   it.each(['create', 'edit', 'review', 'delete', 'access'] as const)(
     'completes %s after StrictMode effect replay with a live signal and clears busy state',
@@ -543,9 +537,7 @@ describe('Memory management page', () => {
       }, true);
       await screen.findByRole('button', { name: '查看 Team preference' });
       if (operation === 'access') {
-        fireEvent.change(screen.getByRole('combobox', { name: 'Agent 与检索使用权限' }), {
-          target: { value: 'read-write' },
-        });
+        selectOption(screen.getByRole('combobox', { name: 'Agent 与检索使用权限' }), 'read-write');
       } else if (operation === 'create') {
         fireEvent.click(screen.getByRole('button', { name: '新建记忆' }));
         fireEvent.change(screen.getByRole('textbox', { name: '标题' }), {
@@ -574,11 +566,11 @@ describe('Memory management page', () => {
       await waitFor(() => expect(writes).toHaveLength(1));
       expect(writes[0]?.abortedAtStart).toBe(false);
       if (operation === 'access') {
-        const access = screen.getByRole<HTMLSelectElement>('combobox', {
+        const access = screen.getByRole('combobox', {
           name: 'Agent 与检索使用权限',
         });
         await waitFor(() => {
-          expect(access.value).toBe('read-write');
+          expect(selectedValue(access)).toBe('read-write');
           expect(access.disabled).toBe(false);
         });
       } else if (operation === 'delete') {

@@ -6,6 +6,7 @@ import { PluginCatalogProvider } from '../src/features/plugins/plugin-catalog-co
 import { createPluginCatalogStore } from '../src/features/plugins/plugin-catalog-store.js';
 import { PluginMarketplacePage } from '../src/features/plugins/plugin-marketplace-page.js';
 import { firstCandidate } from './support/managed-plugin-fixtures.js';
+import { selectOption, selectedValue } from './support/form-select.js';
 
 const builtin = {
   id: 'weave',
@@ -125,9 +126,7 @@ describe('marketplace index sources', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: '添加索引源' }));
     await waitFor(() =>
-      expect(
-        (screen.getByRole('combobox', { name: '插件索引源' }) as HTMLSelectElement).value,
-      ).toBe('new'),
+      expect(selectedValue(screen.getByRole('combobox', { name: '插件索引源' }))).toBe('new'),
     );
     expect(fetch.mock.calls.filter(([, init]) => init.method === 'POST')).toHaveLength(1);
     expect(await screen.findByText(/尚未读取该索引/)).toBeDefined();
@@ -175,9 +174,7 @@ describe('marketplace index sources', () => {
       }
       return undefined;
     });
-    fireEvent.change(await screen.findByRole('combobox', { name: '插件索引源' }), {
-      target: { value: 'team' },
-    });
+    selectOption(await screen.findByRole('combobox', { name: '插件索引源' }), 'team');
     fireEvent.click(screen.getByRole('button', { name: '官方' }));
     fireEvent.click(await screen.findByRole('button', { name: '查看 缓存工具' }));
     expect(
@@ -202,13 +199,13 @@ describe('marketplace index sources', () => {
       path === '/plugins/marketplace?sourceId=team' ? pending : undefined,
     );
     const picker = await screen.findByRole('combobox', { name: '插件索引源' });
-    fireEvent.change(picker, { target: { value: 'team' } });
+    selectOption(picker, 'team');
     await waitFor(() =>
       expect(fetch.mock.calls.some(([path]) => path === '/plugins/marketplace?sourceId=team')).toBe(
         true,
       ),
     );
-    fireEvent.change(picker, { target: { value: 'weave' } });
+    selectOption(picker, 'weave');
     await act(async () => {
       finish(Response.json(catalog('team', '过期工具')));
     });
@@ -315,12 +312,12 @@ describe('marketplace index sources', () => {
       return undefined;
     });
     const picker = await screen.findByRole('combobox', { name: '插件索引源' });
-    fireEvent.change(picker, { target: { value: 'team' } });
+    selectOption(picker, 'team');
     fireEvent.click(await screen.findByRole('button', { name: '查看 已移除源工具' }));
     fireEvent.click(screen.getByRole('button', { name: '管理索引源' }));
     fireEvent.click(screen.getByRole('button', { name: '移除 团队目录' }));
     fireEvent.click(await screen.findByRole('button', { name: '重新读取设置' }));
-    await waitFor(() => expect((picker as HTMLSelectElement).value).toBe('weave'));
+    await waitFor(() => expect(selectedValue(picker)).toBe('weave'));
     expect(screen.queryByRole('region', { name: '已移除源工具详情' })).toBeNull();
     expect(screen.queryByRole('button', { name: '查看 已移除源工具' })).toBeNull();
   });
@@ -477,18 +474,12 @@ describe('marketplace index sources', () => {
       }
       return undefined;
     });
-    fireEvent.change(await screen.findByRole('combobox', { name: '插件索引源' }), {
-      target: { value: 'team' },
-    });
+    selectOption(await screen.findByRole('combobox', { name: '插件索引源' }), 'team');
     fireEvent.click(await screen.findByRole('button', { name: '查看 版本更新工具' }));
-    expect((screen.getByRole('combobox', { name: '插件版本' }) as HTMLSelectElement).value).toBe(
-      '1.0.0',
-    );
+    expect(selectedValue(screen.getByRole('combobox', { name: '插件版本' }))).toBe('1.0.0');
     fireEvent.click(screen.getByRole('button', { name: '刷新市场' }));
     await waitFor(() =>
-      expect((screen.getByRole('combobox', { name: '插件版本' }) as HTMLSelectElement).value).toBe(
-        '2.0.0',
-      ),
+      expect(selectedValue(screen.getByRole('combobox', { name: '插件版本' }))).toBe('2.0.0'),
     );
     expect(screen.getByText('兼容当前 Weave')).toBeDefined();
   });

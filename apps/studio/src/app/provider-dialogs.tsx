@@ -7,7 +7,7 @@ import {
   providerPresets,
 } from '../features/providers/provider-presets.js';
 import type { ProviderDescriptor } from '../features/providers/provider-types.js';
-import { FormSelect } from './form-select.js';
+import { FormSelect } from '../features/form-select/form-select.js';
 import type { useProviderSettings } from './use-provider-settings.js';
 
 type ProviderSettingsState = ReturnType<typeof useProviderSettings>;

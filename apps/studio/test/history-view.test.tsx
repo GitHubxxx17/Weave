@@ -67,8 +67,8 @@ function renderView(onOpenExecution = vi.fn()) {
 }
 
 async function choose(label: string, option: string): Promise<void> {
-  fireEvent.click(screen.getByRole('button', { name: label }));
-  fireEvent.click(await screen.findByRole('menuitem', { name: option }));
+  fireEvent.click(screen.getByRole('combobox', { name: label }));
+  fireEvent.click(await screen.findByRole('option', { name: option }));
 }
 
 describe('HistoryView content', () => {

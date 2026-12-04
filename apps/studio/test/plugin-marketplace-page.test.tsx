@@ -12,6 +12,7 @@ import {
   managedPreview,
 } from './support/managed-plugin-fixtures.js';
 import { declarativeManifest } from './support/declarative-plugin-fixtures.js';
+import { selectOption, selectedValue } from './support/form-select.js';
 
 const source = {
   repository: 'https://github.com/developer/plugin',
@@ -135,9 +136,7 @@ function setup(
 
 async function selectRelease() {
   fireEvent.click(await screen.findByRole('button', { name: '查看 社区示例工具' }));
-  fireEvent.change(screen.getByRole('combobox', { name: '插件版本' }), {
-    target: { value: '1.0.0' },
-  });
+  selectOption(screen.getByRole('combobox', { name: '插件版本' }), '1.0.0');
   await waitFor(() =>
     expect((screen.getByRole('button', { name: '准备安装' }) as HTMLButtonElement).disabled).toBe(
       false,
@@ -186,12 +185,8 @@ describe('plugin marketplace page', () => {
     expect(detail.getByText(indexSource.url)).toBeDefined();
     expect(detail.getByText('当前选择：v2.0.0')).toBeDefined();
     expect(detail.getByText('实际发布：v1.0.0')).toBeDefined();
-    expect(detail.getByRole<HTMLSelectElement>('combobox', { name: '插件版本' }).value).toBe(
-      '1.1.0',
-    );
-    fireEvent.change(detail.getByRole('combobox', { name: '插件版本' }), {
-      target: { value: '1.0.0' },
-    });
+    expect(selectedValue(detail.getByRole('combobox', { name: '插件版本' }))).toBe('1.1.0');
+    selectOption(detail.getByRole('combobox', { name: '插件版本' }), '1.0.0');
     await waitFor(() =>
       expect(detail.getByRole<HTMLButtonElement>('button', { name: '准备安装' }).disabled).toBe(
         false,
@@ -249,9 +244,7 @@ describe('plugin marketplace page', () => {
   it('disables official GitHub acquisition for an incompatible selected release', async () => {
     const network = setup({ discovery: { ...catalog, entries: [officialGithub] } });
     fireEvent.click(await screen.findByRole('button', { name: '查看 官方 Skills 示例' }));
-    fireEvent.change(screen.getByRole('combobox', { name: '插件版本' }), {
-      target: { value: '2.0.0' },
-    });
+    selectOption(screen.getByRole('combobox', { name: '插件版本' }), '2.0.0');
     expect(screen.getByText('与当前 Weave 不兼容')).toBeDefined();
     const install = screen.getByRole<HTMLButtonElement>('button', { name: '准备安装' });
     expect(install.disabled).toBe(true);
@@ -290,12 +283,8 @@ describe('plugin marketplace page', () => {
     });
     expect(screen.getByRole('button', { name: '查看 社区示例工具' })).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: '查看 社区示例工具' }));
-    expect((screen.getByRole('combobox', { name: '插件版本' }) as HTMLSelectElement).value).toBe(
-      '1.0.0',
-    );
-    fireEvent.change(screen.getByRole('combobox', { name: '插件版本' }), {
-      target: { value: '2.0.0' },
-    });
+    expect(selectedValue(screen.getByRole('combobox', { name: '插件版本' }))).toBe('1.0.0');
+    selectOption(screen.getByRole('combobox', { name: '插件版本' }), '2.0.0');
     expect((screen.getByRole('button', { name: '准备安装' }) as HTMLButtonElement).disabled).toBe(
       true,
     );

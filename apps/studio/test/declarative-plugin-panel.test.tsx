@@ -138,7 +138,9 @@ describe('native declarative rendering', () => {
     expect(screen.getByText('显示前 100 行，另有 5 行未显示')).toBeTruthy();
     expect((screen.getByLabelText('Target') as HTMLInputElement).value).toBe('src');
     expect((screen.getByLabelText('Include tests') as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText('Mode') as HTMLSelectElement).value).toBe('full');
+    const mode = screen.getByRole('combobox', { name: 'Mode' });
+    expect(mode.textContent).toBe('Full');
+    expect(mode.getAttribute('aria-required')).toBe('true');
   });
   it.each(['empty', 'incompatible', 'invalid-data', 'data-too-large'] as const)(
     'shows %s markers while preserving static text',
