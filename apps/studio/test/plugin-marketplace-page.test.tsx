@@ -177,7 +177,7 @@ describe('plugin marketplace page', () => {
     expect(within(card).getByText(/需要安装/)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: '官方' }));
     fireEvent.click(card);
-    const detail = within(screen.getByRole('region', { name: '官方 Skills 示例详情' }));
+    const detail = within(screen.getByRole('dialog', { name: '官方 Skills 示例' }));
     expect(detail.getByText('Weave 维护')).toBeDefined();
     expect(detail.getByText('需要安装')).toBeDefined();
     expect(detail.queryByText('已随 Weave 提供')).toBeNull();
@@ -218,12 +218,39 @@ describe('plugin marketplace page', () => {
     expect(JSON.parse(String(network.writes()[0]?.[1].body))).toEqual(source);
   });
 
+  it('opens details in a modal dialog that closes back to the card', async () => {
+    setup();
+    const card = await screen.findByRole('button', { name: '查看 工具注册' });
+    expect(card.getAttribute('aria-haspopup')).toBe('dialog');
+    fireEvent.click(card);
+    const dialog = screen.getByRole('dialog', { name: '工具注册' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(card.closest('[inert]')).not.toBeNull();
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: '关闭' }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: '工具注册' })).toBeNull();
+    expect(card.closest('[inert]')).toBeNull();
+    expect(document.activeElement).toBe(card);
+    fireEvent.click(card);
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes the detail dialog when installation moves to Installed', async () => {
+    setup();
+    await selectRelease();
+    expect(screen.queryByRole('dialog', { name: '社区示例工具' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '发现插件' }));
+    expect(await screen.findByRole('button', { name: '查看 社区示例工具' })).toBeDefined();
+    expect(screen.queryByRole('dialog', { name: '社区示例工具' })).toBeNull();
+  });
+
   it('keeps builtins bundled without entering installation', async () => {
     const network = setup();
     const card = await screen.findByRole('button', { name: '查看 工具注册' });
     expect(within(card).getByText('已内置')).toBeDefined();
     fireEvent.click(card);
-    const detail = within(screen.getByRole('region', { name: '工具注册详情' }));
+    const detail = within(screen.getByRole('dialog', { name: '工具注册' }));
     expect(detail.getByText('已随 Weave 提供')).toBeDefined();
     expect(detail.queryByRole('button', { name: '准备安装' })).toBeNull();
     expect(detail.queryByRole('combobox', { name: '插件版本' })).toBeNull();

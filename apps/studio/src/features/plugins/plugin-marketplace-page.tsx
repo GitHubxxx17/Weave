@@ -1,4 +1,4 @@
-import { useId, useState, type ReactElement } from 'react';
+import { useId, useRef, useState, type ReactElement } from 'react';
 import {
   ArrowDownToLine,
   Box,
@@ -8,7 +8,6 @@ import {
   Search,
   ShieldCheck,
   Users,
-  X,
 } from 'lucide-react';
 
 import {
@@ -24,6 +23,7 @@ import { PluginsPanel } from './plugins-panel.js';
 import { ManagedContributions, ManagedGithubSource } from './managed-plugin-dialog.js';
 import { isDeclarativeSkillManifest } from './managed-plugin-types.js';
 import { DeclarativeSkillPayload } from './plugin-payload-description.js';
+import { PluginDialog } from './plugin-dialog.js';
 
 import './plugin-marketplace.css';
 
@@ -34,12 +34,15 @@ function MarketplaceDetail({
   indexSource,
   onClose,
   onInstall,
+  getFallbackFocus,
 }: {
   readonly entry: MarketplaceEntry;
   readonly indexSource?: MarketplaceIndexSource;
   readonly onClose: () => void;
   readonly onInstall: (selection: MarketplaceInstallSelection) => void;
+  readonly getFallbackFocus: () => HTMLElement | null;
 }): ReactElement {
+  const closeRef = useRef<HTMLButtonElement>(null);
   const [version, setVersion] = useState(
     entry.kind === 'github'
       ? (entry.releases.find(({ compatibility }) => compatibility === 'compatible') ??
@@ -66,26 +69,63 @@ function MarketplaceDetail({
       digest === record.selection?.digest &&
       importSequence === record.selection.candidateImportSequence,
   );
+  const install =
+    release === undefined ? null : (
+      <button
+        className="marketplace-install"
+        type="button"
+        disabled={!canInstall}
+        onClick={() =>
+          onInstall(
+            Object.freeze({
+              publisher: entry.publisher,
+              manifest: release.manifest,
+              source: release.source,
+            }),
+          )
+        }
+      >
+        <ArrowDownToLine aria-hidden="true" />
+        准备安装
+      </button>
+    );
   return (
-    <section className="marketplace-detail" aria-label={`${entry.name}详情`}>
-      <header className="marketplace-detail-header">
+    <PluginDialog
+      title={entry.name}
+      bodyLabel="插件详情"
+      className="marketplace-detail"
+      cancelRef={closeRef}
+      onCancel={onClose}
+      getFallbackFocus={getFallbackFocus}
+      actions={
+        <>
+          <button type="button" ref={closeRef} onClick={onClose}>
+            关闭
+          </button>
+          {install}
+        </>
+      }
+    >
+      <div className="marketplace-detail-identity">
         <span className="marketplace-icon">
           <Puzzle aria-hidden="true" />
         </span>
-        <button className="icon-button" type="button" aria-label="关闭插件详情" onClick={onClose}>
-          <X aria-hidden="true" />
-        </button>
-      </header>
-      <span className={`marketplace-publisher marketplace-publisher-${entry.category}`}>
-        {entry.category === 'official' ? (
-          <ShieldCheck aria-hidden="true" />
-        ) : (
-          <Users aria-hidden="true" />
-        )}
-        {entry.category === 'official' ? (entry.kind === 'github' ? 'Weave 维护' : '官方') : '社区'}
-      </span>
-      <h3>{entry.name}</h3>
-      <p className="marketplace-detail-id">{entry.id}</p>
+        <div>
+          <span className={`marketplace-publisher marketplace-publisher-${entry.category}`}>
+            {entry.category === 'official' ? (
+              <ShieldCheck aria-hidden="true" />
+            ) : (
+              <Users aria-hidden="true" />
+            )}
+            {entry.category === 'official'
+              ? entry.kind === 'github'
+                ? 'Weave 维护'
+                : '官方'
+              : '社区'}
+          </span>
+          <p className="marketplace-detail-id">{entry.id}</p>
+        </div>
+      </div>
       <p>{entry.description}</p>
       <dl className="marketplace-metadata">
         <div>
@@ -156,24 +196,9 @@ function MarketplaceDetail({
                   manifest={release.manifest}
                 />
               </section>
-              <button
-                className="primary-button marketplace-install"
-                type="button"
-                disabled={!canInstall}
-                onClick={() =>
-                  onInstall(
-                    Object.freeze({
-                      publisher: entry.publisher,
-                      manifest: release.manifest,
-                      source: release.source,
-                    }),
-                  )
-                }
-              >
-                <ArrowDownToLine aria-hidden="true" />
-                准备安装
-              </button>
-              <p className="marketplace-help">下一步将预览并核对插件内容，再由你确认导入和激活。</p>
+              <p className="marketplace-help">
+                点击“准备安装”后会先预览并核对插件内容，再由你确认导入和激活。
+              </p>
               {managed?.kind === 'enabled' ? null : (
                 <p className="marketplace-help">当前服务的受管插件安装不可用。</p>
               )}
@@ -181,7 +206,7 @@ function MarketplaceDetail({
           )}
         </>
       )}
-    </section>
+    </PluginDialog>
   );
 }
 
@@ -201,6 +226,8 @@ export function PluginMarketplacePage({
     readonly sourceId: string | undefined;
   }>();
   const [installSelection, setInstallSelection] = useState<MarketplaceInstallSelection>();
+  /** The card that opened the detail dialog, so closing returns focus to it. */
+  const detailOrigin = useRef<HTMLElement | null>(null);
   const tabsId = useId();
   const changeTab = (next: 'discover' | 'installed'): void => {
     setTab(next);
@@ -335,9 +362,7 @@ export function PluginMarketplacePage({
               <p>请稍后刷新。你仍可以在“已安装”中管理插件。</p>
             </div>
           ) : (
-            <div
-              className={`marketplace-layout${selected === undefined ? '' : ' marketplace-layout-detail'}`}
-            >
+            <div className="marketplace-layout">
               <div className="marketplace-results">
                 {catalog?.communityStatus !== 'ready' ? (
                   <div className="marketplace-catalog-note" role="status">
@@ -367,12 +392,13 @@ export function PluginMarketplacePage({
                       <button
                         key={entry.id}
                         type="button"
-                        className={`marketplace-card${selected?.id === entry.id ? ' marketplace-card-selected' : ''}`}
+                        className="marketplace-card"
                         aria-label={`查看 ${entry.name}`}
-                        aria-pressed={selected?.id === entry.id}
-                        onClick={() =>
-                          setDetail({ id: entry.id, sourceId: sourceState.effectiveSourceId })
-                        }
+                        aria-haspopup="dialog"
+                        onClick={(event) => {
+                          detailOrigin.current = event.currentTarget;
+                          setDetail({ id: entry.id, sourceId: sourceState.effectiveSourceId });
+                        }}
                       >
                         <span className="marketplace-card-top">
                           <span className="marketplace-icon">
@@ -424,9 +450,17 @@ export function PluginMarketplacePage({
                     : { indexSource: catalog.indexSource })}
                   onClose={() => setDetail(undefined)}
                   onInstall={(selection) => {
+                    setDetail(undefined);
                     setInstallSelection(selection);
                     changeTab('installed');
                   }}
+                  getFallbackFocus={() =>
+                    detailOrigin.current?.isConnected === true
+                      ? detailOrigin.current
+                      : document.querySelector<HTMLElement>(
+                          '.marketplace-tabs [role="tab"][aria-selected="true"]',
+                        )
+                  }
                 />
               )}
             </div>
