@@ -178,14 +178,16 @@ describe('marketplace index sources', () => {
     fireEvent.click(screen.getByRole('button', { name: '官方' }));
     fireEvent.click(await screen.findByRole('button', { name: '查看 缓存工具' }));
     expect(
-      within(screen.getByRole('region', { name: '缓存工具详情' })).getByText(team.url),
+      within(screen.getByRole('dialog', { name: '缓存工具' })).getByText(team.url),
     ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.queryByRole('dialog', { name: '缓存工具' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '刷新市场' }));
     expect(await screen.findByText(/正在显示上次成功读取的目录/)).toBeDefined();
     expect(await screen.findByText('插件索引目录暂不可用')).toBeDefined();
-    expect(screen.getByRole('button', { name: '查看 缓存工具' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '查看 缓存工具' }));
     expect(
-      within(screen.getByRole('region', { name: '缓存工具详情' })).getByText(team.url),
+      within(screen.getByRole('dialog', { name: '缓存工具' })).getByText(team.url),
     ).toBeDefined();
     expect(fetch.mock.calls.filter(([, init]) => init.method !== 'GET')).toHaveLength(1);
   });
@@ -314,11 +316,13 @@ describe('marketplace index sources', () => {
     const picker = await screen.findByRole('combobox', { name: '插件索引源' });
     selectOption(picker, 'team');
     fireEvent.click(await screen.findByRole('button', { name: '查看 已移除源工具' }));
+    expect(screen.getByRole('dialog', { name: '已移除源工具' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     fireEvent.click(screen.getByRole('button', { name: '管理索引源' }));
     fireEvent.click(screen.getByRole('button', { name: '移除 团队目录' }));
     fireEvent.click(await screen.findByRole('button', { name: '重新读取设置' }));
     await waitFor(() => expect(selectedValue(picker)).toBe('weave'));
-    expect(screen.queryByRole('region', { name: '已移除源工具详情' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '已移除源工具' })).toBeNull();
     expect(screen.queryByRole('button', { name: '查看 已移除源工具' })).toBeNull();
   });
 
@@ -477,7 +481,10 @@ describe('marketplace index sources', () => {
     selectOption(await screen.findByRole('combobox', { name: '插件索引源' }), 'team');
     fireEvent.click(await screen.findByRole('button', { name: '查看 版本更新工具' }));
     expect(selectedValue(screen.getByRole('combobox', { name: '插件版本' }))).toBe('1.0.0');
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     fireEvent.click(screen.getByRole('button', { name: '刷新市场' }));
+    await waitFor(() => expect(refreshed).toBe(true));
+    fireEvent.click(await screen.findByRole('button', { name: '查看 版本更新工具' }));
     await waitFor(() =>
       expect(selectedValue(screen.getByRole('combobox', { name: '插件版本' }))).toBe('2.0.0'),
     );

@@ -13,6 +13,10 @@ import './plugin-dialog.css';
 
 interface PluginDialogProps {
   readonly title: string;
+  /** Accessible name of the scrolling body; review dialogs keep the default. */
+  readonly bodyLabel?: string;
+  /** Extra class on the dialog, used to set a page-specific width. */
+  readonly className?: string;
   readonly descriptionId?: string;
   readonly fixedContent?: ReactNode;
   readonly children: ReactNode;
@@ -43,6 +47,8 @@ function available(element: HTMLElement): boolean {
 /** Shared modal ownership is limited to DOM focus/inert state, never requests. */
 export function PluginDialog({
   title,
+  bodyLabel = '审查内容',
+  className,
   descriptionId,
   fixedContent,
   children,
@@ -141,7 +147,7 @@ export function PluginDialog({
   return createPortal(
     <div className="dialog-backdrop plugin-dialog-backdrop">
       <section
-        className="project-dialog plugin-dialog"
+        className={`project-dialog plugin-dialog${className === undefined ? '' : ` ${className}`}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -154,7 +160,7 @@ export function PluginDialog({
         {fixedContent === undefined ? null : (
           <div className="plugin-dialog-fixed">{fixedContent}</div>
         )}
-        <div className="plugin-dialog-body" role="region" aria-label="审查内容" tabIndex={0}>
+        <div className="plugin-dialog-body" role="region" aria-label={bodyLabel} tabIndex={0}>
           {children}
         </div>
         <footer className="plugin-dialog-actions">{actions}</footer>

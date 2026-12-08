@@ -248,12 +248,6 @@
 .marketplace-layout {
   min-width: 0;
 }
-.marketplace-layout-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(290px, 360px);
-  gap: 24px;
-  align-items: start;
-}
 .marketplace-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
@@ -275,9 +269,13 @@
     border-color 0.15s,
     background 0.15s;
 }
-.marketplace-card:hover,
-.marketplace-card-selected {
+.marketplace-card:hover {
   border-color: var(--accent);
+}
+.marketplace-card:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--focus-outline-color);
+  outline-offset: 2px;
 }
 .marketplace-card-top {
   display: flex;
@@ -346,32 +344,31 @@
   width: 12px;
   height: 12px;
 }
-.marketplace-detail {
-  padding: 22px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  min-width: 0;
+/* Plugin details open in a PluginDialog; these rules style its body. */
+.plugin-dialog.marketplace-detail {
+  width: min(560px, 100%);
   overflow-wrap: anywhere;
 }
-.marketplace-detail-header {
+.marketplace-detail-identity {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  gap: 12px;
+  margin-bottom: 14px;
 }
-.marketplace-detail h3 {
-  margin: 10px 0 5px;
-  font-size: 19px;
+.marketplace-detail-identity > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
 }
 .marketplace-detail p {
   font-size: 12px;
   color: var(--ink-soft);
   line-height: 1.7;
 }
-.marketplace-detail-id {
+.marketplace-detail .marketplace-detail-id {
+  margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--muted) !important;
+  color: var(--muted);
 }
 .marketplace-metadata {
   font-size: 12px;
@@ -415,12 +412,17 @@
 .marketplace-declarations h4 {
   font-size: 12px;
 }
+/* Match the rest of the detail body; the shared list otherwise uses the dialog's base size. */
+.marketplace-detail .marketplace-declarations {
+  font-size: 12px;
+}
 .marketplace-detail .managed-github-source {
   font-size: 11px;
 }
-.marketplace-install {
-  width: 100%;
-  justify-content: center;
+.plugin-dialog-actions .marketplace-install {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .marketplace-install svg {
   width: 14px;
@@ -504,18 +506,6 @@
 @media (max-width: 1180px) {
   .plugin-marketplace-page {
     padding: 30px 28px;
-  }
-  .marketplace-layout-detail {
-    grid-template-columns: minmax(0, 1fr) 310px;
-    gap: 16px;
-  }
-}
-@media (max-width: 960px) {
-  .marketplace-layout-detail {
-    grid-template-columns: 1fr;
-  }
-  .marketplace-detail {
-    grid-row: 1;
   }
 }
 @media (max-width: 700px) {
