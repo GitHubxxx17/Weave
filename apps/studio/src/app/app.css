@@ -7262,6 +7262,18 @@ body:has(.panel-resizer-active) {
   --diff-font-family--: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+/*
+ * The diff library sets `word-break: break-all` as an inline style on every code
+ * line when wrapping is on, which splits words anywhere (`numbe` / `r`). Inline
+ * styles can only be beaten with !important: wrap at spaces and punctuation
+ * first, and break inside a token only when that token alone exceeds the line.
+ */
+.file-diff .diff-line-content-item {
+  white-space: pre-wrap !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+}
+
 /* Plugins panel: loaded plugins grouped by origin, each expandable for details. */
 .plugin-group {
   display: grid;
