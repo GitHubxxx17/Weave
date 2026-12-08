@@ -36,15 +36,26 @@ describe('输入框底栏窄宽度样式', () => {
   it('模型名与 Agent 名可收缩并显示省略号，推理档位保持完整', () => {
     expect(block(css, '.model-button')).toMatch(/min-width:\s*0;/);
     const label = block(css, '.model-button-label');
-    expect(label).toMatch(/min-width:\s*0;/);
+    expect(label).toMatch(/min-width:\s*2\.4rem;/);
     expect(label).toMatch(/overflow:\s*hidden;/);
     expect(label).toMatch(/text-overflow:\s*ellipsis;/);
     expect(block(css, '.model-button-strength')).toMatch(/flex-shrink:\s*0;/);
     const agent = source('agents.css');
     expect(block(agent, '.agent-button-label')).toMatch(/text-overflow:\s*ellipsis;/);
     expect(css).toMatch(
-      /\.composer-tools \.menu-anchor:has\(\.agent-button\)[^{]*\{\s*min-width:\s*0;/,
+      /\.composer-tools \.menu-anchor:has\(\.agent-button\)[^{]*\{\s*min-width:\s*calc\(/,
     );
+  });
+
+  it('Agent 名与模型名收缩时各有保底宽度，不再被压成一个字', () => {
+    expect(block(css, '.model-button-label')).toMatch(/min-width:\s*2\.4rem;/);
+    expect(block(source('agents.css'), '.agent-button-label')).toMatch(/min-width:\s*2\.24rem;/);
+    expect(block(css, '.composer-controls .menu-anchor:has(.model-button)')).toMatch(
+      /min-width:\s*calc\(56px \+ 2\.4rem\);/,
+    );
+    // 左右两组各有保底宽度，Agent 按钮不会溢出到右组上
+    expect(block(css, '.composer-tools')).toMatch(/min-width:\s*calc\(/);
+    expect(block(css, '.composer-controls')).toMatch(/min-width:\s*calc\(/);
   });
 
   it('底栏左右两组可收缩，发送、附件与权限模式不被挤压', () => {
