@@ -1,4 +1,5 @@
 .agent-button-label {
+  min-width: 2.24rem;
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;

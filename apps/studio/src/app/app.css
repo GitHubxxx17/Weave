@@ -2766,24 +2766,29 @@ summary:hover > .disclosure-icon {
 }
 
 .composer-tools {
+  /* 保底宽度 = 附件 30 + 权限模式约 52 + Agent 保底宽度 + 间距，避免 Agent 按钮溢出到右组上。 */
+  min-width: calc(146px + 2.24rem);
   flex: 0 1 auto;
 }
 
 .composer-controls {
+  /* 保底宽度 = 模型保底宽度 + 发送按钮 30 + 间距。 */
+  min-width: calc(93px + 2.4rem);
   flex: 1 1 auto;
   justify-content: flex-end;
 }
 
-.composer-tools .menu-anchor:has(.agent-button),
-.composer-controls .menu-anchor:has(.model-button) {
-  min-width: 0;
-}
-
+/*
+ * Agent 名与模型名先按比例收缩，但各自保底：Agent 名约 3.5em（约 4 个汉字或 5 个
+ * 字母）、模型名约 6 个字符，外加按钮自身的图标、内边距和推理档位（固定宽度部分）。
+ */
 .composer-tools .menu-anchor:has(.agent-button) {
+  min-width: calc(50px + 2.24rem);
   flex: 0 1 auto;
 }
 
 .composer-controls .menu-anchor:has(.model-button) {
+  min-width: calc(56px + 2.4rem);
   flex: 0 1 auto;
 }
 
@@ -4990,7 +4995,7 @@ body:has(.panel-resizer-active) {
 }
 
 .model-button-label {
-  min-width: 0;
+  min-width: 2.4rem;
   overflow: hidden;
   text-overflow: ellipsis;
 }
