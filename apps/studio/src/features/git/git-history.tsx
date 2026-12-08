@@ -85,7 +85,15 @@ export interface GitHistoryProps {
  * and a file opens that commit's single-file diff.
  */
 export function GitHistory({ projectId, revision }: GitHistoryProps): ReactElement {
-  const [state, setState] = useState<ListState>({ kind: 'loading' });
+  const [state, setListState] = useState<ListState>({ kind: 'loading' });
+  // The latest list, written together with every state update. Observer
+  // callbacks can run between a commit and the effect that rebuilds the
+  // observer, so `loadMore` reads this ref instead of a render closure.
+  const stateRef = useRef<ListState>({ kind: 'loading' });
+  const setState = useCallback((next: ListState): void => {
+    stateRef.current = next;
+    setListState(next);
+  }, []);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -121,16 +129,17 @@ export function GitHistory({ projectId, revision }: GitHistoryProps): ReactEleme
         setState({ kind: 'error', message: messageOf(error) });
       });
     return () => controller.abort();
-  }, [projectId, revision]);
+  }, [projectId, revision, setState]);
 
   // A different project starts collapsed with a fresh list.
   useEffect(() => {
     setState({ kind: 'loading' });
     setExpanded(null);
     setOpenFile(null);
-  }, [projectId]);
+  }, [projectId, setState]);
 
   const loadMore = useCallback(async () => {
+    const state = stateRef.current;
     if (state.kind !== 'ready' || !state.hasMore || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMore(true);
@@ -162,7 +171,7 @@ export function GitHistory({ projectId, revision }: GitHistoryProps): ReactEleme
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [projectId, state]);
+  }, [projectId, setState]);
 
   const canObserve = typeof IntersectionObserver !== 'undefined';
   const hasMore = state.kind === 'ready' && state.hasMore;

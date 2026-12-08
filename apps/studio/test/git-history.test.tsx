@@ -66,13 +66,15 @@ const cleanStatus = {
 };
 
 /** Captures IntersectionObserver callbacks so a test can scroll the sentinel into view. */
-function installObserver(): { trigger: () => void } {
+function installObserver(): { trigger: () => void; triggerAll: () => void; created: () => number } {
   const callbacks: IntersectionObserverCallback[] = [];
+  const everCreated: IntersectionObserverCallback[] = [];
   class FakeObserver {
     private readonly callback: IntersectionObserverCallback;
     constructor(callback: IntersectionObserverCallback) {
       this.callback = callback;
       callbacks.push(callback);
+      everCreated.push(callback);
     }
     observe(): void {}
     unobserve(): void {}
@@ -85,6 +87,16 @@ function installObserver(): { trigger: () => void } {
   }
   vi.stubGlobal('IntersectionObserver', FakeObserver);
   return {
+    /** Fires every observer ever created, including ones already disconnected (a late callback). */
+    triggerAll: () => {
+      for (const callback of [...everCreated]) {
+        callback(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          {} as IntersectionObserver,
+        );
+      }
+    },
+    created: () => everCreated.length,
     trigger: () => {
       const callback = callbacks[callbacks.length - 1];
       callback?.(
@@ -190,6 +202,8 @@ describe('GitHistory', () => {
     render(<GitHistory projectId="p1" revision={0} />);
 
     await screen.findByRole('button', { name: /提交说明 50$/ });
+    // The commit is in the DOM before the passive effect that builds the observer has run.
+    await waitFor(() => expect(observer.created()).toBeGreaterThan(0));
     expect(screen.getByText('已加载 50 条')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '加载更多' })).toBeNull();
     const first = new URL(String(fetchMock.mock.calls[0]?.[0]), 'http://x');
@@ -203,6 +217,77 @@ describe('GitHistory', () => {
     expect(screen.getByText('已加载 55 条（全部）')).toBeTruthy();
 
     act(() => observer.trigger());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not request again when a stale observer callback fires after the last page', async () => {
+    const observer = installObserver();
+    const fetchMock = installFetch((url) => {
+      const skip = Number(new URL(url, 'http://x').searchParams.get('skip'));
+      return Response.json({
+        isRepository: true,
+        hasMore: skip === 0,
+        commits:
+          skip === 0
+            ? Array.from({ length: gitHistoryPageSize }, (_, n) => commit(n + 1))
+            : Array.from({ length: 5 }, (_, n) => commit(gitHistoryPageSize + n + 1)),
+      });
+    });
+    render(<GitHistory projectId="p1" revision={0} />);
+    await screen.findByRole('button', { name: /提交说明 50$/ });
+    // The commit is in the DOM before the passive effect that builds the observer has run.
+    await waitFor(() => expect(observer.created()).toBeGreaterThan(0));
+
+    act(() => observer.trigger());
+    await screen.findByText('已加载 55 条（全部）');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // The observer built while hasMore was true fires after the list is complete.
+    act(() => observer.triggerAll());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends one request when the end is reported twice before the page arrives', async () => {
+    const observer = installObserver();
+    let release: (() => void) | undefined;
+    const fetchMock = installFetch(async (url) => {
+      const skip = Number(new URL(url, 'http://x').searchParams.get('skip'));
+      if (skip === 0) {
+        return Response.json({
+          isRepository: true,
+          hasMore: true,
+          commits: Array.from({ length: gitHistoryPageSize }, (_, n) => commit(n + 1)),
+        });
+      }
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return Response.json({
+        isRepository: true,
+        hasMore: false,
+        commits: Array.from({ length: 5 }, (_, n) => commit(gitHistoryPageSize + n + 1)),
+      });
+    });
+    render(<GitHistory projectId="p1" revision={0} />);
+    await screen.findByRole('button', { name: /提交说明 50$/ });
+    // The commit is in the DOM before the passive effect that builds the observer has run.
+    await waitFor(() => expect(observer.created()).toBeGreaterThan(0));
+
+    act(() => {
+      observer.trigger();
+      observer.trigger();
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    act(() => observer.trigger());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      release?.();
+    });
+    await screen.findByText('已加载 55 条（全部）');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
